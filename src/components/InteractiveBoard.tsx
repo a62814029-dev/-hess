@@ -1,0 +1,586 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { Chess, type Square } from 'chess.js';
+import { Chessboard } from 'react-chessboard';
+import type {
+  Arrow,
+  PieceDropHandlerArgs,
+  PieceHandlerArgs,
+  SquareHandlerArgs,
+  SquareRenderer,
+} from 'react-chessboard';
+import type { MoveClassificationId, PieceColor } from '../types/chess';
+import { CheckmateBadge, ClassificationBadge, DrawBadge } from './ClassificationUI';
+import { useBoardSettings } from '../contexts/BoardSettingsContext';
+
+const LAST_MOVE_YELLOW = 'rgba(255, 235, 59, 0.5)';
+const SELECTED_YELLOW = 'rgba(255, 255, 50, 0.5)';
+const HINT_DARK = 'rgba(0, 0, 0, 0.14)';
+
+export interface InteractiveBoardProps {
+  fen: string;
+  orientation: PieceColor;
+  size?: number;
+  lastMove?: { from: string; to: string } | null;
+  lastMoveClassification?: MoveClassificationId | null;
+  classificationSquare?: string | null;
+  highlightLastMove?: boolean;
+  isDrawPosition?: boolean;
+  arrows?: Arrow[];
+  customSquareStyles?: Record<string, React.CSSProperties>;
+  canMoveColor?: PieceColor | 'both' | 'none';
+  onUserMove?: (move: { from: string; to: string; promotion?: string }) => boolean;
+  boardId?: string;
+}
+
+const EMPTY_ARROWS: Arrow[] = [];
+const EMPTY_STYLES: Record<string, React.CSSProperties> = {};
+
+function PromoPieceIcon({ piece, color }: { piece: 'q' | 'r' | 'b' | 'n'; color: PieceColor }) {
+  const fill = color === 'w' ? '#FFFFFF' : '#262421';
+  const stroke = color === 'w' ? '#262421' : '#FFFFFF';
+  return (
+    <svg viewBox="0 0 45 45" className="w-8 h-8" aria-hidden="true">
+      {piece === 'q' && (
+        <g fill={fill} stroke={stroke} strokeWidth="1.8" strokeLinejoin="round">
+          <path d="M9 36h27v3H9zM11 33h23l3-15-8 7-6.5-13L16 25l-8-7z" />
+          <circle cx="7" cy="15" r="2.2" />
+          <circle cx="15" cy="11" r="2.2" />
+          <circle cx="22.5" cy="9" r="2.2" />
+          <circle cx="30" cy="11" r="2.2" />
+          <circle cx="38" cy="15" r="2.2" />
+        </g>
+      )}
+      {piece === 'r' && (
+        <g fill={fill} stroke={stroke} strokeWidth="1.8" strokeLinejoin="round">
+          <path d="M9 39h27v-3H9v3zm3-6h21v-3H12v3zm1-18h19v15H13V15zm-2-5h4v3h5v-3h5v3h5v-3h4v6H11v-6z" />
+        </g>
+      )}
+      {piece === 'b' && (
+        <g fill={fill} stroke={stroke} strokeWidth="1.8" strokeLinejoin="round">
+          <circle cx="22.5" cy="9" r="2.6" />
+          <path d="M22.5 12c-5 4-7.5 8.5-7.5 13 0 3.2 2.2 5.4 5 6h5c2.8-.6 5-2.8 5-6 0-4.5-2.5-9-7.5-13z" />
+          <path d="M12 37c2.5-1.6 6.2-2.2 10.5-2.2s8 .6 10.5 2.2v2H12v-2z" />
+        </g>
+      )}
+      {piece === 'n' && (
+        <g fill={fill} stroke={stroke} strokeWidth="1.8" strokeLinejoin="round">
+          <path d="M12 39h22v-3c0-5-2-9-3-14 0-5-3-11-9-12l-2-3-2 4c-3 2-5 6-5 9l4 2 3-2-3 6c-3 3-3 7-3 10v3z" />
+          <circle cx="19" cy="16" r="1.4" fill={stroke} stroke="none" />
+        </g>
+      )}
+    </svg>
+  );
+}
+
+function squareToGridPosition(sq: string, orientation: PieceColor): { leftPct: number; topPct: number } {
+  const fileIdx = sq.charCodeAt(0) - 97; // a=0..h=7
+  const rankIdx = Number(sq[1]) - 1; // 1=0..8=7
+  const col = orientation === 'w' ? fileIdx : 7 - fileIdx;
+  const row = orientation === 'w' ? 7 - rankIdx : rankIdx;
+  return {
+    leftPct: col * 12.5,
+    topPct: row * 12.5,
+  };
+}
+
+const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
+  fen,
+  orientation,
+  size,
+  lastMove = null,
+  lastMoveClassification = null,
+  classificationSquare = null,
+  highlightLastMove: highlightLastMoveProp,
+  isDrawPosition = false,
+  arrows = EMPTY_ARROWS,
+  customSquareStyles = EMPTY_STYLES,
+  canMoveColor = 'both',
+  onUserMove,
+  boardId = 'main-board',
+}) => {
+  const boardSettings = useBoardSettings();
+  const shouldHighlightLastMove =
+    (highlightLastMoveProp ?? boardSettings.highlightLastMove) && Boolean(lastMove);
+
+  const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
+  const [hoveredSquare, setHoveredSquare] = useState<string | null>(null);
+  const [promotionPending, setPromotionPending] = useState<{
+    from: string;
+    to: string;
+    color: PieceColor;
+  } | null>(null);
+
+  // Clear selection/hints whenever position changes or interaction is locked (e.g. reviewing past moves)
+  useEffect(() => {
+    setSelectedSquare(null);
+    setHoveredSquare(null);
+    setPromotionPending(null);
+  }, [fen, canMoveColor]);
+
+  const game = useMemo(() => {
+    try {
+      return new Chess(fen);
+    } catch {
+      return new Chess();
+    }
+  }, [fen]);
+
+  const isColorAllowed = useCallback(
+    (color: PieceColor) => {
+      if (canMoveColor === 'none' || !onUserMove) return false;
+      if (canMoveColor === 'both') return true;
+      return color === canMoveColor;
+    },
+    [canMoveColor, onUserMove]
+  );
+
+  const canInteractNow = useMemo(() => {
+    if (canMoveColor === 'none' || !onUserMove) return false;
+    return isColorAllowed(game.turn());
+  }, [canMoveColor, onUserMove, isColorAllowed, game]);
+
+  // Compute legal destination squares strictly from chess.js (including en passant captures)
+  const legalTargets = useMemo(() => {
+    if (!selectedSquare || !canInteractNow) return new Map<string, boolean>();
+    const map = new Map<string, boolean>();
+    try {
+      const piece = game.get(selectedSquare as Square);
+      if (!piece || piece.color !== game.turn() || !isColorAllowed(piece.color)) return map;
+      const moves = game.moves({ square: selectedSquare as Square, verbose: true });
+      for (const m of moves) {
+        const isCapture = Boolean(m.captured) || m.flags.includes('e');
+        map.set(m.to, isCapture);
+      }
+    } catch {
+      // ignore invalid square lookup
+    }
+    return map;
+  }, [game, selectedSquare, canInteractNow, isColorAllowed]);
+
+  const checkNeedsPromotion = useCallback(
+    (from: string, to: string): boolean => {
+      const piece = game.get(from as Square);
+      if (!piece || piece.type !== 'p') return false;
+      return (piece.color === 'w' && to[1] === '8') || (piece.color === 'b' && to[1] === '1');
+    },
+    [game]
+  );
+
+  const tryMove = useCallback(
+    (from: string, to: string, promotion?: string): boolean => {
+      if (!onUserMove) return false;
+      const piece = game.get(from as Square);
+      if (!piece || piece.color !== game.turn() || !isColorAllowed(piece.color)) return false;
+
+      const testGame = new Chess(fen);
+      let legal = null;
+      try {
+        legal = testGame.move({ from, to, promotion: promotion ?? 'q' });
+      } catch {
+        return false;
+      }
+      if (!legal) return false;
+
+      if (!promotion && checkNeedsPromotion(from, to)) {
+        setPromotionPending({ from, to, color: piece.color });
+        setSelectedSquare(null);
+        setHoveredSquare(null);
+        return false;
+      }
+
+      const accepted = onUserMove({ from, to, promotion });
+      setSelectedSquare(null);
+      setHoveredSquare(null);
+      return accepted;
+    },
+    [onUserMove, game, isColorAllowed, fen, checkNeedsPromotion]
+  );
+
+  const handlePieceDrag = useCallback(
+    ({ square }: PieceHandlerArgs) => {
+      if (!square || !canInteractNow) return;
+      const piece = game.get(square as Square);
+      if (piece && piece.color === game.turn() && isColorAllowed(piece.color)) {
+        setSelectedSquare(square);
+      }
+    },
+    [canInteractNow, game, isColorAllowed]
+  );
+
+  const handlePieceDragCancel = useCallback(() => {
+    setHoveredSquare(null);
+  }, []);
+
+  const handlePieceDrop = useCallback(
+    ({ sourceSquare, targetSquare }: PieceDropHandlerArgs): boolean => {
+      setHoveredSquare(null);
+      if (!targetSquare || sourceSquare === targetSquare) {
+        return false;
+      }
+      const moved = tryMove(sourceSquare, targetSquare);
+      if (!moved) {
+        setSelectedSquare(null);
+      }
+      return moved;
+    },
+    [tryMove]
+  );
+
+  const handleSquareClick = useCallback(
+    ({ square }: SquareHandlerArgs) => {
+      if (promotionPending) {
+        setPromotionPending(null);
+        return;
+      }
+      if (!canInteractNow) {
+        setSelectedSquare(null);
+        return;
+      }
+
+      // Clicking the same selected piece clears selection
+      if (selectedSquare && selectedSquare === square) {
+        setSelectedSquare(null);
+        return;
+      }
+
+      // Clicking a legal target moves there
+      if (selectedSquare && legalTargets.has(square)) {
+        tryMove(selectedSquare, square);
+        return;
+      }
+
+      // Clicking another own piece switches selection; clicking anywhere else clears it
+      const piece = game.get(square as Square);
+      if (piece && piece.color === game.turn() && isColorAllowed(piece.color)) {
+        setSelectedSquare(square);
+      } else {
+        setSelectedSquare(null);
+      }
+    },
+    [promotionPending, canInteractNow, selectedSquare, legalTargets, tryMove, game, isColorAllowed]
+  );
+
+  const handleMouseOverSquare = useCallback(({ square }: SquareHandlerArgs) => {
+    setHoveredSquare(square);
+  }, []);
+
+  const handleMouseOutSquare = useCallback(() => {
+    setHoveredSquare(null);
+  }, []);
+
+  const gameOutcome = useMemo(() => {
+    const board = game.board();
+    let whiteKingSq: string | null = null;
+    let blackKingSq: string | null = null;
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        const piece = board[r][c];
+        if (piece && piece.type === 'k') {
+          if (piece.color === 'w') whiteKingSq = piece.square;
+          else blackKingSq = piece.square;
+        }
+      }
+    }
+
+    const isMate = game.isCheckmate();
+    const isStaleOrDraw =
+      !isMate &&
+      (isDrawPosition ||
+        game.isStalemate() ||
+        game.isInsufficientMaterial() ||
+        game.isDraw());
+
+    const matedKingSq = isMate ? (game.turn() === 'w' ? whiteKingSq : blackKingSq) : null;
+    const inCheckKingSq =
+      !isMate && game.inCheck() ? (game.turn() === 'w' ? whiteKingSq : blackKingSq) : null;
+
+    return { isMate, isDraw: isStaleOrDraw, matedKingSq, inCheckKingSq, whiteKingSq, blackKingSq };
+  }, [game, isDrawPosition]);
+
+  const mergedSquareStyles = useMemo(() => {
+    const styles: Record<string, React.CSSProperties> = {};
+
+    // Origin square of the last move: instant semi-transparent yellow layer over the real square color
+    if (shouldHighlightLastMove && lastMove) {
+      styles[lastMove.from] = {
+        backgroundImage: `linear-gradient(${LAST_MOVE_YELLOW}, ${LAST_MOVE_YELLOW})`,
+      };
+    }
+
+    for (const [sq, css] of Object.entries(customSquareStyles)) {
+      styles[sq] = { ...styles[sq], ...css };
+    }
+
+    return styles;
+  }, [shouldHighlightLastMove, lastMove, customSquareStyles]);
+
+  const badgeTargetSquare = classificationSquare || lastMove?.to || null;
+
+  const squareRenderer: SquareRenderer = useMemo(() => {
+    const Renderer: SquareRenderer = ({ square, children }) => {
+      const isLastMoveTo = shouldHighlightLastMove && lastMove?.to === square;
+      const isSelected = canInteractNow && selectedSquare === square;
+      const isLegalTarget = canInteractNow && legalTargets.has(square);
+      const isLegalCapture = isLegalTarget && legalTargets.get(square) === true;
+      const isHoveredLegal = isLegalTarget && hoveredSquare === square;
+      const isInCheck = !gameOutcome.isMate && gameOutcome.inCheckKingSq === square;
+      const isMatedKing = gameOutcome.isMate && gameOutcome.matedKingSq === square;
+      const isDrawKing =
+        gameOutcome.isDraw &&
+        (gameOutcome.whiteKingSq === square || gameOutcome.blackKingSq === square);
+      const showMoveBadge =
+        lastMoveClassification &&
+        badgeTargetSquare === square &&
+        !isMatedKing &&
+        !isDrawKing &&
+        !(gameOutcome.isMate && lastMove?.to === square);
+
+      return (
+        <div className="relative w-full h-full">
+          {/* Last move destination square: chess.com yellow overlay with smooth 150ms fade-in */}
+          {isLastMoveTo && lastMove && (
+            <div
+              key={`last-to-${lastMove.from}-${lastMove.to}-${fen}`}
+              className="animate-last-move-to pointer-events-none absolute inset-0 z-[1]"
+              style={{ backgroundColor: LAST_MOVE_YELLOW }}
+            />
+          )}
+
+          {/* Selected own piece highlight: rgba(255, 255, 50, 0.5) layered above last move */}
+          {isSelected && (
+            <div
+              className="pointer-events-none absolute inset-0 z-[3]"
+              style={{ backgroundColor: SELECTED_YELLOW }}
+            />
+          )}
+
+          {/* Hover light border on a legal destination square */}
+          {isHoveredLegal && (
+            <div
+              className="pointer-events-none absolute inset-0 z-[4]"
+              style={{ boxShadow: 'inset 0 0 0 3px rgba(255, 255, 255, 0.65)' }}
+            />
+          )}
+
+          {/* Red radial glow on king in check */}
+          {isInCheck && (
+            <div
+              className="pointer-events-none absolute inset-0 z-[5]"
+              style={{
+                background:
+                  'radial-gradient(circle, rgba(235, 64, 52, 0.88) 0%, rgba(202, 52, 49, 0.38) 60%, transparent 100%)',
+              }}
+            />
+          )}
+
+          {/* Bright red radial glow on checkmated king (2 pulses) */}
+          {isMatedKing && (
+            <div
+              key={`mate-glow-${fen}-${square}`}
+              className="animate-mate-pulse pointer-events-none absolute inset-0 z-[5]"
+              style={{
+                background:
+                  'radial-gradient(circle, #FF4B4B 0%, rgba(255, 75, 75, 0.65) 42%, rgba(255, 75, 75, 0.15) 75%, transparent 100%)',
+              }}
+            />
+          )}
+
+          {/* Quiet legal move dot: 30% diameter circle centered */}
+          {isLegalTarget && !isLegalCapture && (
+            <div className="pointer-events-none absolute inset-0 z-[15] flex items-center justify-center">
+              <span
+                className="block rounded-full"
+                style={{
+                  width: '30%',
+                  height: '30%',
+                  backgroundColor: HINT_DARK,
+                }}
+              />
+            </div>
+          )}
+
+          {/* Capture (including en passant) legal move ring: ~10% edge ring */}
+          {isLegalTarget && isLegalCapture && (
+            <div
+              className="pointer-events-none absolute inset-0 z-[15]"
+              style={{
+                background: `radial-gradient(circle, transparent 0%, transparent 60%, ${HINT_DARK} 62%, ${HINT_DARK} 72%, transparent 74%)`,
+              }}
+            />
+          )}
+
+          <div className="relative z-10 w-full h-full">{children}</div>
+
+          {/* Checkmate # sticker */}
+          {isMatedKing && (
+            <div
+              key={`mate-badge-${fen}-${square}`}
+              className="animate-badge-pop pointer-events-none absolute top-[2px] right-[2px] z-20 flex h-[36%] w-[36%] min-h-[19px] min-w-[19px] max-h-[30px] max-w-[30px] items-center justify-center"
+            >
+              <CheckmateBadge size="board" />
+            </div>
+          )}
+
+          {/* Draw = sticker on both kings (no red glow) */}
+          {isDrawKing && (
+            <div
+              key={`draw-badge-${fen}-${square}`}
+              className="animate-badge-pop pointer-events-none absolute top-[2px] right-[2px] z-20 flex h-[34%] w-[34%] min-h-[18px] min-w-[18px] max-h-[28px] max-w-[28px] items-center justify-center"
+            >
+              <DrawBadge size="board" />
+            </div>
+          )}
+
+          {/* Normal move classification sticker */}
+          {showMoveBadge && lastMoveClassification && (
+            <div
+              key={`${square}-${lastMoveClassification}`}
+              className="animate-badge-pop pointer-events-none absolute top-[2px] right-[2px] z-20 flex h-[34%] w-[34%] min-h-[18px] min-w-[18px] max-h-[28px] max-w-[28px] items-center justify-center"
+            >
+              <ClassificationBadge classification={lastMoveClassification} size="board" />
+            </div>
+          )}
+        </div>
+      );
+    };
+    return Renderer;
+  }, [
+    shouldHighlightLastMove,
+    lastMove,
+    canInteractNow,
+    selectedSquare,
+    legalTargets,
+    hoveredSquare,
+    gameOutcome,
+    fen,
+    lastMoveClassification,
+    badgeTargetSquare,
+  ]);
+
+  const handleChoosePromotion = (piece: 'q' | 'r' | 'b' | 'n') => {
+    if (!promotionPending) return;
+    const { from, to } = promotionPending;
+    setPromotionPending(null);
+    onUserMove?.({ from, to, promotion: piece });
+  };
+
+  const canDragPiece = useCallback(
+    ({ piece }: { piece: { pieceType: string } }) => {
+      const pColor: PieceColor = piece.pieceType.startsWith('w') ? 'w' : 'b';
+      return pColor === game.turn() && isColorAllowed(pColor);
+    },
+    [game, isColorAllowed]
+  );
+
+  const chessboardOptions = useMemo(
+    () => ({
+      id: boardId,
+      position: fen,
+      boardOrientation: (orientation === 'w' ? 'white' : 'black') as 'white' | 'black',
+      arrows,
+      squareStyles: mergedSquareStyles,
+      dropSquareStyle: { boxShadow: 'inset 0 0 0 3px rgba(255, 255, 255, 0.65)' },
+      darkSquareStyle: { backgroundColor: '#739552' },
+      lightSquareStyle: { backgroundColor: '#EBECD0' },
+      darkSquareNotationStyle: {
+        color: '#EBECD0',
+        fontWeight: 700,
+        fontSize: '11px',
+        fontFamily: '"Noto Sans", "Roboto", sans-serif',
+      },
+      lightSquareNotationStyle: {
+        color: '#739552',
+        fontWeight: 700,
+        fontSize: '11px',
+        fontFamily: '"Noto Sans", "Roboto", sans-serif',
+      },
+      boardStyle: { borderRadius: '4px' },
+      animationDurationInMs: 180,
+      showAnimations: true,
+      showNotation: true,
+      allowDragging: canInteractNow,
+      allowDrawingArrows: true,
+      clearArrowsOnPositionChange: false,
+      canDragPiece,
+      onPieceDrag: handlePieceDrag,
+      onPieceDragCancel: handlePieceDragCancel,
+      onPieceDrop: handlePieceDrop,
+      onSquareClick: handleSquareClick,
+      onMouseOverSquare: handleMouseOverSquare,
+      onMouseOutSquare: handleMouseOutSquare,
+      squareRenderer,
+    }),
+    [
+      boardId,
+      fen,
+      orientation,
+      arrows,
+      mergedSquareStyles,
+      canInteractNow,
+      canDragPiece,
+      handlePieceDrag,
+      handlePieceDragCancel,
+      handlePieceDrop,
+      handleSquareClick,
+      handleMouseOverSquare,
+      handleMouseOutSquare,
+      squareRenderer,
+    ]
+  );
+
+  // Compute promotion popup position anchored over target square
+  const promoPos = useMemo(() => {
+    if (!promotionPending) return null;
+    const { leftPct, topPct } = squareToGridPosition(promotionPending.to, orientation);
+    const isNearTop = topPct < 50;
+    return {
+      left: `${Math.max(0, Math.min(87.5, leftPct))}%`,
+      top: isNearTop ? `${topPct}%` : undefined,
+      bottom: isNearTop ? undefined : `${100 - topPct - 12.5}%`,
+    };
+  }, [promotionPending, orientation]);
+
+  return (
+    <div
+      style={size ? { width: `${size}px`, height: `${size}px` } : undefined}
+      className={`relative select-none rounded-[4px] overflow-hidden shrink-0 ${
+        size ? '' : 'w-full aspect-square'
+      }`}
+    >
+      <Chessboard options={chessboardOptions} />
+
+      {promotionPending && promoPos && (
+        <div
+          className="absolute inset-0 z-30 bg-black/30"
+          onClick={() => setPromotionPending(null)}
+        >
+          <div
+            style={{
+              left: promoPos.left,
+              top: promoPos.top,
+              bottom: promoPos.bottom,
+              width: '12.5%',
+            }}
+            className="absolute flex flex-col rounded-[6px] bg-[#262421] border border-[#3C3A37] shadow-[0_10px_28px_rgba(0,0,0,0.6)] overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {(['q', 'r', 'b', 'n'] as const).map((p) => (
+              <button
+                key={p}
+                type="button"
+                onClick={() => handleChoosePromotion(p)}
+                title={p === 'q' ? 'Ферзь' : p === 'r' ? 'Ладья' : p === 'b' ? 'Слон' : 'Конь'}
+                className="flex aspect-square w-full items-center justify-center hover:bg-[#3C3A37] transition-colors cursor-pointer"
+              >
+                <PromoPieceIcon piece={p} color={promotionPending.color} />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const InteractiveBoard = React.memo(InteractiveBoardInner);
+InteractiveBoard.displayName = 'InteractiveBoard';

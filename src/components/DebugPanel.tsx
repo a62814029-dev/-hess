@@ -1,0 +1,113 @@
+import React, { useEffect, useState } from 'react';
+import { X } from 'lucide-react';
+import { type EngineDebugSnapshot, stockfishEngine } from '../engine/stockfishService';
+
+const PHASE_RU: Record<EngineDebugSnapshot['phase'], string> = {
+  opening: 'дебют',
+  middlegame: 'миттельшпиль',
+  endgame: 'эндшпиль',
+};
+
+const SOURCE_RU: Record<EngineDebugSnapshot['source'], string> = {
+  forced: 'Единственный ход',
+  book: 'Книга',
+  cloud: 'Облако',
+  tablebase: 'Таблица',
+  stockfish: 'Движок',
+  ponderhit: 'Ponderhit',
+  idle: '—',
+};
+
+export const DebugPanel: React.FC = () => {
+  const [open, setOpen] = useState(false);
+  const [snap, setSnap] = useState<EngineDebugSnapshot>(() => stockfishEngine.getDebugSnapshot());
+
+  useEffect(() => {
+    const unsub = stockfishEngine.subscribeDebug(setSnap);
+    return unsub;
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === 'd' || e.key === 'D' || e.key === 'в' || e.key === 'В') {
+        e.preventDefault();
+        setOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  if (!open) return null;
+
+  return (
+    <div
+      role="region"
+      aria-label="Отладка движка"
+      className="fixed bottom-16 lg:bottom-3 left-3 lg:left-[212px] z-50 w-[290px] rounded-[6px] bg-[#262421] border border-[#3C3A37] shadow-[0_6px_24px_rgba(0,0,0,0.45)] text-[#FFFFFF] p-3 font-mono text-[11px] leading-snug"
+    >
+      <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-[#3C3A37]">
+        <span className="font-semibold text-[#FFFFFF] uppercase tracking-wider text-[10px]">
+          Отладка (D)
+        </span>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="text-[#BABABA] hover:text-[#FFFFFF] cursor-pointer"
+          aria-label="Закрыть панель отладки"
+        >
+          <X className="w-3.5 h-3.5" strokeWidth={1.75} />
+        </button>
+      </div>
+
+      <dl className="grid grid-cols-[105px_1fr] gap-y-1 gap-x-2 tabular-nums">
+        <dt className="text-[#BABABA]">Движок</dt>
+        <dd className="truncate">{snap.loading ? 'Загрузка…' : snap.engineLabel}</dd>
+
+        <dt className="text-[#BABABA]">Потоки / Hash</dt>
+        <dd>
+          {snap.threads} / {snap.hashMb} МБ
+        </dd>
+
+        <dt className="text-[#BABABA]">Источник</dt>
+        <dd className="text-[#81B64C] font-semibold">{SOURCE_RU[snap.source]}</dd>
+
+        <dt className="text-[#BABABA]">Детали</dt>
+        <dd className="truncate">{snap.sourceDetail}</dd>
+
+        <dt className="text-[#BABABA]">Стадия / фигур</dt>
+        <dd>
+          {PHASE_RU[snap.phase]} / {snap.pieces}
+        </dd>
+
+        <dt className="text-[#BABABA]">Глубина</dt>
+        <dd>{snap.depth > 0 ? snap.depth : '—'}</dd>
+
+        <dt className="text-[#BABABA]">NPS</dt>
+        <dd>{snap.nps > 0 ? snap.nps.toLocaleString('ru-RU') : '—'}</dd>
+
+        <dt className="text-[#BABABA]">Время</dt>
+        <dd>{snap.timeMs > 0 ? `${snap.timeMs} мс` : '—'}</dd>
+
+        <dt className="text-[#BABABA]">Ход / оценка</dt>
+        <dd className="truncate">
+          {snap.lastMoveUci} · {snap.lastEvalText}
+        </dd>
+
+        <dt className="text-[#BABABA]">Syzygy</dt>
+        <dd className="truncate">{snap.tablebaseLabel}</dd>
+      </dl>
+    </div>
+  );
+};

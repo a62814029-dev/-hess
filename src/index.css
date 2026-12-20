@@ -1,0 +1,209 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Noto Sans", "Roboto", system-ui, -apple-system, sans-serif;
+  --font-mono: "Roboto Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-chess-canvas: #312E2B;
+  --color-chess-sidebar: #262421;
+  --color-chess-surface: #262421;
+  --color-chess-surface-hover: #3C3A37;
+  --color-chess-border: #3C3A37;
+  --color-chess-accent: #81B64C;
+  --color-chess-accent-shadow: #45753C;
+  --color-chess-accent-hover: #90C35B;
+  --color-chess-light-sq: #EBECD0;
+  --color-chess-dark-sq: #739552;
+  --color-chess-text: #FFFFFF;
+  --color-chess-muted: #BABABA;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  font-family: var(--font-sans);
+  background-color: var(--color-chess-canvas);
+  color: #FFFFFF;
+  overflow-x: clip;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Tactile chess.com-style 3D buttons */
+.btn-chess-primary {
+  background-color: #81B64C;
+  color: #FFFFFF;
+  border-radius: 6px;
+  border-bottom: 4px solid #45753C;
+  transition: background-color 120ms ease, transform 80ms ease, border-bottom-width 80ms ease;
+}
+
+.btn-chess-primary:hover:not(:disabled) {
+  background-color: #90C35B;
+}
+
+.btn-chess-primary:active:not(:disabled) {
+  border-bottom-width: 1px;
+  transform: translateY(3px);
+}
+
+.btn-chess-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-chess-secondary {
+  background-color: #3C3A37;
+  color: #FFFFFF;
+  border-radius: 6px;
+  border-bottom: 3px solid #2E2C29;
+  transition: background-color 120ms ease, transform 80ms ease, border-bottom-width 80ms ease;
+}
+
+.btn-chess-secondary:hover:not(:disabled) {
+  background-color: #494642;
+}
+
+.btn-chess-secondary:active:not(:disabled) {
+  border-bottom-width: 1px;
+  transform: translateY(2px);
+}
+
+.btn-chess-secondary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Custom subtle scrollbars for dark chess sidebar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #4B4844;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #5E5A55;
+}
+
+/* Chessboard square highlight crispness */
+[data-boardid] {
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Classification sticker pop-in (0.5 -> 1 with light bounce) */
+@keyframes badgePop {
+  0% {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  62% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  84% {
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-badge-pop {
+  animation: badgePop 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Last move destination square fade-in (150ms) */
+@keyframes lastMoveFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-last-move-to {
+  animation: lastMoveFadeIn 150ms ease-out forwards;
+}
+
+/* Subtle fade-in for cards and modals */
+@keyframes fadeSlide {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-slide {
+  animation: fadeSlide 180ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Checkmate king square radial glow: 2 quick pulses then holds steadily */
+@keyframes matePulse {
+  0% {
+    opacity: 0.45;
+    transform: scale(0.92);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+  50% {
+    opacity: 0.6;
+    transform: scale(0.96);
+  }
+  75% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+  100% {
+    opacity: 0.95;
+    transform: scale(1);
+  }
+}
+
+.animate-mate-pulse {
+  animation: matePulse 900ms ease-in-out 1 forwards;
+}
+
+/* Thin indeterminate bar for bot thinking indicator */
+@keyframes engineBarSlide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.animate-engine-bar {
+  animation: engineBarSlide 1100ms ease-in-out infinite;
+}
+

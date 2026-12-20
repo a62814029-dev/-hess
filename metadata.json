@@ -1,0 +1,6 @@
+{
+  "name": "Шахматный тренер",
+  "description": "Интерактивный шахматный тренер в стиле chess.com со Stockfish, разбором партий, уроками дебютов и гамбитов, обучением жертвам и объяснениями ходов от ИИ.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

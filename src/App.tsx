@@ -1,0 +1,422 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  BarChart3,
+  BookOpen,
+  Compass,
+  Settings,
+  Swords,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
+import type { AppMode, PieceColor, UserProgressStore } from './types/chess';
+import {
+  addSavedGame,
+  loadProgressStore,
+  markSacrificeCompleted,
+  saveProgressStore,
+  updateLessonProgress,
+} from './utils/storage';
+import { chessSounds } from './utils/sounds';
+import { PlayMode } from './components/PlayMode';
+import { StudyMode } from './components/StudyMode';
+import { CoachMode } from './components/CoachMode';
+import { GameReviewMode, type ReviewSessionInput } from './components/GameReviewMode';
+import { DebugPanel } from './components/DebugPanel';
+import { BoardSettingsProvider } from './contexts/BoardSettingsContext';
+
+export default function App() {
+  // Open directly on Играть — no landing hero page
+  const [mode, setMode] = useState<AppMode>('play');
+  const [progress, setProgress] = useState<UserProgressStore>(() => loadProgressStore());
+  const [reviewSession, setReviewSession] = useState<ReviewSessionInput | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    chessSounds.setEnabled(progress.soundEnabled);
+  }, [progress.soundEnabled]);
+
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSettingsOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [settingsOpen]);
+
+  const toggleSound = () => {
+    setProgress((prev) => {
+      const next = { ...prev, soundEnabled: !prev.soundEnabled };
+      saveProgressStore(next);
+      return next;
+    });
+  };
+
+  const setHighlightLastMove = useCallback((enabled: boolean) => {
+    setProgress((prev) => {
+      const next = { ...prev, highlightLastMove: enabled };
+      saveProgressStore(next);
+      return next;
+    });
+  }, []);
+
+  const setPonderEnabled = useCallback((enabled: boolean) => {
+    setProgress((prev) => {
+      const next = { ...prev, ponderEnabled: enabled };
+      saveProgressStore(next);
+      return next;
+    });
+  }, []);
+
+  const handleBotLevelChange = useCallback((level: number) => {
+    setProgress((prev) => {
+      const next = { ...prev, preferredBotLevel: level };
+      saveProgressStore(next);
+      return next;
+    });
+  }, []);
+
+  const handleStudyColorChange = useCallback((color: PieceColor) => {
+    setProgress((prev) => {
+      const next = { ...prev, preferredStudyColor: color };
+      saveProgressStore(next);
+      return next;
+    });
+  }, []);
+
+  const handleUpdateLesson = useCallback(
+    (
+      lessonId: string,
+      patch: {
+        completed?: boolean;
+        quizPassed?: boolean;
+        bestQuizAccuracy?: number;
+        completedBranchKey?: string;
+      }
+    ) => {
+      setProgress((prev) => updateLessonProgress(prev, lessonId, patch));
+    },
+    []
+  );
+
+  const handleCompleteSacrifice = useCallback((sacrificeId: string) => {
+    setProgress((prev) => markSacrificeCompleted(prev, sacrificeId));
+  }, []);
+
+  const handleSaveGame = useCallback(
+    (record: {
+      playerColor: PieceColor;
+      botLevel: number;
+      result: string;
+      resultReason: string;
+      pgn: string;
+      movesCount: number;
+      openingName?: string;
+    }) => {
+      setProgress((prev) =>
+        addSavedGame(prev, {
+          id: `${Date.now()}`,
+          date: new Date().toISOString(),
+          ...record,
+        })
+      );
+    },
+    []
+  );
+
+  const handleOpenReview = useCallback((payload: ReviewSessionInput) => {
+    setReviewSession(payload);
+    setMode('review');
+  }, []);
+
+  const handleSwitchMode = useCallback((nextMode: 'play' | 'study' | 'coach') => {
+    setMode(nextMode);
+  }, []);
+
+  const sidebarItems: Array<{
+    id: 'play' | 'study' | 'coach' | 'review';
+    label: string;
+    icon: React.FC<{ className?: string; strokeWidth?: number }>;
+  }> = [
+    { id: 'play', label: 'Играть', icon: Swords },
+    { id: 'study', label: 'Учёба', icon: BookOpen },
+    { id: 'coach', label: 'Тренер', icon: Compass },
+    { id: 'review', label: 'Разбор', icon: BarChart3 },
+  ];
+
+  const isViewportLocked = mode === 'play' || mode === 'coach' || mode === 'review';
+
+  return (
+    <BoardSettingsProvider
+      value={{
+        highlightLastMove: progress.highlightLastMove,
+        setHighlightLastMove,
+      }}
+    >
+      <div
+        className={`min-h-screen flex flex-col lg:flex-row bg-[#312E2B] text-[#FFFFFF] ${
+          isViewportLocked ? 'lg:h-screen lg:overflow-hidden' : ''
+        }`}
+      >
+        {/* Desktop left vertical sidebar (200px) */}
+        <aside
+          aria-label="Навигация"
+          className="hidden lg:flex lg:w-[200px] lg:shrink-0 lg:flex-col bg-[#262421] border-r border-[#3C3A37] shadow-[2px_0_12px_rgba(0,0,0,0.3)] z-30"
+        >
+          {/* App title (no chess.com branding/logo) */}
+          <button
+            type="button"
+            onClick={() => setMode('play')}
+            className="flex items-center gap-2 px-4 py-4 text-left hover:bg-[#312E2B]/60 transition-colors cursor-pointer"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              className="w-6 h-6 shrink-0 text-[#81B64C]"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M8 20h8M9 17h6M7 10l2-5 3 3 3-3 2 5-2 7H9l-2-7z" />
+            </svg>
+            <span className="text-[14px] font-bold leading-tight text-[#FFFFFF]">
+              Шахматный тренер
+            </span>
+          </button>
+
+          <nav className="flex flex-col gap-0.5 px-2 pt-1 flex-1">
+            {sidebarItems.map((item) => {
+              const Icon = item.icon;
+              const active = mode === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setMode(item.id)}
+                  className={`flex items-center gap-3 w-full rounded-[6px] px-3 py-2.5 text-[14px] font-bold text-left transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#3C3A37] text-[#FFFFFF]'
+                      : 'text-[#BABABA] hover:bg-[#312E2B] hover:text-[#FFFFFF]'
+                  }`}
+                >
+                  <Icon
+                    className={`w-5 h-5 shrink-0 ${active ? 'text-[#81B64C]' : 'text-[#BABABA]'}`}
+                    strokeWidth={1.75}
+                  />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Bottom Settings item */}
+          <div className="p-2 border-t border-[#3C3A37] space-y-0.5">
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="flex items-center gap-3 w-full rounded-[6px] px-3 py-2.5 text-[14px] font-bold text-[#BABABA] hover:bg-[#312E2B] hover:text-[#FFFFFF] transition-colors cursor-pointer"
+            >
+              <Settings className="w-5 h-5 shrink-0" strokeWidth={1.75} />
+              <span>Настройки</span>
+            </button>
+          </div>
+        </aside>
+
+        {/* Mobile compact top bar (title + settings icon) */}
+        <header className="lg:hidden flex items-center justify-between px-3 h-11 bg-[#262421] border-b border-[#3C3A37] shrink-0">
+          <span className="text-[14px] font-bold text-[#FFFFFF]">Шахматный тренер</span>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={toggleSound}
+              aria-label={progress.soundEnabled ? 'Выключить звук' : 'Включить звук'}
+              className="p-1.5 rounded-[5px] text-[#BABABA] hover:text-[#FFFFFF] hover:bg-[#312E2B] cursor-pointer"
+            >
+              {progress.soundEnabled ? (
+                <Volume2 className="w-4 h-4 text-[#81B64C]" strokeWidth={1.75} />
+              ) : (
+                <VolumeX className="w-4 h-4" strokeWidth={1.75} />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              aria-label="Настройки"
+              className="p-1.5 rounded-[5px] text-[#BABABA] hover:text-[#FFFFFF] hover:bg-[#312E2B] cursor-pointer"
+            >
+              <Settings className="w-4 h-4" strokeWidth={1.75} />
+            </button>
+          </div>
+        </header>
+
+        {/* Main Content */}
+        <main
+          className={`flex-1 w-full px-2.5 sm:px-4 pb-[68px] lg:pb-3 ${
+            isViewportLocked ? 'py-2 lg:py-2.5 min-h-0 lg:overflow-hidden' : 'py-4 max-w-[1060px] lg:mx-auto'
+          }`}
+        >
+          {mode === 'study' && (
+            <StudyMode
+              progress={progress}
+              onStudyColorChange={handleStudyColorChange}
+              onUpdateLesson={handleUpdateLesson}
+              onCompleteSacrifice={handleCompleteSacrifice}
+            />
+          )}
+
+          {(mode === 'play' || mode === 'home') && (
+            <PlayMode
+              initialBotLevel={progress.preferredBotLevel}
+              ponderEnabled={progress.ponderEnabled}
+              onBotLevelChange={handleBotLevelChange}
+              onOpenReview={handleOpenReview}
+              onSaveGame={handleSaveGame}
+              onSwitchMode={handleSwitchMode}
+            />
+          )}
+
+          {mode === 'coach' && <CoachMode onSwitchMode={handleSwitchMode} />}
+
+          {mode === 'review' && (
+            <GameReviewMode
+              initialSession={reviewSession}
+              savedGames={progress.savedGames}
+            />
+          )}
+        </main>
+
+        {/* Mobile fixed bottom navigation bar: strictly 4 icons */}
+        <nav
+          aria-label="Мобильная навигация"
+          className="lg:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-4 h-14 bg-[#262421] border-t border-[#3C3A37] shadow-[0_-2px_10px_rgba(0,0,0,0.3)]"
+        >
+          {sidebarItems.map((item) => {
+            const Icon = item.icon;
+            const active = mode === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setMode(item.id)}
+                className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                  active ? 'text-[#81B64C] bg-[#312E2B]/60' : 'text-[#BABABA]'
+                }`}
+              >
+                <Icon className="w-5 h-5" strokeWidth={1.75} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Settings modal */}
+        {settingsOpen && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+            onClick={() => setSettingsOpen(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Настройки"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-xs rounded-[6px] bg-[#262421] border border-[#3C3A37] shadow-[0_8px_32px_rgba(0,0,0,0.55)] p-4 space-y-3 animate-fade-slide"
+            >
+              <div className="flex items-center justify-between pb-2 border-b border-[#3C3A37]">
+                <h2 className="text-[16px] font-bold text-[#FFFFFF]">Настройки</h2>
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(false)}
+                  aria-label="Закрыть настройки"
+                  className="text-[#BABABA] hover:text-[#FFFFFF] p-0.5 cursor-pointer"
+                >
+                  <X className="w-4 h-4" strokeWidth={1.75} />
+                </button>
+              </div>
+
+              <label className="flex items-center justify-between gap-3 cursor-pointer select-none">
+                <span className="text-[13px] font-medium text-[#FFFFFF]">
+                  Подсвечивать последний ход
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={progress.highlightLastMove}
+                  onClick={() => setHighlightLastMove(!progress.highlightLastMove)}
+                  className={`relative inline-flex h-5 w-9 shrink-0 rounded-[5px] border transition-colors cursor-pointer ${
+                    progress.highlightLastMove
+                      ? 'bg-[#81B64C] border-[#81B64C]'
+                      : 'bg-[#312E2B] border-[#3C3A37]'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-3.5 w-3.5 my-[2px] rounded-[3px] bg-[#FFFFFF] transition-transform ${
+                      progress.highlightLastMove ? 'translate-x-[17px]' : 'translate-x-[2px]'
+                    }`}
+                  />
+                </button>
+              </label>
+
+              <label className="flex items-center justify-between gap-3 cursor-pointer select-none pt-2.5 border-t border-[#3C3A37]">
+                <span className="text-[13px] font-medium text-[#FFFFFF]">Звук ходов</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={progress.soundEnabled}
+                  onClick={toggleSound}
+                  className={`relative inline-flex h-5 w-9 shrink-0 rounded-[5px] border transition-colors cursor-pointer ${
+                    progress.soundEnabled
+                      ? 'bg-[#81B64C] border-[#81B64C]'
+                      : 'bg-[#312E2B] border-[#3C3A37]'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-3.5 w-3.5 my-[2px] rounded-[3px] bg-[#FFFFFF] transition-transform ${
+                      progress.soundEnabled ? 'translate-x-[17px]' : 'translate-x-[2px]'
+                    }`}
+                  />
+                </button>
+              </label>
+
+              <label className="flex items-center justify-between gap-3 cursor-pointer select-none pt-2.5 border-t border-[#3C3A37]">
+                <span className="text-[13px] font-medium text-[#FFFFFF] leading-snug">
+                  Думать во время хода соперника (Ponder)
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={progress.ponderEnabled}
+                  onClick={() => setPonderEnabled(!progress.ponderEnabled)}
+                  className={`relative inline-flex h-5 w-9 shrink-0 rounded-[5px] border transition-colors cursor-pointer ${
+                    progress.ponderEnabled
+                      ? 'bg-[#81B64C] border-[#81B64C]'
+                      : 'bg-[#312E2B] border-[#3C3A37]'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-3.5 w-3.5 my-[2px] rounded-[3px] bg-[#FFFFFF] transition-transform ${
+                      progress.ponderEnabled ? 'translate-x-[17px]' : 'translate-x-[2px]'
+                    }`}
+                  />
+                </button>
+              </label>
+
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(false)}
+                className="btn-chess-secondary w-full rounded-[6px] py-2 text-xs font-bold mt-1 cursor-pointer"
+              >
+                Готово
+              </button>
+            </div>
+          </div>
+        )}
+
+        <DebugPanel />
+      </div>
+    </BoardSettingsProvider>
+  );
+}
