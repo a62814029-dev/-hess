@@ -6,6 +6,7 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    base: './',
     plugins: [
       react(),
       tailwindcss(),
@@ -25,6 +26,35 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+        },
+      },
+      {
+        name: 'copy-stockfish-for-gh-pages',
+        apply: 'build',
+        closeBundle(error?: Error): void {
+          if (error || process.env.GITHUB_PAGES !== 'true') {
+            return;
+          }
+          const distDir = path.resolve(__dirname, 'dist');
+          if (!fs.existsSync(distDir)) {
+            return;
+          }
+          const sfSrcDir = path.resolve(__dirname, 'node_modules/stockfish/bin');
+          const sfDestDir = path.resolve(distDir, 'stockfish');
+          fs.mkdirSync(sfDestDir, {recursive: true});
+          const files = [
+            'stockfish-19-single.js',
+            'stockfish-19-single.wasm',
+            'stockfish-19-lite-single.js',
+            'stockfish-19-lite-single.wasm',
+          ];
+          for (const file of files) {
+            const src = path.join(sfSrcDir, file);
+            if (fs.existsSync(src)) {
+              fs.copyFileSync(src, path.join(sfDestDir, file));
+            }
+          }
+          fs.writeFileSync(path.join(distDir, '.nojekyll'), '');
         },
       },
     ],

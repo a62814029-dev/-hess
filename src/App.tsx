@@ -141,7 +141,7 @@ export default function App() {
   }> = [
     { id: 'play', label: 'Играть', icon: Swords },
     { id: 'study', label: 'Учёба', icon: BookOpen },
-    { id: 'coach', label: 'Тренер', icon: Compass },
+    { id: 'coach', label: 'Подсказки', icon: Compass },
     { id: 'review', label: 'Разбор', icon: BarChart3 },
   ];
 

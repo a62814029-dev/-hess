@@ -23,7 +23,7 @@ import {
   MOVE_CLASSIFICATIONS,
   moveAccuracyFromLoss,
 } from '../engine/classification';
-import { stockfishEngine } from '../engine/stockfishService';
+import { analysisEngine } from '../engine/analysisEngine';
 import { countPieces } from '../engine/externalChessData';
 import { lookupOpeningByFen } from '../data/ecoBook';
 import { requestChessExplanation } from '../utils/aiExplain';
@@ -81,14 +81,14 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
 
   const stopAnalysis = useCallback(() => {
     cancelRef.current++;
-    stockfishEngine.clearQueue();
+    analysisEngine.cancelAll();
     setAnalyzing(false);
   }, []);
 
-  // Run full Stockfish NNUE analysis: depth >= 18 (endgame < 14 pieces: depth >= 24), MultiPV = 1
+  // Run full Stockfish NNUE analysis on dedicated analysis Worker: depth >= 18 (endgame < 14 pieces: 24)
   const runDeepAnalysis = useCallback(async (sourceMoves: AnalyzedMove[]) => {
     if (sourceMoves.length === 0) return;
-    stockfishEngine.clearQueue();
+    analysisEngine.cancelAll();
     const jobId = ++cancelRef.current;
     setAnalyzing(true);
     setProgressPct(0);
@@ -96,23 +96,27 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
     try {
       const updated: AnalyzedMove[] = sourceMoves.map((m) => ({ ...m }));
       const startDepth = countPieces(updated[0].fenBefore) < 14 ? 24 : 18;
-      let prevLines = await stockfishEngine.analyzePosition(updated[0].fenBefore, {
+      let prevRes = await analysisEngine.analyzePosition(updated[0].fenBefore, {
         depth: startDepth,
         multiPV: 1,
+        useCacheMinDepth: startDepth,
       });
 
       for (let i = 0; i < updated.length; i++) {
         if (jobId !== cancelRef.current) return;
         const m = updated[i];
         const moveDepth = countPieces(m.fenAfter) < 14 ? 24 : 18;
-        const linesAfter = await stockfishEngine.analyzePosition(m.fenAfter, {
+        const resAfter = await analysisEngine.analyzePosition(m.fenAfter, {
           depth: moveDepth,
           multiPV: 1,
+          useCacheMinDepth: moveDepth,
         });
         if (jobId !== cancelRef.current) return;
 
-        const evalBefore: EvalScore = prevLines[0]?.score ?? { cp: 0, mate: null };
-        const evalAfter: EvalScore = linesAfter[0]?.score ?? evalBefore;
+        const prevLines = prevRes?.lines ?? [];
+        const linesAfter = resAfter?.lines ?? [];
+        const evalBefore: EvalScore = prevRes?.score ?? { cp: 0, mate: null };
+        const evalAfter: EvalScore = resAfter?.score ?? evalBefore;
         const isBook = Boolean(lookupOpeningByFen(m.fenAfter));
 
         const cls = classifyMove({
@@ -141,9 +145,10 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
           bestMoveSan: prevLines[0]?.bestMoveSan,
           bestLinesBefore: prevLines,
           isSacrifice: cls.isSacrifice,
+          isEvaluating: false,
         };
 
-        prevLines = linesAfter;
+        prevRes = resAfter;
         setProgressPct(Math.round(((i + 1) / updated.length) * 100));
         setMoves([...updated]);
       }
@@ -174,7 +179,7 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
   useEffect(() => {
     return () => {
       cancelRef.current++;
-      stockfishEngine.stopCurrent();
+      analysisEngine.stopActive();
     };
   }, []);
 
@@ -528,6 +533,7 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
                 lastMove={activeMove ? { from: activeMove.from, to: activeMove.to } : null}
                 lastMoveClassification={activeMove?.classification ?? null}
                 classificationSquare={activeMove?.to ?? null}
+                classificationPending={Boolean(activeMove?.isEvaluating)}
                 isDrawPosition={
                   activePly === moves.length &&
                   moves.length > 0 &&

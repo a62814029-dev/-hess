@@ -65,6 +65,7 @@ export interface AnalyzedMove {
   ecoCode?: string;
   explanation?: string;
   isSacrifice?: boolean;
+  isEvaluating?: boolean;
 }
 
 export interface TimeControl {

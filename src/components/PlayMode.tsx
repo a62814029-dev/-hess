@@ -27,12 +27,12 @@ import { MoveNavBar } from './MoveNavBar';
 import { CheckmateBadge, ClassificationCard } from './ClassificationUI';
 import { useBoardSize } from '../hooks/useBoardSize';
 import {
-  classifyMove,
   evalToMoverWinProb,
   formatEval,
   MOVE_CLASSIFICATIONS,
 } from '../engine/classification';
 import { estimateBotElo, getBotTitle, stockfishEngine } from '../engine/stockfishService';
+import { analysisEngine } from '../engine/analysisEngine';
 import { lookupOpeningByFen } from '../data/ecoBook';
 import { chessSounds } from '../utils/sounds';
 import { requestChessExplanation } from '../utils/aiExplain';
@@ -146,6 +146,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
   useEffect(() => {
     return () => {
       stockfishEngine.stopPonder();
+      analysisEngine.cancelAll();
     };
   }, []);
 
@@ -235,7 +236,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
   };
 
   const evaluateMoveAsync = useCallback(
-    async (
+    (
       sessionId: number,
       ply: number,
       fenBefore: string,
@@ -243,75 +244,53 @@ export const PlayMode: React.FC<PlayModeProps> = ({
       moveUci: string,
       moveSan: string,
       moverColor: PieceColor,
-      isBookMove: boolean
+      isBookMove: boolean,
+      hintLinesBefore?: EngineLine[]
     ) => {
       setEvaluating(true);
-      try {
-        // Analyze position before (if not cached) and after
-        const linesBefore =
-          lastLinesBeforeRef.current.length > 0 && gameRef.current.history().length === ply
-            ? lastLinesBeforeRef.current
-            : await stockfishEngine.analyzePosition(fenBefore, { depth: 12, movetime: 600, multiPV: 1 });
+      analysisEngine.evaluateMoveTwoStage({
+        ply,
+        fenBefore,
+        fenAfter,
+        moveUci,
+        moveSan,
+        moverColor,
+        isBookMove,
+        hintLinesBefore,
+        sessionId,
+        isCurrentSession: () => sessionId === gameSessionIdRef.current,
+        onUpdate: (stage, res) => {
+          if (sessionId !== gameSessionIdRef.current) return;
+          lastLinesBeforeRef.current = res.bestLinesBefore;
+          lastEvalBeforeRef.current = res.evalAfter;
 
-        if (sessionId !== gameSessionIdRef.current) return;
+          setMoves((prev) =>
+            prev.map((m) =>
+              m.ply === ply && m.fenAfter === fenAfter
+                ? {
+                    ...m,
+                    classification: res.classification,
+                    evalBefore: res.evalBefore,
+                    evalAfter: res.evalAfter,
+                    winProbBefore: res.winProbBefore,
+                    winProbAfter: res.winProbAfter,
+                    winProbLoss: res.winProbLoss,
+                    bestMoveUci: res.bestMoveUci ?? m.bestMoveUci,
+                    bestMoveSan: res.bestMoveSan ?? m.bestMoveSan,
+                    bestLinesBefore:
+                      res.bestLinesBefore.length > 0 ? res.bestLinesBefore : m.bestLinesBefore,
+                    isSacrifice: res.isSacrifice,
+                    isEvaluating: false,
+                  }
+                : m
+            )
+          );
 
-        const evalBefore: EvalScore = linesBefore[0]?.score ?? lastEvalBeforeRef.current;
-
-        const linesAfter = await stockfishEngine.analyzePosition(fenAfter, {
-          depth: 12,
-          movetime: 600,
-          multiPV: 1,
-        });
-
-        if (sessionId !== gameSessionIdRef.current) return;
-
-        const evalAfter: EvalScore = linesAfter[0]?.score ?? evalBefore;
-        const bestReplyUci = linesAfter[0]?.bestMoveUci;
-
-        // Cache for next move
-        lastLinesBeforeRef.current = linesAfter;
-        lastEvalBeforeRef.current = evalAfter;
-
-        const cls = classifyMove({
-          fenBefore,
-          fenAfter,
-          moveUci,
-          moveSan,
-          moverColor,
-          evalBefore,
-          evalAfter,
-          bestLinesBefore: linesBefore,
-          isBookMove,
-          ply,
-          bestReplyUci,
-        });
-
-        setMoves((prev) =>
-          prev.map((m) =>
-            m.ply === ply
-              ? {
-                  ...m,
-                  classification: cls.classification,
-                  evalBefore,
-                  evalAfter,
-                  winProbBefore: cls.winProbBefore,
-                  winProbAfter: cls.winProbAfter,
-                  winProbLoss: cls.winProbLoss,
-                  bestMoveUci: linesBefore[0]?.bestMoveUci,
-                  bestMoveSan: linesBefore[0]?.bestMoveSan,
-                  bestLinesBefore: linesBefore,
-                  isSacrifice: cls.isSacrifice,
-                }
-              : m
-          )
-        );
-      } catch {
-        // Leave default classification on engine timeout
-      } finally {
-        if (sessionId === gameSessionIdRef.current) {
-          setEvaluating(false);
-        }
-      }
+          if (stage !== 'deep' || sessionId === gameSessionIdRef.current) {
+            setEvaluating(false);
+          }
+        },
+      });
     },
     []
   );
@@ -433,6 +412,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
           Boolean(moved.promotion)
         );
 
+        const isInstant = Boolean(opening) || moved.san.endsWith('#');
         const newRecord: AnalyzedMove = {
           ply,
           moveNumber: Math.ceil(ply / 2),
@@ -452,6 +432,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
           bestLinesBefore: lastLinesBeforeRef.current,
           openingName: opening ? `${opening.eco}: ${opening.name}` : openingName,
           ecoCode: opening?.eco,
+          isEvaluating: !isInstant,
         };
 
         setFen(fenAfter);
@@ -461,8 +442,9 @@ export const PlayMode: React.FC<PlayModeProps> = ({
 
         setMoves((prev) => {
           const next = [...prev, newRecord];
-          if (!checkGameOver(next, newRecord.openingName) && !options?.skipAutoPonder) {
-            void evaluateMoveAsync(
+          if (!checkGameOver(next, newRecord.openingName)) {
+            // Separate analysis Worker runs in parallel — never blocks ponder or next move!
+            evaluateMoveAsync(
               sessionId,
               ply,
               fenBefore,
@@ -471,9 +453,10 @@ export const PlayMode: React.FC<PlayModeProps> = ({
               newRecord.san,
               moved.color,
               Boolean(opening)
-            ).then(() => {
+            );
+            if (!options?.skipAutoPonder) {
               tryStartPonder(sessionId, fenAfter, level, botRes.pvUci);
-            });
+            }
           }
           return next;
         });
@@ -506,6 +489,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
 
   const startGame = () => {
     stockfishEngine.clearQueue();
+    analysisEngine.cancelAll();
     const sessionId = ++gameSessionIdRef.current;
     savedEndRef.current = false;
 
@@ -574,6 +558,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
       Boolean(moved.promotion)
     );
 
+    const isInstant = Boolean(opening) || moved.san.endsWith('#');
     const newRecord: AnalyzedMove = {
       ply,
       moveNumber: Math.ceil(ply / 2),
@@ -593,6 +578,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
       bestLinesBefore: lastLinesBeforeRef.current,
       openingName: opening ? `${opening.eco}: ${opening.name}` : openingName,
       ecoCode: opening?.eco,
+      isEvaluating: !isInstant,
     };
 
     setFen(fenAfter);
@@ -606,57 +592,22 @@ export const PlayMode: React.FC<PlayModeProps> = ({
     setMoves(nextMoves);
 
     if (!checkGameOver(nextMoves, newRecord.openingName)) {
-      const isPonderHit = stockfishEngine.hasPonderHit(newRecord.uci);
-      if (isPonderHit) {
-        // Consume ponderhit immediately BEFORE evaluateMoveAsync touches the worker
-        void (async () => {
-          const botOut = await makeBotMove(sessionId, botLevel, newRecord.uci, {
-            skipAutoPonder: true,
-          });
-          if (sessionId !== gameSessionIdRef.current) return;
-          // Evaluate player's move and bot's move after the instant ponderhit reply
-          await evaluateMoveAsync(
-            sessionId,
-            ply,
-            fenBefore,
-            fenAfter,
-            newRecord.uci,
-            newRecord.san,
-            moved.color,
-            Boolean(opening)
-          );
-          if (botOut && sessionId === gameSessionIdRef.current && !gameRef.current.isGameOver()) {
-            await evaluateMoveAsync(
-              sessionId,
-              botOut.ply,
-              botOut.fenBefore,
-              botOut.fenAfter,
-              botOut.uci,
-              botOut.san,
-              botOut.color,
-              botOut.isBook
-            );
-            tryStartPonder(sessionId, botOut.fenAfter, botLevel, botOut.pvUci);
-          }
-        })();
-      } else {
+      // Dedicated analysis Worker evaluates player's move in parallel with the bot Worker!
+      evaluateMoveAsync(
+        sessionId,
+        ply,
+        fenBefore,
+        fenAfter,
+        newRecord.uci,
+        newRecord.san,
+        moved.color,
+        Boolean(opening)
+      );
+
+      if (!stockfishEngine.hasPonderHit(newRecord.uci)) {
         stockfishEngine.stopPonder();
-        void (async () => {
-          await evaluateMoveAsync(
-            sessionId,
-            ply,
-            fenBefore,
-            fenAfter,
-            newRecord.uci,
-            newRecord.san,
-            moved.color,
-            Boolean(opening)
-          );
-          if (sessionId === gameSessionIdRef.current && !gameRef.current.isGameOver()) {
-            void makeBotMove(sessionId, botLevel, newRecord.uci);
-          }
-        })();
       }
+      void makeBotMove(sessionId, botLevel, newRecord.uci);
     } else {
       stockfishEngine.stopPonder();
     }
@@ -668,6 +619,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
     if (phase !== 'playing' || botThinking || moves.length === 0) return;
     stockfishEngine.stopPonder();
     stockfishEngine.clearQueue();
+    analysisEngine.cancelAll();
     const g = gameRef.current;
 
     // Undo bot move + player move so it's player's turn again
@@ -693,15 +645,15 @@ export const PlayMode: React.FC<PlayModeProps> = ({
 
   const handleOfferDraw = async () => {
     if (phase !== 'playing' || botThinking) return;
-    stockfishEngine.stopPonder();
     setDrawMessage('Бот оценивает предложение ничьей…');
     try {
-      const lines = await stockfishEngine.analyzePosition(gameRef.current.fen(), {
+      const res = await analysisEngine.analyzePosition(gameRef.current.fen(), {
         depth: 10,
-        movetime: 500,
+        maxTimeMs: 500,
         multiPV: 1,
+        useCacheMinDepth: 10,
       });
-      const score = lines[0]?.score ?? { cp: 0, mate: null };
+      const score = res?.score ?? { cp: 0, mate: null };
       const botProb = evalToMoverWinProb(score, playerColor === 'w' ? 'b' : 'w');
       if (botProb <= 53 && moves.length >= 8) {
         endGame('1/2-1/2', 'Бот принял предложение ничьей', moves, openingName);
@@ -735,17 +687,22 @@ export const PlayMode: React.FC<PlayModeProps> = ({
       : activeViewedMove
       ? activeViewedMove.fenAfter
       : fen;
-  const displayedLastMove = activeViewedMove
-    ? { from: activeViewedMove.from, to: activeViewedMove.to }
-    : effectivePly === 0
-    ? null
-    : lastMove;
+  const liveLastHistory = gameRef.current.history({ verbose: true }).at(-1);
+  const displayedLastMove =
+    effectivePly === 0
+      ? null
+      : activeViewedMove
+      ? { from: activeViewedMove.from, to: activeViewedMove.to }
+      : liveLastHistory
+      ? { from: liveLastHistory.from, to: liveLastHistory.to }
+      : lastMove;
 
   const isViewingLatest = effectivePly === moves.length;
 
   const handleJumpToPly = useCallback(
     (ply: number) => {
       const clamped = Math.max(0, Math.min(moves.length, ply));
+      analysisEngine.stopActive();
       setViewedPly(clamped === moves.length ? null : clamped);
       setExplainError('');
     },
@@ -867,6 +824,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
             lastMove={displayedLastMove}
             lastMoveClassification={activeViewedMove?.classification ?? null}
             classificationSquare={activeViewedMove?.to ?? null}
+            classificationPending={Boolean(activeViewedMove?.isEvaluating)}
             isDrawPosition={phase === 'ended' && isViewingLatest && resultText === '1/2-1/2'}
             canMoveColor={phase === 'playing' && isViewingLatest && !botThinking ? playerColor : 'none'}
             onUserMove={handleUserMove}
@@ -889,7 +847,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
         </div>
       </div>
 
-      {/* Right: Tabbed panel (Играть / Учёба / Тренер) */}
+      {/* Right: Tabbed panel (Играть / Учёба / Подсказки) */}
       <aside className="rounded-[6px] bg-[#262421] border border-[#3C3A37] flex flex-col lg:h-full lg:max-h-full lg:overflow-hidden min-h-0">
         {/* Top tabs inside right panel */}
         {onSwitchMode && (
@@ -897,7 +855,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
             {([
               { id: 'play', label: 'Играть' },
               { id: 'study', label: 'Учёба' },
-              { id: 'coach', label: 'Тренер' },
+              { id: 'coach', label: 'Подсказки' },
             ] as const).map((t) => (
               <button
                 key={t.id}

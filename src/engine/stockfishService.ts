@@ -321,21 +321,31 @@ class StockfishEngine {
         : 1;
       const desiredThreads = mobile ? Math.min(2, baseThreads) : baseThreads;
 
+      const resolveStockfishUrl = (file: string): string => {
+        const base = import.meta.env.BASE_URL || './';
+        const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+        const relative = `${normalizedBase}stockfish/${file}`;
+        if (typeof window !== 'undefined' && window.location?.href) {
+          return new URL(relative, window.location.href).href;
+        }
+        return relative;
+      };
+
       const candidates: Array<{ url: string; label: string; threads: number }> = [];
       if (canUseThreads && desiredThreads > 1) {
         candidates.push({
-          url: '/stockfish/stockfish-19.js',
+          url: resolveStockfishUrl('stockfish-19.js'),
           label: 'Stockfish 19 NNUE (MP)',
           threads: desiredThreads,
         });
       }
       candidates.push({
-        url: '/stockfish/stockfish-19-single.js',
+        url: resolveStockfishUrl('stockfish-19-single.js'),
         label: 'Stockfish 19 NNUE (SP)',
         threads: 1,
       });
       candidates.push({
-        url: '/stockfish/stockfish-19-lite-single.js',
+        url: resolveStockfishUrl('stockfish-19-lite-single.js'),
         label: 'Stockfish 19 Lite (fallback)',
         threads: 1,
       });

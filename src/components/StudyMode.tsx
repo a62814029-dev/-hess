@@ -819,7 +819,7 @@ export const StudyMode: React.FC<StudyModeProps> = ({
               className="btn-chess-secondary flex items-center justify-center gap-1.5 w-full rounded-[6px] py-2 text-xs font-bold disabled:opacity-50 cursor-pointer"
             >
               <HelpCircle className="w-3.5 h-3.5 text-[#BABABA]" strokeWidth={1.75} />
-              {aiLoading ? 'Готовлю пояснение…' : 'Спросить тренера подробнее'}
+              {aiLoading ? 'Готовлю пояснение…' : 'Спросить подробнее'}
             </button>
 
             <div className="flex items-center justify-between gap-2 pt-1">

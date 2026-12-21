@@ -23,8 +23,9 @@ import {
 } from './ClassificationUI';
 import { useBoardSize } from '../hooks/useBoardSize';
 import { stockfishEngine } from '../engine/stockfishService';
-import { countPieces, queryLichessTablebase } from '../engine/externalChessData';
-import { classifyMove, formatEval, MOVE_CLASSIFICATIONS } from '../engine/classification';
+import { analysisEngine } from '../engine/analysisEngine';
+import { countPieces } from '../engine/externalChessData';
+import { formatEval, MOVE_CLASSIFICATIONS } from '../engine/classification';
 import { lookupOpeningByFen } from '../data/ecoBook';
 import { requestChessExplanation } from '../utils/aiExplain';
 import { chessSounds } from '../utils/sounds';
@@ -66,6 +67,11 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
     maxSize: 820,
   });
 
+  // Disable pondering whenever entering "Подсказки"
+  useEffect(() => {
+    stockfishEngine.stopPonder();
+  }, []);
+
   // Derive viewed move and position purely from startFen + moves + currentPly
   const viewedMove = currentPly > 0 ? moves[currentPly - 1] ?? null : null;
   const displayedFen = viewedMove ? viewedMove.fenAfter : startFen;
@@ -81,50 +87,33 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
     return '';
   }, [moves, currentPly]);
 
-  // Deep Stockfish NNUE MultiPV=1 search: depth >= 18 (endgame < 14 pieces: depth >= 24)
-  // plus Lichess Syzygy Tablebase check when <= 7 pieces.
-  const runAnalysis = useCallback(async (targetFen: string, classifyTarget?: AnalyzedMove | null) => {
-    stockfishEngine.clearQueue();
+  // Separate analysis Worker with shared FEN cache: depth 18 (endgame < 14 pieces: 24)
+  const runHintAnalysis = useCallback(async (targetFen: string) => {
+    analysisEngine.stopActive();
     const rid = ++reqIdRef.current;
     const pieces = countPieces(targetFen);
     const desiredDepth = pieces < 14 ? 24 : 18;
     setTargetDepth(desiredDepth);
     setTablebaseLabel('');
-    setAnalyzing(true);
 
-    try {
-      // Check Syzygy 7-man tablebase first when <= 7 pieces
-      if (pieces <= 7) {
-        const tb = await queryLichessTablebase(targetFen);
-        if (rid !== reqIdRef.current) return;
-        if (tb) {
-          setTablebaseLabel(tb.labelRu);
-          const game = new Chess(targetFen);
-          const tbLine: EngineLine = {
-            rank: 1,
-            depth: 0,
-            score:
-              tb.category === 'win' || tb.category === 'maybe-win' || tb.category === 'cursed-win'
-                ? { cp: game.turn() === 'w' ? 900 : -900, mate: null }
-                : tb.category === 'loss' || tb.category === 'maybe-loss'
-                ? { cp: game.turn() === 'w' ? -900 : 900, mate: null }
-                : { cp: 0, mate: null },
-            evalText: tb.labelRu,
-            bestMoveUci: tb.uci,
-            bestMoveSan: tb.san,
-            pvUci: [tb.uci],
-            pvSan: [tb.san],
-          };
-          setBestLine(tbLine);
-          setEvalScore(tbLine.score);
-          setAnalyzing(false);
-          return;
-        }
+    // Fast cache hit (e.g. when rewinding)
+    const cached = analysisEngine.getCachedEval(targetFen);
+    if (cached && cached.lines[0]) {
+      setBestLine(cached.lines[0]);
+      setEvalScore(cached.score);
+      if (cached.tablebaseLabel) setTablebaseLabel(cached.tablebaseLabel);
+      if (cached.depth >= desiredDepth || cached.source === 'tablebase' || cached.source === 'mate') {
+        setAnalyzing(false);
+        return;
       }
+    }
 
-      const result = await stockfishEngine.analyzePosition(targetFen, {
+    setAnalyzing(true);
+    try {
+      const result = await analysisEngine.analyzePosition(targetFen, {
         depth: desiredDepth,
         multiPV: 1,
+        useCacheMinDepth: desiredDepth,
         onProgress: ({ lines }) => {
           if (rid !== reqIdRef.current) return;
           const liveTop = lines[0];
@@ -134,42 +123,12 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
           }
         },
       });
-      if (rid !== reqIdRef.current) return;
-      const top = result[0] ?? null;
-      setBestLine(top);
-      if (top) setEvalScore(top.score);
-
-      // Update classification of the move leading into this position using this exact eval
-      if (classifyTarget && top && classifyTarget.bestLinesBefore.length > 0) {
-        const cls = classifyMove({
-          fenBefore: classifyTarget.fenBefore,
-          fenAfter: classifyTarget.fenAfter,
-          moveUci: classifyTarget.uci,
-          moveSan: classifyTarget.san,
-          moverColor: classifyTarget.color,
-          evalBefore: classifyTarget.evalBefore,
-          evalAfter: top.score,
-          bestLinesBefore: classifyTarget.bestLinesBefore,
-          isBookMove: Boolean(lookupOpeningByFen(classifyTarget.fenAfter)),
-          ply: classifyTarget.ply,
-          bestReplyUci: top.bestMoveUci,
-        });
-
-        setMoves((prev) =>
-          prev.map((m) =>
-            m.ply === classifyTarget.ply && m.fenAfter === classifyTarget.fenAfter
-              ? {
-                  ...m,
-                  classification: cls.classification,
-                  evalAfter: top.score,
-                  winProbBefore: cls.winProbBefore,
-                  winProbAfter: cls.winProbAfter,
-                  winProbLoss: cls.winProbLoss,
-                  isSacrifice: cls.isSacrifice,
-                }
-              : m
-          )
-        );
+      if (rid !== reqIdRef.current || !result) return;
+      if (result.tablebaseLabel) setTablebaseLabel(result.tablebaseLabel);
+      const top = result.lines[0] ?? null;
+      if (top) {
+        setBestLine(top);
+        setEvalScore(top.score);
       }
     } catch {
       // ignore cancelled worker search
@@ -178,22 +137,22 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
     }
   }, []);
 
-  // Re-run Stockfish whenever the viewed position changes (keyed strictly by fen+ply)
-  const lastAnalyzedMoveRef = useRef<AnalyzedMove | null>(null);
-  lastAnalyzedMoveRef.current = viewedMove;
-
   useEffect(() => {
     setCoachText('');
     setCoachError('');
-    const target = lastAnalyzedMoveRef.current;
-    const needsClassify = target && target.fenAfter === displayedFen && !target.explanation && target.winProbLoss === 0 && target.bestLinesBefore.length > 0;
-    void runAnalysis(displayedFen, needsClassify ? target : null);
-  }, [displayedFen, runAnalysis]);
+    // When rewinding, use cached evals cleanly without re-evaluating past moves
+    const cached = analysisEngine.getCachedEval(displayedFen);
+    if (cached && cached.lines[0]) {
+      setBestLine(cached.lines[0]);
+      setEvalScore(cached.score);
+    }
+    void runHintAnalysis(displayedFen);
+  }, [displayedFen, runHintAnalysis]);
 
   useEffect(() => {
     return () => {
       reqIdRef.current++;
-      stockfishEngine.clearQueue();
+      analysisEngine.stopActive();
     };
   }, []);
 
@@ -212,18 +171,20 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
   const handleJumpToPly = useCallback(
     (ply: number) => {
       const clamped = Math.max(0, Math.min(moves.length, ply));
+      analysisEngine.stopActive();
       setCurrentPly(clamped);
     },
     [moves.length]
   );
 
-  // In Coach mode, playing from a past position replaces history from that point forward
+  // In "Подсказки" mode, playing from a past position replaces history from that point forward
   const handleUserMove = useCallback(
     ({ from, to, promotion }: { from: string; to: string; promotion?: string }): boolean => {
       const g = new Chess(displayedFen);
       const fenBefore = g.fen();
-      const linesBefore = bestLine ? [bestLine] : [];
-      const evalBefore = evalScore;
+      const cachedBefore = analysisEngine.getCachedEval(fenBefore);
+      const linesBefore = bestLine ? [bestLine] : cachedBefore?.lines ?? [];
+      const evalBefore = bestLine?.score ?? cachedBefore?.score ?? evalScore;
 
       let moved = null;
       try {
@@ -243,6 +204,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
       const opening = lookupOpeningByFen(fenAfter);
       const newPly = currentPly + 1;
       const moveUci = `${moved.from}${moved.to}${moved.promotion || ''}`;
+      const isInstant = Boolean(opening) || moved.san.endsWith('#');
 
       const tempRecord: AnalyzedMove = {
         ply: newPly,
@@ -260,11 +222,12 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
         winProbBefore: 50,
         winProbAfter: 50,
         winProbLoss: 0,
-        bestMoveUci: bestLine?.bestMoveUci,
-        bestMoveSan: bestLine?.bestMoveSan,
+        bestMoveUci: linesBefore[0]?.bestMoveUci,
+        bestMoveSan: linesBefore[0]?.bestMoveSan,
         bestLinesBefore: linesBefore,
         openingName: opening ? `${opening.eco}: ${opening.name}` : openingName || undefined,
         ecoCode: opening?.eco,
+        isEvaluating: !isInstant,
       };
 
       // Truncate history after currentPly and append new move
@@ -272,6 +235,45 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
       setCurrentPly(newPly);
       setCoachText('');
       setCoachError('');
+
+      // Fast two-stage evaluation using cached hint BEFORE move (0 extra search on before!)
+      const evalSessionId = reqIdRef.current + 1;
+      analysisEngine.evaluateMoveTwoStage({
+        ply: newPly,
+        fenBefore,
+        fenAfter,
+        moveUci,
+        moveSan: moved.san,
+        moverColor: moved.color,
+        isBookMove: Boolean(opening),
+        hintLinesBefore: linesBefore,
+        hintEvalBefore: evalBefore,
+        sessionId: evalSessionId,
+        isCurrentSession: () => true,
+        onUpdate: (_stage, res) => {
+          setMoves((prev) =>
+            prev.map((m) =>
+              m.ply === newPly && m.fenAfter === fenAfter
+                ? {
+                    ...m,
+                    classification: res.classification,
+                    evalBefore: res.evalBefore,
+                    evalAfter: res.evalAfter,
+                    winProbBefore: res.winProbBefore,
+                    winProbAfter: res.winProbAfter,
+                    winProbLoss: res.winProbLoss,
+                    bestMoveUci: res.bestMoveUci ?? m.bestMoveUci,
+                    bestMoveSan: res.bestMoveSan ?? m.bestMoveSan,
+                    bestLinesBefore:
+                      res.bestLinesBefore.length > 0 ? res.bestLinesBefore : m.bestLinesBefore,
+                    isSacrifice: res.isSacrifice,
+                    isEvaluating: false,
+                  }
+                : m
+            )
+          );
+        },
+      });
 
       return true;
     },
@@ -296,7 +298,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
       });
       setCoachText(text);
     } catch (err) {
-      setCoachError(err instanceof Error ? err.message : 'Ошибка запроса к тренеру.');
+      setCoachError(err instanceof Error ? err.message : 'Ошибка запроса объяснения.');
     } finally {
       setCoachLoading(false);
     }
@@ -304,12 +306,14 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
 
   const handleUndo = () => {
     if (currentPly === 0) return;
+    analysisEngine.stopActive();
     const nextPly = currentPly - 1;
     setMoves((prev) => prev.slice(0, nextPly));
     setCurrentPly(nextPly);
   };
 
   const handleReset = () => {
+    analysisEngine.stopActive();
     setStartFen(DEFAULT_START_FEN);
     setMoves([]);
     setCurrentPly(0);
@@ -321,6 +325,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
   const handleLoadFen = () => {
     try {
       const test = new Chess(fenDraft.trim());
+      analysisEngine.stopActive();
       setStartFen(test.fen());
       setMoves([]);
       setCurrentPly(0);
@@ -350,6 +355,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
             lastMove={displayedLastMove}
             lastMoveClassification={viewedMove?.classification ?? null}
             classificationSquare={viewedMove?.to ?? null}
+            classificationPending={Boolean(viewedMove?.isEvaluating)}
             arrows={bestMoveArrows}
             canMoveColor="both"
             onUserMove={handleUserMove}
@@ -375,7 +381,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
             {([
               { id: 'play', label: 'Играть' },
               { id: 'study', label: 'Учёба' },
-              { id: 'coach', label: 'Тренер' },
+              { id: 'coach', label: 'Подсказки' },
             ] as const).map((t) => (
               <button
                 key={t.id}
@@ -397,7 +403,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
           {/* Header */}
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#3C3A37] shrink-0">
             <div className="min-w-0">
-              <h2 className="text-[15px] font-bold text-[#FFFFFF]">Тренер</h2>
+              <h2 className="text-[15px] font-bold text-[#FFFFFF]">Подсказки</h2>
               <p className="text-[11px] text-[#BABABA] truncate">
                 {openingName || (turnColor === 'w' ? 'Ход белых' : 'Ход чёрных')}
               </p>

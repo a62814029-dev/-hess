@@ -11,6 +11,7 @@ import type {
 import type { MoveClassificationId, PieceColor } from '../types/chess';
 import { CheckmateBadge, ClassificationBadge, DrawBadge } from './ClassificationUI';
 import { useBoardSettings } from '../contexts/BoardSettingsContext';
+import { analysisEngine } from '../engine/analysisEngine';
 
 const LAST_MOVE_YELLOW = 'rgba(255, 235, 59, 0.5)';
 const SELECTED_YELLOW = 'rgba(255, 255, 50, 0.5)';
@@ -23,6 +24,7 @@ export interface InteractiveBoardProps {
   lastMove?: { from: string; to: string } | null;
   lastMoveClassification?: MoveClassificationId | null;
   classificationSquare?: string | null;
+  classificationPending?: boolean;
   highlightLastMove?: boolean;
   isDrawPosition?: boolean;
   arrows?: Arrow[];
@@ -90,6 +92,7 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
   lastMove = null,
   lastMoveClassification = null,
   classificationSquare = null,
+  classificationPending = false,
   highlightLastMove: highlightLastMoveProp,
   isDrawPosition = false,
   arrows = EMPTY_ARROWS,
@@ -100,7 +103,12 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
 }) => {
   const boardSettings = useBoardSettings();
   const shouldHighlightLastMove =
-    (highlightLastMoveProp ?? boardSettings.highlightLastMove) && Boolean(lastMove);
+    (highlightLastMoveProp ?? boardSettings.highlightLastMove) &&
+    Boolean(lastMove && lastMove.from && lastMove.to);
+
+  useEffect(() => {
+    analysisEngine.setLastMoveDebug(lastMove?.from ?? null, lastMove?.to ?? null);
+  }, [lastMove?.from, lastMove?.to]);
 
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
   const [hoveredSquare, setHoveredSquare] = useState<string | null>(null);
@@ -297,27 +305,20 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
     return { isMate, isDraw: isStaleOrDraw, matedKingSq, inCheckKingSq, whiteKingSq, blackKingSq };
   }, [game, isDrawPosition]);
 
+  // Merge customSquareStyles via spread so nothing ever overwrites another layer
   const mergedSquareStyles = useMemo(() => {
     const styles: Record<string, React.CSSProperties> = {};
-
-    // Origin square of the last move: instant semi-transparent yellow layer over the real square color
-    if (shouldHighlightLastMove && lastMove) {
-      styles[lastMove.from] = {
-        backgroundImage: `linear-gradient(${LAST_MOVE_YELLOW}, ${LAST_MOVE_YELLOW})`,
-      };
-    }
-
     for (const [sq, css] of Object.entries(customSquareStyles)) {
-      styles[sq] = { ...styles[sq], ...css };
+      styles[sq] = { ...(styles[sq] ?? {}), ...css };
     }
-
     return styles;
-  }, [shouldHighlightLastMove, lastMove, customSquareStyles]);
+  }, [customSquareStyles]);
 
   const badgeTargetSquare = classificationSquare || lastMove?.to || null;
 
   const squareRenderer: SquareRenderer = useMemo(() => {
     const Renderer: SquareRenderer = ({ square, children }) => {
+      const isLastMoveFrom = shouldHighlightLastMove && lastMove?.from === square;
       const isLastMoveTo = shouldHighlightLastMove && lastMove?.to === square;
       const isSelected = canInteractNow && selectedSquare === square;
       const isLegalTarget = canInteractNow && legalTargets.has(square);
@@ -328,15 +329,32 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
       const isDrawKing =
         gameOutcome.isDraw &&
         (gameOutcome.whiteKingSq === square || gameOutcome.blackKingSq === square);
+      const isMateMoveSquare = gameOutcome.isMate && lastMove?.to === square;
+      const showPendingBadge =
+        classificationPending &&
+        badgeTargetSquare === square &&
+        !isMatedKing &&
+        !isDrawKing &&
+        !isMateMoveSquare;
       const showMoveBadge =
+        !showPendingBadge &&
         lastMoveClassification &&
         badgeTargetSquare === square &&
         !isMatedKing &&
         !isDrawKing &&
-        !(gameOutcome.isMate && lastMove?.to === square);
+        !isMateMoveSquare;
 
       return (
         <div className="relative w-full h-full">
+          {/* Last move origin square: dedicated instant overlay beneath pieces so redraws never clear it */}
+          {isLastMoveFrom && lastMove && (
+            <div
+              key={`last-from-${lastMove.from}-${lastMove.to}`}
+              className="pointer-events-none absolute inset-0 z-[1]"
+              style={{ backgroundColor: LAST_MOVE_YELLOW }}
+            />
+          )}
+
           {/* Last move destination square: chess.com yellow overlay with smooth 150ms fade-in */}
           {isLastMoveTo && lastMove && (
             <div
@@ -431,6 +449,40 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
             </div>
           )}
 
+          {/* Neutral pending indicator while move classification is being computed */}
+          {showPendingBadge && (
+            <div
+              key={`pending-${square}`}
+              className="pointer-events-none absolute top-[2px] right-[2px] z-20 flex h-[34%] w-[34%] min-h-[18px] min-w-[18px] max-h-[28px] max-w-[28px] items-center justify-center"
+              aria-label="Оценка хода…"
+            >
+              <svg
+                viewBox="0 0 32 32"
+                className="w-full h-full drop-shadow-[0_1px_2px_rgba(0,0,0,0.45)]"
+                aria-hidden="true"
+              >
+                <circle cx="16" cy="16" r="14.5" fill="#5A5855" />
+                <circle
+                  cx="16"
+                  cy="16"
+                  r="8"
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeOpacity="0.32"
+                  strokeWidth="3"
+                />
+                <path
+                  d="M16 8a8 8 0 0 1 8 8"
+                  fill="none"
+                  stroke="#FFFFFF"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  className="origin-center animate-spin"
+                />
+              </svg>
+            </div>
+          )}
+
           {/* Normal move classification sticker */}
           {showMoveBadge && lastMoveClassification && (
             <div
@@ -454,6 +506,7 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
     gameOutcome,
     fen,
     lastMoveClassification,
+    classificationPending,
     badgeTargetSquare,
   ]);
 
