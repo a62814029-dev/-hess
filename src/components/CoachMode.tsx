@@ -10,7 +10,7 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { AnalyzedMove, EngineLine, EvalScore, PieceColor } from '../types/chess';
+import type { AnalyzedMove, EngineLine, EvalScore, HintTimeMode, PieceColor } from '../types/chess';
 import { InteractiveBoard } from './InteractiveBoard';
 import { EvalBar } from './EvalBar';
 import { MoveList } from './MoveList';
@@ -22,13 +22,17 @@ import {
   ClassificationCard,
 } from './ClassificationUI';
 import { useBoardSize } from '../hooks/useBoardSize';
-import { stockfishEngine } from '../engine/stockfishService';
 import { analysisEngine } from '../engine/analysisEngine';
-import { countPieces } from '../engine/externalChessData';
+import {
+  HINT_MODE_CONFIGS,
+  type HintSource,
+  hintEngine,
+} from '../engine/hintEngine';
 import { formatEval, MOVE_CLASSIFICATIONS } from '../engine/classification';
 import { lookupOpeningByFen } from '../data/ecoBook';
 import { requestChessExplanation } from '../utils/aiExplain';
 import { chessSounds } from '../utils/sounds';
+import { loadHintTimeMode, saveHintTimeMode } from '../utils/storage';
 
 const BEST_ARROW_COLOR = 'rgba(38, 166, 91, 0.85)';
 const DEFAULT_START_FEN = new Chess().fen();
@@ -37,17 +41,82 @@ interface CoachModeProps {
   onSwitchMode?: (m: 'play' | 'study' | 'coach') => void;
 }
 
+const HintModeIcon: React.FC<{ mode: HintTimeMode }> = ({ mode }) => {
+  if (mode === 'bullet') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        className="w-4 h-4 shrink-0"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M13 2 4 14h7l-1 8 10-12h-7l0-8z" />
+      </svg>
+    );
+  }
+  if (mode === 'blitz') {
+    return (
+      <svg
+        viewBox="0 0 24 24"
+        className="w-4 h-4 shrink-0"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M12 2c1.5 3.5 5 5.2 5 9.5a5 5 0 0 1-10 0c0-2.1.8-3.8 2-5.2.3 1.4 1.2 2.2 2.2 2.2C11.2 6.2 11.4 4.1 12 2z" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="w-4 h-4 shrink-0"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </svg>
+  );
+};
+
+const HINT_MODES_ORDER: HintTimeMode[] = ['bullet', 'blitz', 'rapid'];
+
 export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
   const [startFen, setStartFen] = useState<string>(DEFAULT_START_FEN);
   const [moves, setMoves] = useState<AnalyzedMove[]>([]);
   const [currentPly, setCurrentPly] = useState<number>(0); // 0 = startFen, 1..moves.length
   const [orientation, setOrientation] = useState<PieceColor>('w');
 
+  const [hintMode, setHintMode] = useState<HintTimeMode>(() => loadHintTimeMode());
+  const [modeSwitchSeq, setModeSwitchSeq] = useState(0);
+
   const [bestLine, setBestLine] = useState<EngineLine | null>(null);
   const [evalScore, setEvalScore] = useState<EvalScore>({ cp: 20, mate: null });
   const [analyzing, setAnalyzing] = useState(false);
+  const [hintDepth, setHintDepth] = useState<number>(0);
+  const [hintSource, setHintSource] = useState<HintSource | null>(null);
   const [tablebaseLabel, setTablebaseLabel] = useState<string>('');
-  const [targetDepth, setTargetDepth] = useState<number>(18);
+  const [bookOpeningLabel, setBookOpeningLabel] = useState<string>('');
+
+  const [engineLoading, setEngineLoading] = useState<boolean>(() => {
+    const snap = hintEngine.getDebugSnapshot();
+    return !snap.ready;
+  });
+  const [engineLoadPct, setEngineLoadPct] = useState<number>(() => {
+    return hintEngine.getDebugSnapshot().loadProgressPct;
+  });
 
   const [showDetails, setShowDetails] = useState(false);
   const [coachText, setCoachText] = useState('');
@@ -58,6 +127,16 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
   const [fenError, setFenError] = useState('');
 
   const reqIdRef = useRef(0);
+  const lastModeSeqRef = useRef(0);
+  const bestLineRef = useRef<EngineLine | null>(bestLine);
+  const evalScoreRef = useRef<EvalScore>(evalScore);
+  const currentPlyRef = useRef<number>(currentPly);
+  const openingNameRef = useRef<string>('');
+
+  bestLineRef.current = bestLine;
+  evalScoreRef.current = evalScore;
+  currentPlyRef.current = currentPly;
+
   const { containerRef, boardSize } = useBoardSize({
     // No desktop top header: main py (20) + MoveNavBar (40) + gap/buffer (28)
     reservedVerticalPx: 88,
@@ -67,9 +146,16 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
     maxSize: 820,
   });
 
-  // Disable pondering whenever entering "Подсказки"
+  // Warm up Hint Worker asynchronously AFTER first render (never blocks UI paint)
   useEffect(() => {
-    stockfishEngine.stopPonder();
+    hintEngine.scheduleWarmup();
+    const unsub = hintEngine.subscribeDebug((snap) => {
+      setEngineLoading(!snap.ready);
+      setEngineLoadPct((prev) => (prev !== snap.loadProgressPct ? snap.loadProgressPct : prev));
+    });
+    return () => {
+      unsub();
+    };
   }, []);
 
   // Derive viewed move and position purely from startFen + moves + currentPly
@@ -86,75 +172,98 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
     }
     return '';
   }, [moves, currentPly]);
+  openingNameRef.current = openingName;
 
-  // Separate analysis Worker with shared FEN cache: depth 18 (endgame < 14 pieces: 24)
-  const runHintAnalysis = useCallback(async (targetFen: string) => {
-    analysisEngine.stopActive();
-    const rid = ++reqIdRef.current;
-    const pieces = countPieces(targetFen);
-    const desiredDepth = pieces < 14 ? 24 : 18;
-    setTargetDepth(desiredDepth);
-    setTablebaseLabel('');
-
-    // Fast cache hit (e.g. when rewinding)
-    const cached = analysisEngine.getCachedEval(targetFen);
-    if (cached && cached.lines[0]) {
-      setBestLine(cached.lines[0]);
-      setEvalScore(cached.score);
-      if (cached.tablebaseLabel) setTablebaseLabel(cached.tablebaseLabel);
-      if (cached.depth >= desiredDepth || cached.source === 'tablebase' || cached.source === 'mate') {
-        setAnalyzing(false);
-        return;
-      }
-    }
-
-    setAnalyzing(true);
-    try {
-      const result = await analysisEngine.analyzePosition(targetFen, {
-        depth: desiredDepth,
-        multiPV: 1,
-        useCacheMinDepth: desiredDepth,
-        onProgress: ({ lines }) => {
-          if (rid !== reqIdRef.current) return;
-          const liveTop = lines[0];
-          if (liveTop) {
-            setBestLine(liveTop);
-            setEvalScore(liveTop.score);
-          }
-        },
-      });
-      if (rid !== reqIdRef.current || !result) return;
-      if (result.tablebaseLabel) setTablebaseLabel(result.tablebaseLabel);
-      const top = result.lines[0] ?? null;
-      if (top) {
-        setBestLine(top);
-        setEvalScore(top.score);
-      }
-    } catch {
-      // ignore cancelled worker search
-    } finally {
-      if (rid === reqIdRef.current) setAnalyzing(false);
-    }
-  }, []);
-
+  // Run hint search ONLY when position or hintMode changes
   useEffect(() => {
+    const isExplicitModeSwitch = modeSwitchSeq !== lastModeSeqRef.current;
+    lastModeSeqRef.current = modeSwitchSeq;
+
+    const rid = ++reqIdRef.current;
     setCoachText('');
     setCoachError('');
-    // When rewinding, use cached evals cleanly without re-evaluating past moves
-    const cached = analysisEngine.getCachedEval(displayedFen);
+    setTablebaseLabel('');
+    setBookOpeningLabel('');
+    setAnalyzing(true);
+
+    const cached = !isExplicitModeSwitch ? analysisEngine.getCachedEval(displayedFen) : null;
     if (cached && cached.lines[0]) {
       setBestLine(cached.lines[0]);
       setEvalScore(cached.score);
+      setHintDepth(cached.depth);
+      setHintSource(
+        cached.source === 'tablebase' ? 'tablebase' : cached.source === 'book' ? 'book' : 'cache'
+      );
+      if (cached.tablebaseLabel) setTablebaseLabel(cached.tablebaseLabel);
+    } else {
+      setBestLine(null);
+      setHintSource(null);
+      setHintDepth(0);
     }
-    void runHintAnalysis(displayedFen);
-  }, [displayedFen, runHintAnalysis]);
+
+    let cancelled = false;
+
+    void (async () => {
+      try {
+        const result = await hintEngine.getHint(displayedFen, hintMode, {
+          plyCount: currentPlyRef.current,
+          bypassCache: isExplicitModeSwitch,
+          onProgress: ({ bestLine: liveLine, score, depth, source }) => {
+            if (cancelled || rid !== reqIdRef.current) return;
+            setBestLine(liveLine);
+            setEvalScore(score);
+            setHintDepth(depth);
+            setHintSource(source);
+          },
+        });
+
+        if (cancelled || rid !== reqIdRef.current) return;
+
+        if (result) {
+          setHintSource(result.source);
+          setHintDepth(result.depth);
+          setEvalScore(result.score);
+          if (result.tablebaseLabel) setTablebaseLabel(result.tablebaseLabel);
+          if (result.openingLabel) setBookOpeningLabel(result.openingLabel);
+          if (result.bestLine) {
+            setBestLine(result.bestLine);
+          }
+        }
+      } catch {
+        // Ignore cancelled worker search
+      } finally {
+        if (!cancelled && rid === reqIdRef.current) {
+          setAnalyzing(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [displayedFen, hintMode, modeSwitchSeq]);
 
   useEffect(() => {
     return () => {
       reqIdRef.current++;
-      analysisEngine.stopActive();
+      hintEngine.stopActive();
     };
   }, []);
+
+  const handleSelectHintMode = useCallback(
+    (nextMode: HintTimeMode) => {
+      saveHintTimeMode(nextMode);
+      if (nextMode !== hintMode) {
+        hintEngine.stopActive();
+        setHintMode(nextMode);
+      } else {
+        // Clicking active mode cleanly restarts if needed
+        hintEngine.stopActive();
+        setModeSwitchSeq((s) => s + 1);
+      }
+    },
+    [hintMode]
+  );
 
   // Single arrow: ONLY the strongest move
   const bestMoveArrows = useMemo((): Arrow[] => {
@@ -171,20 +280,22 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
   const handleJumpToPly = useCallback(
     (ply: number) => {
       const clamped = Math.max(0, Math.min(moves.length, ply));
-      analysisEngine.stopActive();
+      hintEngine.stopActive();
       setCurrentPly(clamped);
     },
     [moves.length]
   );
 
-  // In "Подсказки" mode, playing from a past position replaces history from that point forward
+  // Stable callback depending ONLY on displayedFen so hint progress updates never re-render InteractiveBoard
   const handleUserMove = useCallback(
     ({ from, to, promotion }: { from: string; to: string; promotion?: string }): boolean => {
       const g = new Chess(displayedFen);
       const fenBefore = g.fen();
       const cachedBefore = analysisEngine.getCachedEval(fenBefore);
-      const linesBefore = bestLine ? [bestLine] : cachedBefore?.lines ?? [];
-      const evalBefore = bestLine?.score ?? cachedBefore?.score ?? evalScore;
+      const currentBest = bestLineRef.current;
+      const currentEval = evalScoreRef.current;
+      const linesBefore = currentBest ? [currentBest] : cachedBefore?.lines ?? [];
+      const evalBefore = currentBest?.score ?? cachedBefore?.score ?? currentEval;
 
       let moved = null;
       try {
@@ -202,7 +313,8 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
 
       const fenAfter = g.fen();
       const opening = lookupOpeningByFen(fenAfter);
-      const newPly = currentPly + 1;
+      const basePly = currentPlyRef.current;
+      const newPly = basePly + 1;
       const moveUci = `${moved.from}${moved.to}${moved.promotion || ''}`;
       const isInstant = Boolean(opening) || moved.san.endsWith('#');
 
@@ -225,18 +337,18 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
         bestMoveUci: linesBefore[0]?.bestMoveUci,
         bestMoveSan: linesBefore[0]?.bestMoveSan,
         bestLinesBefore: linesBefore,
-        openingName: opening ? `${opening.eco}: ${opening.name}` : openingName || undefined,
+        openingName: opening ? `${opening.eco}: ${opening.name}` : openingNameRef.current || undefined,
         ecoCode: opening?.eco,
         isEvaluating: !isInstant,
       };
 
       // Truncate history after currentPly and append new move
-      setMoves((prev) => [...prev.slice(0, currentPly), tempRecord]);
+      setMoves((prev) => [...prev.slice(0, basePly), tempRecord]);
       setCurrentPly(newPly);
       setCoachText('');
       setCoachError('');
 
-      // Fast two-stage evaluation using cached hint BEFORE move (0 extra search on before!)
+      // Separate Move Evaluation Worker (fast two-stage), never competing with hintEngine
       const evalSessionId = reqIdRef.current + 1;
       analysisEngine.evaluateMoveTwoStage({
         ply: newPly,
@@ -277,7 +389,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
 
       return true;
     },
-    [displayedFen, bestLine, evalScore, currentPly, openingName]
+    [displayedFen]
   );
 
   // Async Gemini call ONLY when user clicks "Почему этот ход?"
@@ -294,7 +406,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
         evalBefore: formatEval(evalScore),
         bestMoveSan: bestLine.bestMoveSan,
         bestLines: [bestLine],
-        openingName: openingName || undefined,
+        openingName: openingName || bookOpeningLabel || undefined,
       });
       setCoachText(text);
     } catch (err) {
@@ -306,14 +418,14 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
 
   const handleUndo = () => {
     if (currentPly === 0) return;
-    analysisEngine.stopActive();
+    hintEngine.stopActive();
     const nextPly = currentPly - 1;
     setMoves((prev) => prev.slice(0, nextPly));
     setCurrentPly(nextPly);
   };
 
   const handleReset = () => {
-    analysisEngine.stopActive();
+    hintEngine.stopActive();
     setStartFen(DEFAULT_START_FEN);
     setMoves([]);
     setCurrentPly(0);
@@ -325,7 +437,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
   const handleLoadFen = () => {
     try {
       const test = new Chess(fenDraft.trim());
-      analysisEngine.stopActive();
+      hintEngine.stopActive();
       setStartFen(test.fen());
       setMoves([]);
       setCurrentPly(0);
@@ -338,8 +450,23 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
     }
   };
 
+  const modeCfg = HINT_MODE_CONFIGS[hintMode];
   const turnColor: PieceColor = displayedFen.split(' ')[1] === 'b' ? 'b' : 'w';
   const viewedMeta = viewedMove ? MOVE_CLASSIFICATIONS[viewedMove.classification] : null;
+  const isBookHint = hintSource === 'book';
+  const isTablebaseHint = hintSource === 'tablebase';
+  const isEngineWaiting = engineLoading && !bestLine && !isBookHint && !isTablebaseHint;
+  const isRefiningDepth =
+    analyzing &&
+    !isEngineWaiting &&
+    !isBookHint &&
+    !isTablebaseHint &&
+    hintSource !== 'mate' &&
+    hintDepth < modeCfg.maxDepth;
+  const depthProgressPct = Math.min(
+    100,
+    Math.max(8, Math.round(((hintDepth || bestLine?.depth || 0) / modeCfg.maxDepth) * 100))
+  );
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-3 lg:gap-4 lg:h-full lg:overflow-hidden items-start">
@@ -405,7 +532,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
             <div className="min-w-0">
               <h2 className="text-[15px] font-bold text-[#FFFFFF]">Подсказки</h2>
               <p className="text-[11px] text-[#BABABA] truncate">
-                {openingName || (turnColor === 'w' ? 'Ход белых' : 'Ход чёрных')}
+                {openingName || bookOpeningLabel || (turnColor === 'w' ? 'Ход белых' : 'Ход чёрных')}
               </p>
             </div>
             <div className="flex items-center gap-1 shrink-0">
@@ -437,51 +564,123 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
             </div>
           </div>
 
-          {/* ONE compact card: best move, eval, depth (plus Syzygy label if <= 7 pieces) */}
+          {/* Segmented thinking-time switcher: Пуля / Блиц / Рапид */}
+          <div className="space-y-1 shrink-0">
+            <div
+              role="radiogroup"
+              aria-label="Время думания подсказок"
+              className="grid grid-cols-3 w-full h-[40px] bg-[#262421] border border-[#3C3A37] rounded-[6px] overflow-hidden"
+            >
+              {HINT_MODES_ORDER.map((mId) => {
+                const cfg = HINT_MODE_CONFIGS[mId];
+                const active = hintMode === mId;
+                return (
+                  <button
+                    key={mId}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => handleSelectHintMode(mId)}
+                    className={`flex items-center justify-center gap-1.5 h-full text-[13px] font-bold transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#81B64C] text-[#FFFFFF] border-b-[3px] border-[#45753C]'
+                        : 'bg-[#3C3A37] text-[#BABABA] hover:text-[#FFFFFF] hover:bg-[#494642]'
+                    }`}
+                  >
+                    <HintModeIcon mode={mId} />
+                    <span>{cfg.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-[#BABABA] px-0.5 tabular-nums">
+              {modeCfg.subtitle}
+            </p>
+          </div>
+
+          {/* ONE compact card: best move, eval, depth (plus book/tablebase label & progress bar) */}
           <div className="rounded-[6px] bg-[#312E2B] border border-[#3C3A37] p-2.5 shrink-0">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="text-[11px] font-medium text-[#BABABA]">
-                  {tablebaseLabel ? 'Таблица эндшпилей' : 'Лучший ход'}
+            {isEngineWaiting ? (
+              <div className="space-y-2 py-0.5">
+                <div className="flex items-center justify-between text-[12px] font-semibold text-[#FFFFFF]">
+                  <span>Загрузка движка…</span>
+                  {engineLoadPct > 0 && (
+                    <span className="font-mono text-[11px] tabular-nums text-[#BABABA]">
+                      {engineLoadPct}%
+                    </span>
+                  )}
                 </div>
-                <div className="mt-0.5 flex items-baseline gap-2.5 flex-wrap">
-                  <span className="font-mono text-2xl font-bold text-[#81B64C]">
-                    {bestLine?.bestMoveSan || (analyzing ? '…' : '—')}
-                  </span>
-                  <span className="font-mono text-sm font-bold tabular-nums text-[#FFFFFF]">
-                    {tablebaseLabel || formatEval(evalScore)}
-                  </span>
+                <div className="h-1 w-full rounded-full bg-[#262421] overflow-hidden">
+                  <div
+                    className="h-full bg-[#81B64C] transition-all duration-200"
+                    style={{ width: `${Math.max(12, engineLoadPct)}%` }}
+                  />
                 </div>
               </div>
-              <div className="text-right font-mono text-[11px] tabular-nums text-[#BABABA] shrink-0">
-                <div>
-                  {tablebaseLabel
-                    ? 'Syzygy'
-                    : analyzing
-                    ? `глубина ${bestLine?.depth ?? 0}/${targetDepth}`
-                    : `глубина ${bestLine?.depth ?? 0}`}
-                </div>
-                {viewedMove && viewedMeta && (
-                  <div className="mt-1 flex items-center justify-end gap-1.5">
-                    {viewedMove.san.endsWith('#') ? (
-                      <>
-                        <CheckmateBadge size="xs" />
-                        <span style={{ color: CHECKMATE_BADGE_COLOR }} className="font-sans font-bold">
-                          Мат
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <ClassificationBadge classification={viewedMove.classification} size="xs" />
-                        <span style={{ color: viewedMeta.color }} className="font-sans font-bold">
-                          {viewedMove.san}
-                        </span>
-                      </>
+            ) : (
+              <>
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-medium text-[#BABABA]">
+                      {tablebaseLabel ? 'Таблица эндшпилей' : 'Лучший ход'}
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-2 flex-wrap">
+                      {isBookHint && <ClassificationBadge classification="book" size="xs" />}
+                      <span className="font-mono text-2xl font-bold text-[#81B64C]">
+                        {bestLine?.bestMoveSan || (analyzing ? '…' : '—')}
+                      </span>
+                      <span className="font-mono text-sm font-bold tabular-nums text-[#FFFFFF]">
+                        {tablebaseLabel || formatEval(evalScore)}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="text-right font-mono text-[11px] tabular-nums text-[#BABABA] shrink-0">
+                    <div className="flex items-center justify-end gap-1.5">
+                      {isTablebaseHint ? (
+                        <span className="text-[#81B64C] font-semibold">таблица</span>
+                      ) : isBookHint ? (
+                        <span className="text-[#A88865] font-semibold">книга</span>
+                      ) : (
+                        <>
+                          <span>глубина</span>
+                          <span className="text-[#FFFFFF] font-bold">
+                            {hintDepth || bestLine?.depth || 0}
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    {viewedMove && viewedMeta && (
+                      <div className="mt-1 flex items-center justify-end gap-1.5">
+                        {viewedMove.san.endsWith('#') ? (
+                          <>
+                            <CheckmateBadge size="xs" />
+                            <span style={{ color: CHECKMATE_BADGE_COLOR }} className="font-sans font-bold">
+                              Мат
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <ClassificationBadge classification={viewedMove.classification} size="xs" />
+                            <span style={{ color: viewedMeta.color }} className="font-sans font-bold">
+                              {viewedMove.san}
+                            </span>
+                          </>
+                        )}
+                      </div>
                     )}
                   </div>
+                </div>
+
+                {isRefiningDepth && (
+                  <div className="mt-2 h-[3px] w-full rounded-full bg-[#262421] overflow-hidden">
+                    <div
+                      className="h-full bg-[#81B64C] transition-all duration-150"
+                      style={{ width: `${depthProgressPct}%` }}
+                    />
+                  </div>
                 )}
-              </div>
-            </div>
+              </>
+            )}
 
             <button
               type="button"

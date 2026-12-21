@@ -2,6 +2,12 @@ import { Chess } from 'chess.js';
 import type { EngineLine, EvalScore, MoveClassificationId, PieceColor } from '../types/chess';
 import { classifyMove, formatEval } from './classification';
 import { countPieces, queryLichessTablebase } from './externalChessData';
+import {
+  isStockfishAssetCached,
+  loadCachedStockfishAsset,
+  recordEngineLoadTime,
+  warmFullNnueInBackground,
+} from './stockfishAssetCache';
 
 export type AnalysisSource =
   | 'cache'
@@ -30,6 +36,7 @@ export interface AnalysisDebugSnapshot {
   ready: boolean;
   loading: boolean;
   engineLabel: string;
+  engineLoadMs: number | null;
   cacheSize: number;
   evalDepth: number;
   evalTimeMs: number;
@@ -134,11 +141,15 @@ class AnalysisEngine {
   private priorityToken = 0;
   private backgroundDraining = false;
 
+  private usingFullNnue = false;
+  private pendingUpgradeToFull = false;
+
   private debugListeners = new Set<(snap: AnalysisDebugSnapshot) => void>();
   private debug: AnalysisDebugSnapshot = {
     ready: false,
     loading: false,
     engineLabel: 'Ожидание анализа',
+    engineLoadMs: null,
     cacheSize: 0,
     evalDepth: 0,
     evalTimeMs: 0,
@@ -191,7 +202,19 @@ class AnalysisEngine {
     this.updateDebug({ cacheSize: 0 });
   }
 
-  private initWorkerWithUrl(url: string, label: string): Promise<void> {
+  private async initWorkerWithVariant(
+    jsFile: string,
+    wasmFile: string,
+    label: string,
+    isFullNnue: boolean
+  ): Promise<void> {
+    const t0 = performance.now();
+    this.updateDebug({ loading: true, engineLabel: `Загрузка ${label}…` });
+    const [jsAsset, wasmAsset] = await Promise.all([
+      loadCachedStockfishAsset(jsFile),
+      loadCachedStockfishAsset(wasmFile),
+    ]);
+
     return new Promise<void>((resolve, reject) => {
       let worker: Worker | null = null;
       let uciOk = false;
@@ -211,23 +234,27 @@ class AnalysisEngine {
         reject(err);
       };
 
-      const timeout = window.setTimeout(() => fail(new Error(`Таймаут загрузки ${label}`)), 45000);
+      const timeout = window.setTimeout(() => fail(new Error(`Таймаут загрузки ${label}`)), 35000);
 
       try {
-        worker = new Worker(url);
-      } catch (err) {
-        fail(err instanceof Error ? err : new Error(`Не удалось создать Worker анализа`));
-        return;
+        worker = new Worker(`${jsAsset.blobUrl}#${encodeURIComponent(wasmAsset.blobUrl)}`);
+      } catch {
+        try {
+          worker = new Worker(`${jsAsset.url}#${encodeURIComponent(wasmAsset.blobUrl)}`);
+        } catch (err) {
+          fail(err instanceof Error ? err : new Error('Не удалось создать Worker анализа'));
+          return;
+        }
       }
 
       worker.onmessage = (event: MessageEvent) => {
         const line = typeof event.data === 'string' ? event.data.trim() : '';
         if (!line) return;
 
-        if (!this.ready && !settled) {
+        if (!settled) {
           if (line === 'uciok') {
             uciOk = true;
-            // Single-threaded full NNUE so analysis never steals threads from the bot Worker
+            // Single-threaded so analysis never steals threads from the bot Worker
             worker!.postMessage('setoption name Hash value 64');
             worker!.postMessage('setoption name Move Overhead value 30');
             worker!.postMessage('setoption name MultiPV value 1');
@@ -235,9 +262,25 @@ class AnalysisEngine {
           } else if (line === 'readyok' && uciOk) {
             settled = true;
             window.clearTimeout(timeout);
+            const oldWorker = this.worker;
             this.worker = worker;
             this.ready = true;
-            this.updateDebug({ ready: true, loading: false, engineLabel: label });
+            this.usingFullNnue = isFullNnue;
+            if (oldWorker && oldWorker !== worker) {
+              try {
+                oldWorker.terminate();
+              } catch {
+                // ignore
+              }
+            }
+            const loadMs = Math.round(performance.now() - t0);
+            recordEngineLoadTime(loadMs);
+            this.updateDebug({
+              ready: true,
+              loading: false,
+              engineLabel: label,
+              engineLoadMs: loadMs,
+            });
             resolve();
           }
           return;
@@ -262,39 +305,76 @@ class AnalysisEngine {
     });
   }
 
+  private async upgradeToFullIfIdle() {
+    if (this.usingFullNnue || this.activeSearch || this.priorityRunning) return;
+    try {
+      this.pendingUpgradeToFull = false;
+      await this.initWorkerWithVariant(
+        'stockfish-19-single.js',
+        'stockfish-19-single.wasm',
+        'SF 19 Анализ (SP)',
+        true
+      );
+    } catch {
+      // keep fast analyzer
+    }
+  }
+
   private ensureWorker(): Promise<void> {
-    if (this.ready && this.worker) return Promise.resolve();
+    if (this.ready && this.worker) {
+      if (this.pendingUpgradeToFull && !this.usingFullNnue && !this.activeSearch) {
+        void this.upgradeToFullIfIdle();
+      }
+      return Promise.resolve();
+    }
     if (this.readyPromise) return this.readyPromise;
 
     this.readyPromise = (async () => {
-      this.updateDebug({ loading: true });
-      const resolveStockfishUrl = (file: string): string => {
-        const base = import.meta.env.BASE_URL || './';
-        const normalizedBase = base.endsWith('/') ? base : `${base}/`;
-        const relative = `${normalizedBase}stockfish/${file}`;
-        if (typeof window !== 'undefined' && window.location?.href) {
-          return new URL(relative, window.location.href).href;
-        }
-        return relative;
-      };
-
-      const candidates = [
-        { url: resolveStockfishUrl('stockfish-19-single.js'), label: 'SF 19 Анализ (SP)' },
-        { url: resolveStockfishUrl('stockfish-19-lite-single.js'), label: 'SF 19 Lite Анализ' },
-      ];
-
-      let lastErr: Error | null = null;
-      for (const c of candidates) {
+      const fullCached = await isStockfishAssetCached('stockfish-19-single.wasm');
+      if (fullCached) {
         try {
-          await this.initWorkerWithUrl(c.url, c.label);
+          await this.initWorkerWithVariant(
+            'stockfish-19-single.js',
+            'stockfish-19-single.wasm',
+            'SF 19 Анализ (SP)',
+            true
+          );
           return;
-        } catch (err) {
-          lastErr = err instanceof Error ? err : new Error(String(err));
+        } catch {
+          // fallback to lite
         }
       }
-      this.updateDebug({ loading: false, ready: false, engineLabel: 'Ошибка анализатора' });
-      this.readyPromise = null;
-      throw lastErr || new Error('Не удалось запустить анализатор');
+
+      try {
+        await this.initWorkerWithVariant(
+          'stockfish-19-lite-single.js',
+          'stockfish-19-lite-single.wasm',
+          'SF 19 Быстрый анализ',
+          false
+        );
+        warmFullNnueInBackground(() => {
+          this.pendingUpgradeToFull = true;
+          if (!this.activeSearch && !this.priorityRunning) {
+            void this.upgradeToFullIfIdle();
+          }
+        });
+        return;
+      } catch {
+        // fallback to full directly
+      }
+
+      try {
+        await this.initWorkerWithVariant(
+          'stockfish-19-single.js',
+          'stockfish-19-single.wasm',
+          'SF 19 Анализ (SP)',
+          true
+        );
+      } catch (err) {
+        this.updateDebug({ loading: false, ready: false, engineLabel: 'Ошибка анализатора' });
+        this.readyPromise = null;
+        throw err instanceof Error ? err : new Error('Не удалось запустить анализатор');
+      }
     })();
 
     return this.readyPromise;
@@ -383,7 +463,9 @@ class AnalysisEngine {
           score = { cp: Number(cpMatch[1]) * flip, mate: null };
         }
 
-        const pvSan = pvUciToSan(s.fen, pvUci.slice(0, 8));
+        const existing = s.linesMap.get(rank);
+        const shouldParseSan = Boolean(s.onProgress) || depth >= 8 || !existing;
+        const pvSan = shouldParseSan ? pvUciToSan(s.fen, pvUci.slice(0, s.onProgress ? 8 : 2)) : existing?.pvSan ?? [];
         const engineLine: EngineLine = {
           rank,
           depth,
@@ -395,7 +477,6 @@ class AnalysisEngine {
           pvSan,
         };
 
-        const existing = s.linesMap.get(rank);
         if (!existing || depth >= existing.depth) {
           s.linesMap.set(rank, engineLine);
         }
@@ -415,7 +496,15 @@ class AnalysisEngine {
     if (line.startsWith('bestmove ')) {
       this.clearSearchTimer(s);
       const elapsedMs = Math.round(performance.now() - s.startedAt);
-      const lines = Array.from(s.linesMap.values()).sort((a, b) => a.rank - b.rank);
+      const lines = Array.from(s.linesMap.values())
+        .sort((a, b) => a.rank - b.rank)
+        .map((ln) => {
+          if (ln.pvSan.length < Math.min(6, ln.pvUci.length)) {
+            const pvSan = pvUciToSan(s.fen, ln.pvUci.slice(0, 8));
+            return { ...ln, bestMoveSan: pvSan[0] || ln.bestMoveSan, pvSan };
+          }
+          return ln;
+        });
       const parts = line.split(/\s+/);
       const bestMoveUci =
         parts[1] && parts[1] !== '(none)' ? parts[1] : (lines[0]?.bestMoveUci ?? '');
@@ -578,7 +667,7 @@ class AnalysisEngine {
     const pieces = countPieces(fen);
     if (pieces <= 7) {
       const t0 = performance.now();
-      const tb = await queryLichessTablebase(fen);
+      const tb = await queryLichessTablebase(fen, { timeoutMs: 400 });
       if (tb) {
         const game = new Chess(fen);
         const score: EvalScore =

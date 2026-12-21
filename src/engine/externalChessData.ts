@@ -288,11 +288,14 @@ export async function queryLichessCloudEval(fen: string): Promise<CloudEvalResul
  * Queries Lichess Syzygy 7-man tablebase API when <= 7 pieces remain on board.
  * Silently returns null on network error or timeout.
  */
-export async function queryLichessTablebase(fen: string): Promise<TablebaseResult | null> {
+export async function queryLichessTablebase(
+  fen: string,
+  opts?: { timeoutMs?: number }
+): Promise<TablebaseResult | null> {
   if (countPieces(fen) > 7) return null;
 
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 2500);
+  const timeout = window.setTimeout(() => controller.abort(), opts?.timeoutMs ?? 2500);
   try {
     const url = `https://tablebase.lichess.ovh/standard?fen=${encodeURIComponent(fen)}`;
     const res = await fetch(url, { signal: controller.signal });
@@ -338,10 +341,10 @@ export async function queryLichessTablebase(fen: string): Promise<TablebaseResul
  */
 export async function queryLichessOpeningBook(
   fen: string,
-  opts?: { pickBest?: boolean }
+  opts?: { pickBest?: boolean; timeoutMs?: number }
 ): Promise<BookMoveResult | null> {
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 1200);
+  const timeout = window.setTimeout(() => controller.abort(), opts?.timeoutMs ?? 1200);
   try {
     const url = `https://explorer.lichess.ovh/masters?fen=${encodeURIComponent(fen)}`;
     const res = await fetch(url, { signal: controller.signal });

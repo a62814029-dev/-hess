@@ -12,6 +12,12 @@ import {
 } from './externalChessData';
 import { getEcoBookMove } from '../data/ecoBook';
 import { isMobileDevice } from '../utils/storage';
+import {
+  isStockfishAssetCached,
+  loadCachedStockfishAsset,
+  recordEngineLoadTime,
+  warmFullNnueInBackground,
+} from './stockfishAssetCache';
 
 export type MoveSource =
   | 'stockfish'
@@ -24,6 +30,7 @@ export type MoveSource =
 
 export interface EngineDebugSnapshot {
   engineLabel: string;
+  engineLoadMs: number | null;
   threads: number;
   hashMb: number;
   crossOriginIsolated: boolean;
@@ -162,6 +169,7 @@ class StockfishEngine {
   private debugListeners = new Set<(snap: EngineDebugSnapshot) => void>();
   private debug: EngineDebugSnapshot = {
     engineLabel: 'Ожидание загрузки',
+    engineLoadMs: null,
     threads: 1,
     hashMb: isMobileDevice() ? 64 : 128,
     crossOriginIsolated: typeof self !== 'undefined' && Boolean(self.crossOriginIsolated),
@@ -198,12 +206,21 @@ class StockfishEngine {
     this.debugListeners.forEach((cb) => cb(snap));
   }
 
-  private initWorkerWithUrl(
-    url: string,
+  private async initWorkerWithVariant(
+    jsFile: string,
+    wasmFile: string,
     label: string,
     threads: number,
     hashMb: number
   ): Promise<void> {
+    const t0 = performance.now();
+    this.updateDebug({ loading: true, engineLabel: `Загрузка ${label}…` });
+
+    const [jsAsset, wasmAsset] = await Promise.all([
+      loadCachedStockfishAsset(jsFile),
+      loadCachedStockfishAsset(wasmFile),
+    ]);
+
     return new Promise<void>((resolve, reject) => {
       let worker: Worker | null = null;
       let uciOk = false;
@@ -226,21 +243,26 @@ class StockfishEngine {
 
       const timeout = window.setTimeout(() => {
         fail(new Error(`Таймаут загрузки ${label}`));
-      }, 45000);
+      }, 35000);
 
       try {
-        worker = new Worker(url);
-      } catch (err) {
-        fail(err instanceof Error ? err : new Error(`Не удалось создать Worker для ${label}`));
-        return;
+        // Multi-threaded pthreads work most reliably when main worker script uses HTTP URL + WASM blob hash
+        const scriptBase = threads > 1 ? jsAsset.url : jsAsset.blobUrl;
+        worker = new Worker(`${scriptBase}#${encodeURIComponent(wasmAsset.blobUrl)}`);
+      } catch {
+        try {
+          worker = new Worker(`${jsAsset.url}#${encodeURIComponent(wasmAsset.blobUrl)}`);
+        } catch (err) {
+          fail(err instanceof Error ? err : new Error(`Не удалось создать Worker для ${label}`));
+          return;
+        }
       }
 
       worker.onmessage = (event: MessageEvent) => {
         const line = typeof event.data === 'string' ? event.data.trim() : '';
         if (!line) return;
 
-        if (!this.ready && !settled) {
-          // Parse UCI_Elo bounds reported by engine
+        if (!settled) {
           const eloOpt = line.match(/option name UCI_Elo type spin .* min (\d+) max (\d+)/);
           if (eloOpt) {
             this.eloMin = Number(eloOpt[1]);
@@ -265,14 +287,25 @@ class StockfishEngine {
           } else if (line === 'readyok' && uciOk) {
             settled = true;
             window.clearTimeout(timeout);
+            const oldWorker = this.worker;
             this.worker = worker;
             this.ready = true;
             this.lastMultiPV = 1;
             this.lastLimitStrength = null;
             this.lastElo = null;
             this.hasPonderOption = ponderSupported;
+            if (oldWorker && oldWorker !== worker) {
+              try {
+                oldWorker.terminate();
+              } catch {
+                // ignore
+              }
+            }
+            const loadMs = Math.round(performance.now() - t0);
+            recordEngineLoadTime(loadMs);
             this.updateDebug({
               engineLabel: label,
+              engineLoadMs: loadMs,
               threads,
               hashMb,
               ready: true,
@@ -321,41 +354,77 @@ class StockfishEngine {
         : 1;
       const desiredThreads = mobile ? Math.min(2, baseThreads) : baseThreads;
 
-      const resolveStockfishUrl = (file: string): string => {
-        const base = import.meta.env.BASE_URL || './';
-        const normalizedBase = base.endsWith('/') ? base : `${base}/`;
-        const relative = `${normalizedBase}stockfish/${file}`;
-        if (typeof window !== 'undefined' && window.location?.href) {
-          return new URL(relative, window.location.href).href;
-        }
-        return relative;
-      };
+      this.updateDebug({ loading: true, crossOriginIsolated: canUseThreads, hashMb });
 
-      const candidates: Array<{ url: string; label: string; threads: number }> = [];
+      if (canUseThreads && desiredThreads > 1) {
+        const mpCached = await isStockfishAssetCached('stockfish-19.wasm');
+        if (mpCached) {
+          try {
+            await this.initWorkerWithVariant(
+              'stockfish-19.js',
+              'stockfish-19.wasm',
+              'Stockfish 19 NNUE (MP)',
+              desiredThreads,
+              hashMb
+            );
+            return;
+          } catch {
+            // fallback below
+          }
+        }
+      }
+
+      const spCached = await isStockfishAssetCached('stockfish-19-single.wasm');
+      if (spCached) {
+        try {
+          await this.initWorkerWithVariant(
+            'stockfish-19-single.js',
+            'stockfish-19-single.wasm',
+            'Stockfish 19 NNUE (SP)',
+            1,
+            hashMb
+          );
+          return;
+        } catch {
+          // fallback below
+        }
+      }
+
+      // Cold cache: start Lite immediately (1.8 MB) so bot plays within ~1s, and cache full NNUE in background
+      try {
+        await this.initWorkerWithVariant(
+          'stockfish-19-lite-single.js',
+          'stockfish-19-lite-single.wasm',
+          'Stockfish 19 (Быстрый старт)',
+          1,
+          hashMb
+        );
+        warmFullNnueInBackground();
+        return;
+      } catch {
+        // try full directly
+      }
+
+      const candidates: Array<{ js: string; wasm: string; label: string; threads: number }> = [];
       if (canUseThreads && desiredThreads > 1) {
         candidates.push({
-          url: resolveStockfishUrl('stockfish-19.js'),
+          js: 'stockfish-19.js',
+          wasm: 'stockfish-19.wasm',
           label: 'Stockfish 19 NNUE (MP)',
           threads: desiredThreads,
         });
       }
       candidates.push({
-        url: resolveStockfishUrl('stockfish-19-single.js'),
+        js: 'stockfish-19-single.js',
+        wasm: 'stockfish-19-single.wasm',
         label: 'Stockfish 19 NNUE (SP)',
         threads: 1,
       });
-      candidates.push({
-        url: resolveStockfishUrl('stockfish-19-lite-single.js'),
-        label: 'Stockfish 19 Lite (fallback)',
-        threads: 1,
-      });
-
-      this.updateDebug({ loading: true, crossOriginIsolated: canUseThreads, hashMb });
 
       let lastErr: Error | null = null;
       for (const c of candidates) {
         try {
-          await this.initWorkerWithUrl(c.url, c.label, c.threads, hashMb);
+          await this.initWorkerWithVariant(c.js, c.wasm, c.label, c.threads, hashMb);
           return;
         } catch (err) {
           lastErr = err instanceof Error ? err : new Error(String(err));
@@ -1041,10 +1110,10 @@ class StockfishEngine {
       earlyStopStableDepths: 4,
     };
 
-    // 2. Syzygy Tablebase (<= 7 pieces)
+    // 2. Syzygy Tablebase (<= 7 pieces, strict 400ms timeout)
     if (pieces <= 7) {
       const t0 = performance.now();
-      const tb = await queryLichessTablebase(fen);
+      const tb = await queryLichessTablebase(fen, { timeoutMs: 400 });
       if (
         tb &&
         (tb.category === 'win' ||
@@ -1071,10 +1140,10 @@ class StockfishEngine {
       }
     }
 
-    // 3. Opening book (first 12 plies): Lichess Masters Explorer -> local ECO database
+    // 3. Opening book (first 12 plies, 400ms timeout): Lichess Masters Explorer -> local ECO database
     if (plyCount <= 12) {
       const t0 = performance.now();
-      const lichessBook = await queryLichessOpeningBook(fen, { pickBest: level === 20 });
+      const lichessBook = await queryLichessOpeningBook(fen, { pickBest: level === 20, timeoutMs: 400 });
       if (lichessBook) {
         this.stopPonder();
         this.updateDebug({

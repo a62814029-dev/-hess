@@ -30,7 +30,7 @@ import {
 } from '../data/lessonsData';
 import { InteractiveBoard } from './InteractiveBoard';
 import { useBoardSize } from '../hooks/useBoardSize';
-import { stockfishEngine } from '../engine/stockfishService';
+import { analysisEngine } from '../engine/analysisEngine';
 import { formatEval } from '../engine/classification';
 import { requestChessExplanation } from '../utils/aiExplain';
 import { chessSounds } from '../utils/sounds';
@@ -312,9 +312,10 @@ export const StudyMode: React.FC<StudyModeProps> = ({
     setAiError('');
     setAiExplanation('');
     try {
-      const lines = await stockfishEngine
-        .analyzePosition(opts.fenBefore, { depth: 9, movetime: 400, multiPV: 1 })
-        .catch(() => []);
+      const res = await analysisEngine
+        .analyzePosition(opts.fenBefore, { depth: 9, maxTimeMs: 400, multiPV: 1 })
+        .catch(() => null);
+      const lines = res?.lines ?? [];
       const text = await requestChessExplanation({
         mode: opts.mode,
         fen: opts.fenBefore,
@@ -442,10 +443,6 @@ export const StudyMode: React.FC<StudyModeProps> = ({
     }
   };
 
-  useEffect(() => {
-    stockfishEngine.preload().catch(() => {});
-  }, []);
-
   const currentSacrificeStep = activeSacrifice ? activeSacrifice.steps[sacStepIdx] : null;
 
   const handleExplainSacrifice = async () => {
@@ -454,9 +451,10 @@ export const StudyMode: React.FC<StudyModeProps> = ({
     setAiError('');
     setAiExplanation('');
     try {
-      const lines = await stockfishEngine
-        .analyzePosition(currentSacrificeStep.fen, { depth: 10, movetime: 450, multiPV: 1 })
-        .catch(() => []);
+      const res = await analysisEngine
+        .analyzePosition(currentSacrificeStep.fen, { depth: 10, maxTimeMs: 450, multiPV: 1 })
+        .catch(() => null);
+      const lines = res?.lines ?? [];
       const text = await requestChessExplanation({
         mode: 'sacrifice',
         fen: currentSacrificeStep.fen,

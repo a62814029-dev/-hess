@@ -1,5 +1,7 @@
 export type AppMode = 'home' | 'study' | 'play' | 'coach' | 'review';
 
+export type HintTimeMode = 'bullet' | 'blitz' | 'rapid';
+
 export type PieceColor = 'w' | 'b';
 
 export type MoveClassificationId =

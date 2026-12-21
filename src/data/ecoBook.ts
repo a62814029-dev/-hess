@@ -260,10 +260,12 @@ function getBookMovesMap(): Map<string, Array<{ uci: string; san: string; eco: s
 }
 
 export function getEcoBookMove(
-  fen: string
+  fen: string,
+  opts?: { deterministic?: boolean }
 ): { uci: string; san: string; eco: string; name: string } | null {
   const candidates = getBookMovesMap().get(normalizeFenKey(fen));
   if (!candidates || candidates.length === 0) return null;
+  if (opts?.deterministic) return candidates[0];
   return candidates[Math.floor(Math.random() * candidates.length)];
 }
 

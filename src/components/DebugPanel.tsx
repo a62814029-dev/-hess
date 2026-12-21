@@ -5,6 +5,12 @@ import {
   type AnalysisDebugSnapshot,
   analysisEngine,
 } from '../engine/analysisEngine';
+import { type HintDebugSnapshot, hintEngine } from '../engine/hintEngine';
+import {
+  type AssetLoadMetrics,
+  getAssetMetrics,
+  subscribeAssetMetrics,
+} from '../engine/stockfishAssetCache';
 
 const PHASE_RU: Record<EngineDebugSnapshot['phase'], string> = {
   opening: 'дебют',
@@ -40,13 +46,19 @@ export const DebugPanel: React.FC = () => {
   const [evalSnap, setEvalSnap] = useState<AnalysisDebugSnapshot>(() =>
     analysisEngine.getDebugSnapshot()
   );
+  const [hintSnap, setHintSnap] = useState<HintDebugSnapshot>(() => hintEngine.getDebugSnapshot());
+  const [assetSnap, setAssetSnap] = useState<AssetLoadMetrics>(() => getAssetMetrics());
 
   useEffect(() => {
     const unsubBot = stockfishEngine.subscribeDebug(setSnap);
     const unsubEval = analysisEngine.subscribeDebug(setEvalSnap);
+    const unsubHint = hintEngine.subscribeDebug(setHintSnap);
+    const unsubAsset = subscribeAssetMetrics(setAssetSnap);
     return () => {
       unsubBot();
       unsubEval();
+      unsubHint();
+      unsubAsset();
     };
   }, []);
 
@@ -74,11 +86,20 @@ export const DebugPanel: React.FC = () => {
 
   if (!open) return null;
 
+  const engineLoadMs =
+    hintSnap.engineLoadMs ?? evalSnap.engineLoadMs ?? snap.engineLoadMs ?? assetSnap.lastEngineLoadMs;
+
+  const nnueText = assetSnap.nnueDownloading
+    ? `скачивание ${assetSnap.nnueProgressPct}%`
+    : assetSnap.nnueLoadMs !== null
+    ? `${assetSnap.nnueLoadMs} мс (${assetSnap.nnueSource === 'cache' ? 'кэш' : 'сеть'})`
+    : '—';
+
   return (
     <div
       role="region"
       aria-label="Отладка движка"
-      className="fixed bottom-16 lg:bottom-3 left-3 lg:left-[212px] z-50 w-[308px] rounded-[6px] bg-[#262421] border border-[#3C3A37] shadow-[0_6px_24px_rgba(0,0,0,0.45)] text-[#FFFFFF] p-3 font-mono text-[11px] leading-snug"
+      className="fixed bottom-16 lg:bottom-3 left-3 lg:left-[212px] z-50 w-[320px] rounded-[6px] bg-[#262421] border border-[#3C3A37] shadow-[0_6px_24px_rgba(0,0,0,0.45)] text-[#FFFFFF] p-3 font-mono text-[11px] leading-snug"
     >
       <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-[#3C3A37]">
         <span className="font-semibold text-[#FFFFFF] uppercase tracking-wider text-[10px]">
@@ -94,8 +115,8 @@ export const DebugPanel: React.FC = () => {
         </button>
       </div>
 
-      <dl className="grid grid-cols-[105px_1fr] gap-y-1 gap-x-2 tabular-nums">
-        <dt className="text-[#BABABA]">Движок</dt>
+      <dl className="grid grid-cols-[118px_1fr] gap-y-1 gap-x-2 tabular-nums">
+        <dt className="text-[#BABABA]">Бот-движок</dt>
         <dd className="truncate">{snap.loading ? 'Загрузка…' : snap.engineLabel}</dd>
 
         <dt className="text-[#BABABA]">Потоки / Hash</dt>
@@ -114,22 +135,33 @@ export const DebugPanel: React.FC = () => {
           {PHASE_RU[snap.phase]} / {snap.pieces}
         </dd>
 
-        <dt className="text-[#BABABA]">Глубина</dt>
-        <dd>{snap.depth > 0 ? snap.depth : '—'}</dd>
-
-        <dt className="text-[#BABABA]">NPS</dt>
-        <dd>{snap.nps > 0 ? snap.nps.toLocaleString('ru-RU') : '—'}</dd>
-
-        <dt className="text-[#BABABA]">Время</dt>
-        <dd>{snap.timeMs > 0 ? `${snap.timeMs} мс` : '—'}</dd>
-
-        <dt className="text-[#BABABA]">Ход / оценка</dt>
-        <dd className="truncate">
-          {snap.lastMoveUci} · {snap.lastEvalText}
+        <dt className="text-[#BABABA]">Глубина / NPS</dt>
+        <dd>
+          {snap.depth > 0 ? snap.depth : '—'} / {snap.nps > 0 ? snap.nps.toLocaleString('ru-RU') : '—'}
         </dd>
 
-        <dt className="text-[#BABABA]">Syzygy</dt>
-        <dd className="truncate">{snap.tablebaseLabel}</dd>
+        <dt className="text-[#BABABA]">Ход / время</dt>
+        <dd className="truncate">
+          {snap.lastMoveUci} · {snap.lastEvalText} ({snap.timeMs > 0 ? `${snap.timeMs} мс` : '—'})
+        </dd>
+
+        <dt className="text-[#BABABA] pt-1 border-t border-[#3C3A37]">Загрузка движка</dt>
+        <dd className="truncate pt-1 border-t border-[#3C3A37]">
+          {engineLoadMs !== null ? `${engineLoadMs} мс` : '—'}
+        </dd>
+
+        <dt className="text-[#BABABA]">Загрузка NNUE</dt>
+        <dd className="truncate">{nnueText}</dd>
+
+        <dt className="text-[#BABABA]">Первая подсказка</dt>
+        <dd className="truncate text-[#81B64C] font-semibold">
+          {hintSnap.firstHintMs !== null ? `${hintSnap.firstHintMs} мс` : '—'}
+        </dd>
+
+        <dt className="text-[#BABABA]">Подсказки Worker</dt>
+        <dd className="truncate">
+          {hintSnap.loading ? `Загрузка ${hintSnap.loadProgressPct}%` : hintSnap.engineLabel}
+        </dd>
 
         <dt className="text-[#BABABA] pt-1 border-t border-[#3C3A37]">Последний ход</dt>
         <dd className="truncate pt-1 border-t border-[#3C3A37]">
@@ -138,7 +170,7 @@ export const DebugPanel: React.FC = () => {
             : '—'}
         </dd>
 
-        <dt className="text-[#BABABA]">Оценка</dt>
+        <dt className="text-[#BABABA]">Оценка хода</dt>
         <dd className="truncate">
           {evalSnap.evalSource === 'idle'
             ? '—'

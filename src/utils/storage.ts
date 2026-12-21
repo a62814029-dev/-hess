@@ -1,6 +1,25 @@
-import type { LessonProgress, SavedGameRecord, UserProgressStore } from '../types/chess';
+import type { HintTimeMode, LessonProgress, SavedGameRecord, UserProgressStore } from '../types/chess';
 
 const STORAGE_KEY = 'chess_trainer_ru_v1';
+const HINT_MODE_STORAGE_KEY = 'chess_trainer_hint_mode_v1';
+
+export function loadHintTimeMode(): HintTimeMode {
+  try {
+    const raw = localStorage.getItem(HINT_MODE_STORAGE_KEY);
+    if (raw === 'bullet' || raw === 'blitz' || raw === 'rapid') return raw;
+  } catch {
+    // ignore storage read errors
+  }
+  return 'blitz';
+}
+
+export function saveHintTimeMode(mode: HintTimeMode) {
+  try {
+    localStorage.setItem(HINT_MODE_STORAGE_KEY, mode);
+  } catch {
+    // ignore storage write errors
+  }
+}
 
 export function isMobileDevice(): boolean {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
