@@ -58,6 +58,7 @@ import {
 import { InteractiveBoard } from './InteractiveBoard';
 import { MiddlegameLessonPlayer } from './MiddlegameLessonPlayer';
 import { EndgameLessonPlayer } from './EndgameLessonPlayer';
+import { StreakWidget } from './StreakWidget';
 import { useBoardSize } from '../hooks/useBoardSize';
 import { analysisEngine } from '../engine/analysisEngine';
 import { formatEval } from '../engine/classification';
@@ -1058,15 +1059,7 @@ export const StudyMode: React.FC<StudyModeProps> = ({
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            {/* Daily streak badge */}
-            <div className="inline-flex items-center gap-1.5 rounded-[5px] bg-[#262421] border border-[#3C3A37] px-2.5 py-1.5 text-xs">
-              <Flame
-                className={`w-3.5 h-3.5 ${streakDays > 0 ? 'text-[#E58F2A]' : 'text-[#BABABA]'}`}
-                strokeWidth={1.75}
-              />
-              <span className="text-[#BABABA]">Серия:</span>
-              <span className="font-mono font-bold text-[#FFFFFF]">{streakDays} дн.</span>
-            </div>
+            <StreakWidget currentStreak={streakDays} />
 
             {sectionTab === 'openings' && (
               <div
