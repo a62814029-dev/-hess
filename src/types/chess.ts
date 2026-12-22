@@ -1,5 +1,7 @@
 export type AppMode = 'home' | 'study' | 'play' | 'coach' | 'review';
 
+export type DifficultyLevel = 'beginner' | 'intermediate' | 'advanced';
+
 export type HintTimeMode = 'bullet' | 'blitz' | 'rapid';
 
 export type PieceColor = 'w' | 'b';
@@ -166,14 +168,46 @@ export interface LessonProgress {
   completedBranches?: Record<string, boolean>;
 }
 
+export interface TopicStat {
+  topicId: string;
+  topicLabel: string;
+  section: 'middlegame' | 'endgame';
+  attempts: number;
+  correct: number;
+  bestAccuracy: number;
+  lastPracticed: string;
+}
+
+export interface StudySectionLessonProgress {
+  lessonId: string;
+  bestAccuracy: number;
+  completedGames: number;
+  totalGames: number;
+  unlocked: boolean;
+  completed: boolean;
+  lastPracticed: string;
+}
+
+export interface DailyStreakState {
+  currentStreak: number;
+  lastActiveDate: string; // YYYY-MM-DD local
+  totalActiveDays: number;
+}
+
 export interface UserProgressStore {
   lessons: Record<string, LessonProgress>;
   sacrificesCompleted: Record<string, boolean>;
+  middlegameLessons: Record<string, StudySectionLessonProgress>;
+  endgameLessons: Record<string, StudySectionLessonProgress>;
+  topicStats: Record<string, TopicStat>;
+  dailyStreak: DailyStreakState;
   savedGames: SavedGameRecord[];
   soundEnabled: boolean;
   highlightLastMove: boolean;
   ponderEnabled: boolean;
   preferredBotLevel: number;
   preferredStudyColor: PieceColor;
+  unlockAllLessons?: boolean;
 }
+
 

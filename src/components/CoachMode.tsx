@@ -34,7 +34,7 @@ import {
 } from '../engine/hintEngine';
 import { formatEval, MOVE_CLASSIFICATIONS } from '../engine/classification';
 import { lookupOpeningByFen } from '../data/ecoBook';
-import { requestChessExplanation } from '../utils/aiExplain';
+import { callGemini } from '../utils/aiExplain';
 import { chessSounds } from '../utils/sounds';
 import { loadHintTimeMode, saveHintTimeMode } from '../utils/storage';
 
@@ -408,7 +408,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
     setCoachError('');
     try {
       const turn = displayedFen.split(' ')[1] === 'b' ? 'b' : 'w';
-      const text = await requestChessExplanation({
+      const res = await callGemini({
         mode: 'coach',
         fen: displayedFen,
         turnColor: turn,
@@ -417,9 +417,10 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
         bestLines: [bestLine],
         openingName: openingName || bookOpeningLabel || undefined,
       });
-      setCoachText(text);
-    } catch (err) {
-      setCoachError(err instanceof Error ? err.message : 'Ошибка запроса объяснения.');
+      setCoachText(res.text);
+      if (res.notice) {
+        setCoachError(`${res.notice} Показан разбор Stockfish.`);
+      }
     } finally {
       setCoachLoading(false);
     }
@@ -690,7 +691,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
                 {coachText}
               </p>
             )}
-            {coachError && <p className="text-[14px] text-[#FF7769]">{coachError}</p>}
+            {coachError && <p className="text-[12px] text-[#F7C631]">{coachError}</p>}
           </div>
 
           {bestLine && bestLine.pvSan.length > 0 && (
@@ -740,7 +741,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
             </button>
           </div>
 
-          <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-1">
+          <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-1 flex flex-col h-[196px] min-h-0 overflow-hidden">
             <MoveList
               moves={moves}
               activePly={currentPly}
@@ -748,7 +749,6 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
                 handleJumpToPly(p);
                 setMobileSheetOpen(false);
               }}
-              maxHeightClass="max-h-[180px]"
             />
           </div>
         </MobileBottomSheet>
@@ -985,7 +985,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
                 {coachText}
               </p>
             )}
-            {coachError && <p className="mt-2 text-xs text-[#FF7769]">{coachError}</p>}
+            {coachError && <p className="mt-2 text-[11px] text-[#F7C631]">{coachError}</p>}
           </div>
 
           {/* Toggle details (collapsed by default) */}
@@ -1003,9 +1003,13 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
           </button>
 
           {/* Scrollable inner body: optional details + move list */}
-          <div className="flex-1 min-h-0 overflow-y-auto space-y-2 pr-0.5">
+          <div
+            className={`flex-1 min-h-0 flex flex-col gap-2 ${
+              showDetails ? 'overflow-y-auto overscroll-contain pr-0.5' : 'overflow-hidden'
+            }`}
+          >
             {showDetails && (
-              <div className="space-y-2 animate-fade-slide">
+              <div className="space-y-2 animate-fade-slide shrink-0">
                 {bestLine && bestLine.pvSan.length > 0 && (
                   <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-2.5">
                     <div className="text-[11px] font-medium text-[#BABABA] mb-1">
@@ -1056,7 +1060,11 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
             )}
 
             {/* Move list — always scrollable inside right panel */}
-            <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-1">
+            <div
+              className={`rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-1 flex flex-col overflow-hidden ${
+                showDetails ? 'h-[200px] shrink-0' : 'flex-1 min-h-0'
+              }`}
+            >
               <MoveList
                 moves={moves}
                 activePly={currentPly}

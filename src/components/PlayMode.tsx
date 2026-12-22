@@ -39,7 +39,7 @@ import { estimateBotElo, getBotTitle, stockfishEngine } from '../engine/stockfis
 import { analysisEngine } from '../engine/analysisEngine';
 import { lookupOpeningByFen } from '../data/ecoBook';
 import { chessSounds } from '../utils/sounds';
-import { requestChessExplanation } from '../utils/aiExplain';
+import { callGemini } from '../utils/aiExplain';
 
 const TIME_CONTROLS: TimeControl[] = [
   { id: 'none', label: 'Без часов', initialSeconds: 0, incrementSeconds: 0 },
@@ -721,7 +721,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
     setLoadingExplain(true);
     setExplainError('');
     try {
-      const text = await requestChessExplanation({
+      const res = await callGemini({
         mode: 'move',
         fen: activeViewedMove.fenBefore,
         fenAfter: activeViewedMove.fenAfter,
@@ -738,10 +738,11 @@ export const PlayMode: React.FC<PlayModeProps> = ({
         openingName: activeViewedMove.openingName,
       });
       setMoves((prev) =>
-        prev.map((m) => (m.ply === activeViewedMove.ply ? { ...m, explanation: text } : m))
+        prev.map((m) => (m.ply === activeViewedMove.ply ? { ...m, explanation: res.text } : m))
       );
-    } catch (err) {
-      setExplainError(err instanceof Error ? err.message : 'Ошибка запроса объяснения.');
+      if (res.notice) {
+        setExplainError(`${res.notice} Показан разбор Stockfish.`);
+      }
     } finally {
       setLoadingExplain(false);
     }
@@ -1204,7 +1205,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
                 </p>
               )}
 
-              <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-1">
+              <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-1 flex flex-col h-[196px] min-h-0 overflow-hidden">
                 <MoveList
                   moves={moves}
                   activePly={effectivePly}
@@ -1212,7 +1213,6 @@ export const PlayMode: React.FC<PlayModeProps> = ({
                     handleJumpToPly(p);
                     setMobileSheetOpen(false);
                   }}
-                  maxHeightClass="max-h-[180px]"
                 />
               </div>
             </MobileBottomSheet>
@@ -1570,7 +1570,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
               )}
 
               {/* Move list — internal scroll inside right panel */}
-              <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-1 flex-1 min-h-[100px] overflow-y-auto">
+              <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-1 flex flex-col flex-1 min-h-0 overflow-hidden">
                 <MoveList
                   moves={moves}
                   activePly={effectivePly}

@@ -13,6 +13,11 @@ import {
 } from '../engine/stockfishAssetCache';
 import { getReportedBoardSize, subscribeBoardSize } from '../hooks/useBoardSize';
 import { getVisualViewportHeight } from '../hooks/useIsMobileViewport';
+import {
+  type GeminiDebugSnapshot,
+  getGeminiDebugSnapshot,
+  subscribeGeminiDebug,
+} from '../utils/aiExplain';
 
 const PHASE_RU: Record<EngineDebugSnapshot['phase'], string> = {
   opening: 'дебют',
@@ -51,6 +56,7 @@ export const DebugPanel: React.FC = () => {
   const [hintSnap, setHintSnap] = useState<HintDebugSnapshot>(() => hintEngine.getDebugSnapshot());
   const [assetSnap, setAssetSnap] = useState<AssetLoadMetrics>(() => getAssetMetrics());
   const [boardSize, setBoardSize] = useState<number>(() => getReportedBoardSize());
+  const [geminiSnap, setGeminiSnap] = useState<GeminiDebugSnapshot>(() => getGeminiDebugSnapshot());
   const [viewportMetrics, setViewportMetrics] = useState(() => ({
     scrollY: typeof window !== 'undefined' ? Math.round(window.scrollY) : 0,
     vvHeight: getVisualViewportHeight(),
@@ -62,12 +68,14 @@ export const DebugPanel: React.FC = () => {
     const unsubHint = hintEngine.subscribeDebug(setHintSnap);
     const unsubAsset = subscribeAssetMetrics(setAssetSnap);
     const unsubBoard = subscribeBoardSize(setBoardSize);
+    const unsubGemini = subscribeGeminiDebug(setGeminiSnap);
     return () => {
       unsubBot();
       unsubEval();
       unsubHint();
       unsubAsset();
       unsubBoard();
+      unsubGemini();
     };
   }, []);
 
@@ -217,6 +225,27 @@ export const DebugPanel: React.FC = () => {
         <dt className="text-[#BABABA]">Анализатор</dt>
         <dd className="truncate">
           {evalSnap.loading ? 'Загрузка…' : evalSnap.engineLabel} (кэш: {evalSnap.cacheSize})
+        </dd>
+
+        <dt className="text-[#BABABA] pt-1 border-t border-[#3C3A37]">Gemini модель</dt>
+        <dd className="truncate pt-1 border-t border-[#3C3A37]">
+          {geminiSnap.model} (кэш: {geminiSnap.cacheSize})
+        </dd>
+
+        <dt className="text-[#BABABA]">Gemini статус</dt>
+        <dd
+          className={`break-words ${
+            geminiSnap.status === 'error'
+              ? 'text-[#FF7769]'
+              : geminiSnap.status === 'ok'
+                ? 'text-[#81B64C]'
+                : 'text-[#BABABA]'
+          }`}
+        >
+          {geminiSnap.status === 'idle'
+            ? '—'
+            : `${geminiSnap.statusCode ?? '—'} · ${geminiSnap.errorMessage}`}
+          {geminiSnap.rawError ? ` (${geminiSnap.rawError.slice(0, 90)})` : ''}
         </dd>
 
         <dt className="text-[#BABABA] pt-1 border-t border-[#3C3A37]">Экран</dt>

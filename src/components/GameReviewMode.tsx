@@ -28,7 +28,7 @@ import {
 import { analysisEngine } from '../engine/analysisEngine';
 import { countPieces } from '../engine/externalChessData';
 import { lookupOpeningByFen } from '../data/ecoBook';
-import { requestChessExplanation } from '../utils/aiExplain';
+import { callGemini } from '../utils/aiExplain';
 
 export interface ReviewSessionInput {
   moves: AnalyzedMove[];
@@ -313,7 +313,7 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
     setExplainLoading(true);
     setExplainError('');
     try {
-      const text = await requestChessExplanation({
+      const res = await callGemini({
         mode: 'review',
         fen: activeMove.fenBefore,
         fenAfter: activeMove.fenAfter,
@@ -330,10 +330,11 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
         openingName: activeMove.openingName,
       });
       setMoves((prev) =>
-        prev.map((m) => (m.ply === activeMove.ply ? { ...m, explanation: text } : m))
+        prev.map((m) => (m.ply === activeMove.ply ? { ...m, explanation: res.text } : m))
       );
-    } catch (err) {
-      setExplainError(err instanceof Error ? err.message : 'Ошибка запроса объяснения.');
+      if (res.notice) {
+        setExplainError(`${res.notice} Показан разбор Stockfish.`);
+      }
     } finally {
       setExplainLoading(false);
     }
@@ -800,7 +801,7 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
             </button>
           )}
 
-          <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-1">
+          <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-1 flex flex-col h-[196px] min-h-0 overflow-hidden">
             <MoveList
               moves={moves}
               activePly={activePly}
@@ -808,7 +809,6 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
                 handleJumpToPly(p);
                 setMobileSheetOpen(false);
               }}
-              maxHeightClass="max-h-[180px]"
             />
           </div>
         </MobileBottomSheet>
@@ -1091,12 +1091,11 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
             )}
 
             {/* Clickable move list */}
-            <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-1">
+            <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-1 flex flex-col h-[220px] min-h-0 overflow-hidden">
               <MoveList
                 moves={moves}
                 activePly={activePly}
                 onSelectPly={handleJumpToPly}
-                maxHeightClass="max-h-[210px]"
               />
             </div>
           </div>

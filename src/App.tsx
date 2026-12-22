@@ -15,6 +15,7 @@ import {
   addSavedGame,
   loadProgressStore,
   markSacrificeCompleted,
+  recordStudySectionAttempt,
   saveProgressStore,
   updateLessonProgress,
 } from './utils/storage';
@@ -34,6 +35,7 @@ export default function App() {
   const [reviewSession, setReviewSession] = useState<ReviewSessionInput | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [studyLessonLocked, setStudyLessonLocked] = useState(false);
   const { isMobile } = useIsMobileViewport();
 
   useEffect(() => {
@@ -76,6 +78,14 @@ export default function App() {
     });
   }, []);
 
+  const setUnlockAllLessons = useCallback((enabled: boolean) => {
+    setProgress((prev) => {
+      const next = { ...prev, unlockAllLessons: enabled };
+      saveProgressStore(next);
+      return next;
+    });
+  }, []);
+
   const handleBotLevelChange = useCallback((level: number) => {
     setProgress((prev) => {
       const next = { ...prev, preferredBotLevel: level };
@@ -110,6 +120,36 @@ export default function App() {
   const handleCompleteSacrifice = useCallback((sacrificeId: string) => {
     setProgress((prev) => markSacrificeCompleted(prev, sacrificeId));
   }, []);
+
+  const handleRecordStudyAttempt = useCallback(
+    (
+      section: 'middlegame' | 'endgame',
+      result: {
+        lessonId: string;
+        topicId: string;
+        topicLabel: string;
+        correct: number;
+        total: number;
+        accuracy: number;
+        passed: boolean;
+      }
+    ) => {
+      setProgress((prev) =>
+        recordStudySectionAttempt(prev, {
+          section,
+          lessonId: result.lessonId,
+          topicId: result.topicId,
+          topicLabel: result.topicLabel,
+          accuracy: result.accuracy,
+          completedGames: result.passed ? Math.max(1, result.total) : result.correct,
+          totalGames: Math.max(1, result.total),
+          attemptsDelta: result.total,
+          correctDelta: result.correct,
+        })
+      );
+    },
+    []
+  );
 
   const handleSaveGame = useCallback(
     (record: {
@@ -152,7 +192,11 @@ export default function App() {
     { id: 'review', label: 'Разбор', icon: BarChart3 },
   ];
 
-  const isViewportLocked = mode === 'play' || mode === 'coach' || mode === 'review';
+  const isViewportLocked =
+    mode === 'play' ||
+    mode === 'coach' ||
+    mode === 'review' ||
+    (mode === 'study' && studyLessonLocked);
 
   return (
     <BoardSettingsProvider
@@ -274,7 +318,7 @@ export default function App() {
                   isViewportLocked ? 'overflow-hidden' : 'overflow-y-auto overscroll-contain'
                 }`
               : `flex-1 w-full px-2.5 sm:px-4 pb-[68px] lg:pb-3 ${
-                  isViewportLocked ? 'py-2 lg:py-2.5 min-h-0 lg:overflow-hidden' : 'py-4 max-w-[1060px] lg:mx-auto'
+                  isViewportLocked ? 'py-2 lg:py-2.5 min-h-0 lg:h-full lg:overflow-hidden' : 'py-4 max-w-[1060px] lg:mx-auto'
                 }`
           }
         >
@@ -284,6 +328,8 @@ export default function App() {
               onStudyColorChange={handleStudyColorChange}
               onUpdateLesson={handleUpdateLesson}
               onCompleteSacrifice={handleCompleteSacrifice}
+              onRecordStudyAttempt={handleRecordStudyAttempt}
+              onLessonViewportLockChange={setStudyLessonLocked}
             />
           )}
 
@@ -462,6 +508,29 @@ export default function App() {
                 </button>
               </label>
 
+              <label className="flex min-h-[44px] items-center justify-between gap-3 cursor-pointer select-none pt-2 border-t border-[#3C3A37]">
+                <span className="text-[14px] font-medium text-[#FFFFFF] leading-snug">
+                  Открыть все уроки (для проверки)
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(progress.unlockAllLessons)}
+                  onClick={() => setUnlockAllLessons(!progress.unlockAllLessons)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 rounded-[5px] border transition-colors cursor-pointer ${
+                    progress.unlockAllLessons
+                      ? 'bg-[#81B64C] border-[#81B64C]'
+                      : 'bg-[#312E2B] border-[#3C3A37]'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-4 w-4 my-[3px] rounded-[3px] bg-[#FFFFFF] transition-transform ${
+                      progress.unlockAllLessons ? 'translate-x-[22px]' : 'translate-x-[3px]'
+                    }`}
+                  />
+                </button>
+              </label>
+
               <button
                 type="button"
                 onClick={() => {
@@ -571,6 +640,29 @@ export default function App() {
                   <span
                     className={`pointer-events-none inline-block h-3.5 w-3.5 my-[2px] rounded-[3px] bg-[#FFFFFF] transition-transform ${
                       progress.ponderEnabled ? 'translate-x-[17px]' : 'translate-x-[2px]'
+                    }`}
+                  />
+                </button>
+              </label>
+
+              <label className="flex items-center justify-between gap-3 cursor-pointer select-none pt-2.5 border-t border-[#3C3A37]">
+                <span className="text-[13px] font-medium text-[#FFFFFF] leading-snug">
+                  Открыть все уроки (для проверки)
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(progress.unlockAllLessons)}
+                  onClick={() => setUnlockAllLessons(!progress.unlockAllLessons)}
+                  className={`relative inline-flex h-5 w-9 shrink-0 rounded-[5px] border transition-colors cursor-pointer ${
+                    progress.unlockAllLessons
+                      ? 'bg-[#81B64C] border-[#81B64C]'
+                      : 'bg-[#312E2B] border-[#3C3A37]'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-3.5 w-3.5 my-[2px] rounded-[3px] bg-[#FFFFFF] transition-transform ${
+                      progress.unlockAllLessons ? 'translate-x-[17px]' : 'translate-x-[2px]'
                     }`}
                   />
                 </button>

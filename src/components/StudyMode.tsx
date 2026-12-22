@@ -3,20 +3,39 @@ import { Chess } from 'chess.js';
 import type { Arrow } from 'react-chessboard';
 import {
   ArrowLeft,
+  ArrowUpRight,
   BookOpen,
+  Castle,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Circle,
+  Compass,
+  Crown,
+  Flag,
+  Flame,
+  Footprints,
   HelpCircle,
+  Layers,
+  Lock,
+  Map as MapIcon,
+  Repeat,
   RotateCcw,
+  Scale,
   Search,
+  Shield,
   ShieldCheck,
   Shuffle,
+  Sparkles,
+  Split,
+  Swords,
   Target,
   Trophy,
+  Wind,
+  Zap,
 } from 'lucide-react';
 import type {
+  DifficultyLevel,
   LessonBranch,
   LessonDefinition,
   PieceColor,
@@ -28,11 +47,21 @@ import {
   SACRIFICE_CHECKLIST,
   SACRIFICE_LESSONS,
 } from '../data/lessonsData';
+import {
+  MIDDLEGAME_LESSONS,
+  type MiddlegameLessonSpec,
+} from '../data/middlegameData';
+import {
+  ENDGAME_LESSONS,
+  type EndgameLessonSpec,
+} from '../data/endgameData';
 import { InteractiveBoard } from './InteractiveBoard';
+import { MiddlegameLessonPlayer } from './MiddlegameLessonPlayer';
+import { EndgameLessonPlayer } from './EndgameLessonPlayer';
 import { useBoardSize } from '../hooks/useBoardSize';
 import { analysisEngine } from '../engine/analysisEngine';
 import { formatEval } from '../engine/classification';
-import { requestChessExplanation } from '../utils/aiExplain';
+import { callGemini } from '../utils/aiExplain';
 import { chessSounds } from '../utils/sounds';
 
 interface StudyModeProps {
@@ -48,10 +77,76 @@ interface StudyModeProps {
     }
   ) => void;
   onCompleteSacrifice: (sacrificeId: string) => void;
+  onRecordStudyAttempt: (
+    section: 'middlegame' | 'endgame',
+    result: {
+      lessonId: string;
+      topicId: string;
+      topicLabel: string;
+      correct: number;
+      total: number;
+      accuracy: number;
+      passed: boolean;
+    }
+  ) => void;
+  onLessonViewportLockChange?: (locked: boolean) => void;
 }
 
-type StudyTab = 'openings' | 'sacrifices';
+type SectionTab = 'openings' | 'middlegame' | 'endgame';
+type OpeningsSubTab = 'openings' | 'sacrifices';
 type DifficultyFilter = 'Все' | 'Новичок' | 'Средний' | 'Продвинутый';
+
+function difficultyMeta(diff: DifficultyLevel): { label: string; color: string } {
+  if (diff === 'beginner') return { label: 'Новичок', color: '#96BC4B' };
+  if (diff === 'intermediate') return { label: 'Средний', color: '#F7C631' };
+  return { label: 'Продвинутый', color: '#E58F2A' };
+}
+
+function MiddlegameIcon({ name, className }: { name: MiddlegameLessonSpec['iconName']; className?: string }) {
+  switch (name) {
+    case 'compass':
+      return <Compass className={className} strokeWidth={1.75} />;
+    case 'map':
+      return <MapIcon className={className} strokeWidth={1.75} />;
+    case 'zap':
+      return <Zap className={className} strokeWidth={1.75} />;
+    case 'flame':
+      return <Flame className={className} strokeWidth={1.75} />;
+    case 'layers':
+      return <Layers className={className} strokeWidth={1.75} />;
+    case 'repeat':
+      return <Repeat className={className} strokeWidth={1.75} />;
+    case 'wind':
+      return <Wind className={className} strokeWidth={1.75} />;
+    case 'shield':
+      return <Shield className={className} strokeWidth={1.75} />;
+  }
+}
+
+function EndgameIcon({ name, className }: { name: EndgameLessonSpec['iconName']; className?: string }) {
+  switch (name) {
+    case 'crown':
+      return <Crown className={className} strokeWidth={1.75} />;
+    case 'castle':
+      return <Castle className={className} strokeWidth={1.75} />;
+    case 'footprints':
+      return <Footprints className={className} strokeWidth={1.75} />;
+    case 'arrowUpRight':
+      return <ArrowUpRight className={className} strokeWidth={1.75} />;
+    case 'shieldCheck':
+      return <ShieldCheck className={className} strokeWidth={1.75} />;
+    case 'swords':
+      return <Swords className={className} strokeWidth={1.75} />;
+    case 'sparkles':
+      return <Sparkles className={className} strokeWidth={1.75} />;
+    case 'scale':
+      return <Scale className={className} strokeWidth={1.75} />;
+    case 'split':
+      return <Split className={className} strokeWidth={1.75} />;
+    case 'flag':
+      return <Flag className={className} strokeWidth={1.75} />;
+  }
+}
 
 function calcLessonProgressPct(
   lesson: LessonDefinition,
@@ -77,11 +172,20 @@ export const StudyMode: React.FC<StudyModeProps> = ({
   onStudyColorChange,
   onUpdateLesson,
   onCompleteSacrifice,
+  onRecordStudyAttempt,
+  onLessonViewportLockChange,
 }) => {
   const selectedColor: PieceColor = progress.preferredStudyColor;
-  const [tab, setTab] = useState<StudyTab>('openings');
+  const [sectionTab, setSectionTab] = useState<SectionTab>('openings');
+  const [openingsSubTab, setOpeningsSubTab] = useState<OpeningsSubTab>('openings');
   const [searchQuery, setSearchQuery] = useState('');
   const [difficultyFilter, setDifficultyFilter] = useState<DifficultyFilter>('Все');
+
+  const [activeMiddlegameLesson, setActiveMiddlegameLesson] =
+    useState<MiddlegameLessonSpec | null>(null);
+  const [activeEndgameLesson, setActiveEndgameLesson] =
+    useState<EndgameLessonSpec | null>(null);
+  const [catalogNotice, setCatalogNotice] = useState<string | null>(null);
 
   const [activeLesson, setActiveLesson] = useState<LessonDefinition | null>(null);
   const [activeColor, setActiveColor] = useState<PieceColor>(selectedColor);
@@ -91,6 +195,13 @@ export const StudyMode: React.FC<StudyModeProps> = ({
   const [activeSacrifice, setActiveSacrifice] = useState<SacrificeLesson | null>(null);
   const [sacStepIdx, setSacStepIdx] = useState(0);
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    onLessonViewportLockChange?.(Boolean(activeMiddlegameLesson || activeEndgameLesson));
+    return () => {
+      onLessonViewportLockChange?.(false);
+    };
+  }, [activeMiddlegameLesson, activeEndgameLesson, onLessonViewportLockChange]);
 
   // Interactive lesson state
   const gameRef = useRef<Chess>(new Chess());
@@ -311,13 +422,12 @@ export const StudyMode: React.FC<StudyModeProps> = ({
   }) => {
     setAiLoading(true);
     setAiError('');
-    setAiExplanation('');
     try {
       const res = await analysisEngine
         .analyzePosition(opts.fenBefore, { depth: 9, maxTimeMs: 400, multiPV: 1 })
         .catch(() => null);
       const lines = res?.lines ?? [];
-      const text = await requestChessExplanation({
+      const gem = await callGemini({
         mode: opts.mode,
         fen: opts.fenBefore,
         moveSan: opts.moveSan,
@@ -329,9 +439,10 @@ export const StudyMode: React.FC<StudyModeProps> = ({
         lessonIdea: opts.noteIdea,
         expectedMoveSan: opts.expectedSan,
       });
-      setAiExplanation(text);
-    } catch (err) {
-      setAiError(err instanceof Error ? err.message : 'Не удалось загрузить объяснение.');
+      setAiExplanation(gem.text);
+      if (gem.notice) {
+        setAiError(`${gem.notice} Показано пояснение по Stockfish.`);
+      }
     } finally {
       setAiLoading(false);
     }
@@ -450,13 +561,12 @@ export const StudyMode: React.FC<StudyModeProps> = ({
     if (!activeSacrifice || !currentSacrificeStep) return;
     setAiLoading(true);
     setAiError('');
-    setAiExplanation('');
     try {
       const res = await analysisEngine
         .analyzePosition(currentSacrificeStep.fen, { depth: 10, maxTimeMs: 450, multiPV: 1 })
         .catch(() => null);
       const lines = res?.lines ?? [];
-      const text = await requestChessExplanation({
+      const gem = await callGemini({
         mode: 'sacrifice',
         fen: currentSacrificeStep.fen,
         moveSan: currentSacrificeStep.moveSan,
@@ -466,15 +576,38 @@ export const StudyMode: React.FC<StudyModeProps> = ({
         sacrificeTitle: activeSacrifice.title,
         question: `${currentSacrificeStep.title}. ${currentSacrificeStep.whyGood || ''}`,
       });
-      setAiExplanation(text);
-    } catch (err) {
-      setAiError(err instanceof Error ? err.message : 'Не удалось получить объяснение.');
+      setAiExplanation(gem.text);
+      if (gem.notice) {
+        setAiError(`${gem.notice} Показан разбор Stockfish.`);
+      }
     } finally {
       setAiLoading(false);
     }
   };
 
-  // ───────── VIEW: ACTIVE LESSON ─────────
+  // ───────── VIEW: ACTIVE MIDDLEGAME LESSON ─────────
+  if (activeMiddlegameLesson) {
+    return (
+      <MiddlegameLessonPlayer
+        lesson={activeMiddlegameLesson}
+        onExit={() => setActiveMiddlegameLesson(null)}
+        onCompleteAttempt={(res) => onRecordStudyAttempt('middlegame', res)}
+      />
+    );
+  }
+
+  // ───────── VIEW: ACTIVE ENDGAME LESSON ─────────
+  if (activeEndgameLesson) {
+    return (
+      <EndgameLessonPlayer
+        lesson={activeEndgameLesson}
+        onExit={() => setActiveEndgameLesson(null)}
+        onCompleteAttempt={(res) => onRecordStudyAttempt('endgame', res)}
+      />
+    );
+  }
+
+  // ───────── VIEW: ACTIVE OPENING LESSON ─────────
   if (activeLesson && activeBranch) {
     const doneMoves = Math.min(plyIndex, activeBranch.movesSan.length);
     const pct = Math.round((doneMoves / Math.max(1, activeBranch.movesSan.length)) * 100);
@@ -647,9 +780,9 @@ export const StudyMode: React.FC<StudyModeProps> = ({
                     {aiExplanation}
                   </p>
                 )}
-                {aiError && <p className="mt-1.5 text-xs text-[#FF7769]">{aiError}</p>}
+                {aiError && <p className="mt-1.5 text-[11px] text-[#F7C631]">{aiError}</p>}
 
-                {lastExplainContext && !aiExplanation && (
+                {lastExplainContext && (!aiExplanation || Boolean(aiError)) && (
                   <button
                     type="button"
                     onClick={() =>
@@ -664,7 +797,7 @@ export const StudyMode: React.FC<StudyModeProps> = ({
                     className="btn-chess-secondary mt-2 inline-flex items-center gap-1.5 rounded-[5px] px-2.5 py-1 text-xs font-bold disabled:opacity-50 cursor-pointer"
                   >
                     <HelpCircle className="w-3.5 h-3.5 text-[#BABABA]" strokeWidth={1.75} />
-                    {aiLoading ? 'Объясняю…' : 'Почему этот ход?'}
+                    {aiLoading ? 'Объясняю…' : aiError ? 'Повторить через ИИ' : 'Почему этот ход?'}
                   </button>
                 )}
               </div>
@@ -809,7 +942,7 @@ export const StudyMode: React.FC<StudyModeProps> = ({
                 {aiExplanation}
               </div>
             )}
-            {aiError && <p className="text-xs text-[#FF7769]">{aiError}</p>}
+            {aiError && <p className="text-[11px] text-[#F7C631]">{aiError}</p>}
 
             <button
               type="button"
@@ -818,7 +951,7 @@ export const StudyMode: React.FC<StudyModeProps> = ({
               className="btn-chess-secondary flex items-center justify-center gap-1.5 w-full rounded-[6px] py-2 text-xs font-bold disabled:opacity-50 cursor-pointer"
             >
               <HelpCircle className="w-3.5 h-3.5 text-[#BABABA]" strokeWidth={1.75} />
-              {aiLoading ? 'Готовлю пояснение…' : 'Спросить подробнее'}
+              {aiLoading ? 'Готовлю пояснение…' : aiError ? 'Повторить через ИИ' : 'Спросить подробнее'}
             </button>
 
             <div className="flex items-center justify-between gap-2 pt-1">
@@ -888,117 +1021,494 @@ export const StudyMode: React.FC<StudyModeProps> = ({
   const sacrificesForColor = SACRIFICE_LESSONS.filter((s) => s.playerColor === selectedColor);
   const checkedCount = Object.values(checkedItems).filter(Boolean).length;
 
+  const weakTopics = Object.values(progress.topicStats ?? {})
+    .map((t) => ({
+      ...t,
+      computedAccuracy: t.attempts > 0 ? Math.round((t.correct / t.attempts) * 100) : 0,
+    }))
+    .filter((t) => t.attempts > 0 && t.computedAccuracy < 75);
+  const streakDays = progress.dailyStreak?.currentStreak ?? 0;
+
+  const handleOpenTopicForReview = (topicId: string) => {
+    const mgMatch = MIDDLEGAME_LESSONS.find((l) => l.topicId === topicId && l.isInteractive);
+    if (mgMatch) {
+      setSectionTab('middlegame');
+      setActiveMiddlegameLesson(mgMatch);
+      return;
+    }
+    const egMatch = ENDGAME_LESSONS.find((l) => l.topicId === topicId && l.isInteractive);
+    if (egMatch) {
+      setSectionTab('endgame');
+      setActiveEndgameLesson(egMatch);
+      return;
+    }
+    setSectionTab('endgame');
+  };
+
   return (
     <div className="space-y-4">
-      {/* Header + Main Side Switcher */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-[#3C3A37]">
-        <div>
-          <h1 className="text-[20px] font-bold text-[#FFFFFF]">Учёба</h1>
-          <p className="mt-0.5 text-xs text-[#BABABA]">
-            Дебютные ветки, гамбиты и типичные жертвы фигур.
-          </p>
-        </div>
+      {/* Header + 3 Main Section Tabs + Side Switcher */}
+      <div className="flex flex-col gap-3 pb-3 border-b border-[#3C3A37]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div>
+            <h1 className="text-[20px] font-bold text-[#FFFFFF]">Учёба</h1>
+            <p className="mt-0.5 text-xs text-[#BABABA]">
+              Дебюты, реальные партии миттельшпиля и ключевые эндшпили.
+            </p>
+          </div>
 
-        {/* Side switcher */}
-        <div
-          role="group"
-          aria-label="Выбор стороны"
-          className="inline-flex items-center gap-1 p-1 rounded-[6px] bg-[#262421] border border-[#3C3A37] self-start"
-        >
-          <button
-            type="button"
-            onClick={() => onStudyColorChange('w')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-              selectedColor === 'w'
-                ? 'bg-[#81B64C] text-[#FFFFFF]'
-                : 'text-[#BABABA] hover:text-[#FFFFFF]'
-            }`}
-          >
-            <Circle
-              className="w-2.5 h-2.5 fill-[#FFFFFF] text-[#FFFFFF]"
-              strokeWidth={1.75}
-            />
-            Играю за белых
-          </button>
-          <button
-            type="button"
-            onClick={() => onStudyColorChange('b')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[5px] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-              selectedColor === 'b'
-                ? 'bg-[#81B64C] text-[#FFFFFF]'
-                : 'text-[#BABABA] hover:text-[#FFFFFF]'
-            }`}
-          >
-            <Circle
-              className={`w-2.5 h-2.5 ${
-                selectedColor === 'b' ? 'fill-[#262421] text-[#FFFFFF]' : 'fill-[#262421] text-[#BABABA]'
-              }`}
-              strokeWidth={1.75}
-            />
-            Играю за чёрных
-          </button>
-        </div>
-      </div>
-
-      {/* Tabs + Search + Difficulty Filter */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
-        <div className="inline-flex items-center gap-1 p-0.5 rounded-[5px] bg-[#262421] border border-[#3C3A37] self-start">
-          <button
-            type="button"
-            onClick={() => setTab('openings')}
-            className={`px-3 py-1.5 rounded-[4px] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-              tab === 'openings' ? 'bg-[#3C3A37] text-[#FFFFFF]' : 'text-[#BABABA] hover:text-[#FFFFFF]'
-            }`}
-          >
-            Дебюты и гамбиты ({openingsForColor.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab('sacrifices')}
-            className={`px-3 py-1.5 rounded-[4px] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-              tab === 'sacrifices' ? 'bg-[#3C3A37] text-[#FFFFFF]' : 'text-[#BABABA] hover:text-[#FFFFFF]'
-            }`}
-          >
-            Жертвы фигур ({sacrificesForColor.length})
-          </button>
-        </div>
-
-        {tab === 'openings' && (
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-            {/* Search */}
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#BABABA] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" strokeWidth={1.75} />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Поиск по названию…"
-                className="w-full sm:w-[200px] rounded-[5px] bg-[#262421] border border-[#3C3A37] pl-8 pr-2.5 py-1.5 text-xs text-[#FFFFFF] placeholder:text-[#BABABA]/60 focus:outline-none focus:border-[#81B64C]"
+          <div className="flex items-center gap-2 flex-wrap">
+            {/* Daily streak badge */}
+            <div className="inline-flex items-center gap-1.5 rounded-[5px] bg-[#262421] border border-[#3C3A37] px-2.5 py-1.5 text-xs">
+              <Flame
+                className={`w-3.5 h-3.5 ${streakDays > 0 ? 'text-[#E58F2A]' : 'text-[#BABABA]'}`}
+                strokeWidth={1.75}
               />
+              <span className="text-[#BABABA]">Серия:</span>
+              <span className="font-mono font-bold text-[#FFFFFF]">{streakDays} дн.</span>
             </div>
 
-            {/* Difficulty filter */}
-            <div className="inline-flex items-center gap-0.5 p-0.5 rounded-[5px] bg-[#262421] border border-[#3C3A37] self-start">
-              {(['Все', 'Новичок', 'Средний', 'Продвинутый'] as const).map((diff) => (
+            {sectionTab === 'openings' && (
+              <div
+                role="group"
+                aria-label="Выбор стороны"
+                className="inline-flex items-center gap-1 p-1 rounded-[6px] bg-[#262421] border border-[#3C3A37]"
+              >
                 <button
-                  key={diff}
                   type="button"
-                  onClick={() => setDifficultyFilter(diff)}
-                  className={`px-2 py-1 rounded-[4px] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                    difficultyFilter === diff
+                  onClick={() => onStudyColorChange('w')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[5px] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                    selectedColor === 'w'
                       ? 'bg-[#81B64C] text-[#FFFFFF]'
                       : 'text-[#BABABA] hover:text-[#FFFFFF]'
                   }`}
                 >
-                  {diff}
+                  <Circle
+                    className="w-2.5 h-2.5 fill-[#FFFFFF] text-[#FFFFFF]"
+                    strokeWidth={1.75}
+                  />
+                  Белые
                 </button>
+                <button
+                  type="button"
+                  onClick={() => onStudyColorChange('b')}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[5px] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                    selectedColor === 'b'
+                      ? 'bg-[#81B64C] text-[#FFFFFF]'
+                      : 'text-[#BABABA] hover:text-[#FFFFFF]'
+                  }`}
+                >
+                  <Circle
+                    className={`w-2.5 h-2.5 ${
+                      selectedColor === 'b'
+                        ? 'fill-[#262421] text-[#FFFFFF]'
+                        : 'fill-[#262421] text-[#BABABA]'
+                    }`}
+                    strokeWidth={1.75}
+                  />
+                  Чёрные
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* 3 Top Section Tabs: Дебюты | Миттельшпиль | Эндшпиль */}
+        <div
+          role="tablist"
+          aria-label="Разделы обучения"
+          className="grid grid-cols-3 gap-1 p-1 rounded-[6px] bg-[#262421] border border-[#3C3A37]"
+        >
+          {(
+            [
+              { id: 'openings', label: 'Дебюты' },
+              { id: 'middlegame', label: 'Миттельшпиль' },
+              { id: 'endgame', label: 'Эндшпиль' },
+            ] as const
+          ).map((item) => {
+            const active = sectionTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => {
+                  setSectionTab(item.id);
+                  setCatalogNotice(null);
+                }}
+                className={`rounded-[5px] py-2 px-2 text-xs sm:text-[13px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                  active
+                    ? 'bg-[#81B64C] text-[#FFFFFF]'
+                    : 'text-[#BABABA] hover:text-[#FFFFFF] hover:bg-[#312E2B]'
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Weak topics strip (if any topics < 75%) */}
+      {weakTopics.length > 0 && (
+        <div className="rounded-[6px] bg-[#262421] border border-[#F7C631]/40 px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="space-y-0.5">
+            <div className="text-xs font-bold text-[#F7C631]">Слабые темы (точность &lt; 75%)</div>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#FFFFFF]">
+              {weakTopics.map((wt) => (
+                <span
+                  key={wt.topicId}
+                  className="inline-flex items-center gap-1.5 rounded-[4px] bg-[#312E2B] border border-[#3C3A37] px-2 py-0.5"
+                >
+                  <span>{wt.topicLabel}</span>
+                  <span className="font-mono font-bold text-[#FF7769]">{wt.computedAccuracy}%</span>
+                </span>
               ))}
             </div>
           </div>
-        )}
-      </div>
+          <button
+            type="button"
+            onClick={() => handleOpenTopicForReview(weakTopics[0].topicId)}
+            className="btn-chess-primary shrink-0 rounded-[5px] px-3 py-1.5 text-xs font-bold cursor-pointer self-start sm:self-auto"
+          >
+            Повторить
+          </button>
+        </div>
+      )}
 
-      {tab === 'sacrifices' ? (
+      {catalogNotice && (
+        <div className="rounded-[6px] bg-[#262421] border border-[#81B64C]/50 px-3 py-2 flex items-center justify-between gap-2 text-xs text-[#FFFFFF] animate-fade-slide">
+          <span>{catalogNotice}</span>
+          <button
+            type="button"
+            onClick={() => setCatalogNotice(null)}
+            className="text-[#BABABA] hover:text-[#FFFFFF] font-bold cursor-pointer"
+          >
+            Скрыть
+          </button>
+        </div>
+      )}
+
+      {/* ───────── SECTION 2: MIDDLEGAME ───────── */}
+      {sectionTab === 'middlegame' && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2 text-xs text-[#BABABA]">
+            <span>Следующий урок открывается при прохождении предыдущего от 70% и выше.</span>
+            <span className="font-mono shrink-0">
+              {MIDDLEGAME_LESSONS.filter((l) => progress.middlegameLessons?.[l.id]?.completed).length}/
+              {MIDDLEGAME_LESSONS.length}
+            </span>
+          </div>
+
+          <div className="space-y-1.5">
+            {MIDDLEGAME_LESSONS.map((lesson, idx) => {
+              const entry = progress.middlegameLessons?.[lesson.id];
+              const pct = entry?.bestAccuracy ?? 0;
+              const prevEntry =
+                idx > 0 ? progress.middlegameLessons?.[MIDDLEGAME_LESSONS[idx - 1].id] : null;
+              const unlockedByScore = idx === 0 || Boolean(prevEntry && prevEntry.bestAccuracy >= 70);
+              const isLocked = !progress.unlockAllLessons && !unlockedByScore;
+              const diff = difficultyMeta(lesson.difficulty);
+
+              return (
+                <div
+                  key={lesson.id}
+                  onClick={() => {
+                    if (isLocked) {
+                      setCatalogNotice(
+                        `Урок «${lesson.title}» заблокирован. Пройдите предыдущий урок на 70% и выше (или включите «Открыть все уроки» в Настройках).`
+                      );
+                      return;
+                    }
+                    setCatalogNotice(null);
+                    setActiveMiddlegameLesson(lesson);
+                  }}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      if (!isLocked) {
+                        setActiveMiddlegameLesson(lesson);
+                      }
+                    }
+                  }}
+                  className={`rounded-[6px] border px-3.5 py-3 flex flex-col sm:flex-row sm:items-center gap-3 transition-colors cursor-pointer ${
+                    isLocked
+                      ? 'bg-[#262421]/65 border-[#3C3A37]/70 opacity-75 hover:opacity-90'
+                      : 'bg-[#262421] hover:bg-[#2E2C29] border-[#3C3A37]'
+                  }`}
+                >
+                  {/* Icon */}
+                  <div
+                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[6px] border border-[#3C3A37] bg-[#312E2B]"
+                    style={{
+                      color: isLocked
+                        ? '#7B7872'
+                        : entry?.completed
+                          ? '#F7C631'
+                          : '#81B64C',
+                    }}
+                  >
+                    {isLocked ? (
+                      <Lock className="w-5 h-5" strokeWidth={1.75} />
+                    ) : entry?.completed ? (
+                      <Trophy className="w-6 h-6" strokeWidth={1.75} />
+                    ) : (
+                      <MiddlegameIcon name={lesson.iconName} className="w-6 h-6" />
+                    )}
+                  </div>
+
+                  {/* Middle: Title + difficulty + progress */}
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                        <span className="font-mono text-[11px] font-bold text-[#BABABA]">
+                          #{lesson.order}
+                        </span>
+                        <h3 className="text-[15px] font-bold text-[#FFFFFF] truncate">
+                          {lesson.title}
+                        </h3>
+                        <span style={{ color: diff.color }} className="text-[11px] font-bold">
+                          {diff.label}
+                        </span>
+                        <span className="text-[11px] text-[#BABABA]">
+                          · ~{lesson.estimatedMinutes} мин
+                        </span>
+                        {lesson.trainerLabel && (
+                          <span className="text-[11px] font-semibold text-[#81B64C]">
+                            · {lesson.trainerLabel}
+                          </span>
+                        )}
+                      </div>
+                      <span className="font-mono text-[11px] font-bold tabular-nums text-[#BABABA] shrink-0">
+                        {pct}%
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-[#BABABA] truncate">{lesson.subtitle}</p>
+
+                    <div className="h-1.5 w-full rounded-[2px] bg-[#312E2B] overflow-hidden">
+                      <div
+                        className="h-full bg-[#81B64C] transition-all duration-300"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Action CTA */}
+                  <div className="shrink-0 sm:pl-2">
+                    {isLocked ? (
+                      <span className="inline-flex items-center gap-1 rounded-[5px] bg-[#312E2B] border border-[#3C3A37] px-2.5 py-1.5 text-xs font-bold text-[#BABABA]">
+                        <Lock className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        Закрыто
+                      </span>
+                    ) : (
+                      <span className="btn-chess-primary inline-flex items-center gap-1 rounded-[5px] px-3 py-1.5 text-xs font-bold">
+                        {entry?.completed ? 'Повторить' : 'Начать'}
+                        <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ───────── SECTION 3: ENDGAME ───────── */}
+      {sectionTab === 'endgame' && (
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2 text-xs text-[#BABABA]">
+            <span>Следующий урок открывается при прохождении предыдущего от 70% и выше.</span>
+            <span className="font-mono shrink-0">
+              {ENDGAME_LESSONS.filter((l) => progress.endgameLessons?.[l.id]?.completed).length}/
+              {ENDGAME_LESSONS.length}
+            </span>
+          </div>
+
+          <div className="space-y-1.5">
+            {ENDGAME_LESSONS.map((lesson, idx) => {
+              const entry = progress.endgameLessons?.[lesson.id];
+              const pct = entry?.bestAccuracy ?? 0;
+              const prevEntry =
+                idx > 0 ? progress.endgameLessons?.[ENDGAME_LESSONS[idx - 1].id] : null;
+              const unlockedByScore = idx === 0 || Boolean(prevEntry && prevEntry.bestAccuracy >= 70);
+              const isLocked = !progress.unlockAllLessons && !unlockedByScore;
+              const diff = difficultyMeta(lesson.difficulty);
+
+              return (
+                <div
+                  key={lesson.id}
+                  onClick={() => {
+                    if (isLocked) {
+                      setCatalogNotice(
+                        `Эндшпиль «${lesson.title}» откроется после прохождения предыдущей темы на 70% и выше (или включите «Открыть все уроки» в Настройках).`
+                      );
+                      return;
+                    }
+                    if (!lesson.isInteractive) {
+                      setCatalogNotice(`Урок «${lesson.title}» скоро будет доступен.`);
+                      return;
+                    }
+                    setCatalogNotice(null);
+                    setActiveEndgameLesson(lesson);
+                  }}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      if (!isLocked && lesson.isInteractive) {
+                        setActiveEndgameLesson(lesson);
+                      }
+                    }
+                  }}
+                  className={`rounded-[6px] border px-3.5 py-3 flex flex-col sm:flex-row sm:items-center gap-3 transition-colors cursor-pointer ${
+                    isLocked
+                      ? 'bg-[#262421]/65 border-[#3C3A37]/70 opacity-75 hover:opacity-90'
+                      : 'bg-[#262421] hover:bg-[#2E2C29] border-[#3C3A37]'
+                  }`}
+                >
+                  <div
+                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[6px] border border-[#3C3A37] bg-[#312E2B]"
+                    style={{
+                      color: isLocked ? '#7B7872' : entry?.completed ? '#F7C631' : '#81B64C',
+                    }}
+                  >
+                    {isLocked ? (
+                      <Lock className="w-5 h-5" strokeWidth={1.75} />
+                    ) : entry?.completed ? (
+                      <Trophy className="w-6 h-6" strokeWidth={1.75} />
+                    ) : (
+                      <EndgameIcon name={lesson.iconName} className="w-6 h-6" />
+                    )}
+                  </div>
+
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                        <span className="font-mono text-[11px] font-bold text-[#BABABA]">
+                          #{lesson.order}
+                        </span>
+                        <h3 className="text-[15px] font-bold text-[#FFFFFF] truncate">
+                          {lesson.title}
+                        </h3>
+                        <span style={{ color: diff.color }} className="text-[11px] font-bold">
+                          {diff.label}
+                        </span>
+                        <span className="text-[11px] text-[#BABABA]">
+                          · Цель: {lesson.targetOutcome === 'win' ? 'победа' : 'ничья'}
+                        </span>
+                      </div>
+                      <span className="font-mono text-[11px] font-bold tabular-nums text-[#BABABA] shrink-0">
+                        {pct}%
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-[#BABABA] truncate">{lesson.subtitle}</p>
+
+                    <div className="h-1.5 w-full rounded-[2px] bg-[#312E2B] overflow-hidden">
+                      <div
+                        className="h-full bg-[#81B64C] transition-all duration-300"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="shrink-0 sm:pl-2">
+                    {isLocked ? (
+                      <span className="inline-flex items-center gap-1 rounded-[5px] bg-[#312E2B] border border-[#3C3A37] px-2.5 py-1.5 text-xs font-bold text-[#BABABA]">
+                        <Lock className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        Закрыто
+                      </span>
+                    ) : !lesson.isInteractive ? (
+                      <span className="btn-chess-secondary inline-flex items-center gap-1 rounded-[5px] px-3 py-1.5 text-xs font-bold">
+                        Скоро
+                      </span>
+                    ) : (
+                      <span className="btn-chess-primary inline-flex items-center gap-1 rounded-[5px] px-3 py-1.5 text-xs font-bold">
+                        {entry?.completed ? 'Повторить' : 'Начать'}
+                        <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+                      </span>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ───────── SECTION 1: OPENINGS & SACRIFICES ───────── */}
+      {sectionTab === 'openings' && (
+        <>
+          {/* Sub-Tabs + Search + Difficulty Filter */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+            <div className="inline-flex items-center gap-1 p-0.5 rounded-[5px] bg-[#262421] border border-[#3C3A37] self-start">
+              <button
+                type="button"
+                onClick={() => setOpeningsSubTab('openings')}
+                className={`px-3 py-1.5 rounded-[4px] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                  openingsSubTab === 'openings'
+                    ? 'bg-[#3C3A37] text-[#FFFFFF]'
+                    : 'text-[#BABABA] hover:text-[#FFFFFF]'
+                }`}
+              >
+                Дебюты и гамбиты ({openingsForColor.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setOpeningsSubTab('sacrifices')}
+                className={`px-3 py-1.5 rounded-[4px] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                  openingsSubTab === 'sacrifices'
+                    ? 'bg-[#3C3A37] text-[#FFFFFF]'
+                    : 'text-[#BABABA] hover:text-[#FFFFFF]'
+                }`}
+              >
+                Жертвы фигур ({sacrificesForColor.length})
+              </button>
+            </div>
+
+            {openingsSubTab === 'openings' && (
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                <div className="relative">
+                  <Search
+                    className="w-3.5 h-3.5 text-[#BABABA] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    strokeWidth={1.75}
+                  />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Поиск по названию…"
+                    className="w-full sm:w-[200px] rounded-[5px] bg-[#262421] border border-[#3C3A37] pl-8 pr-2.5 py-1.5 text-xs text-[#FFFFFF] placeholder:text-[#BABABA]/60 focus:outline-none focus:border-[#81B64C]"
+                  />
+                </div>
+
+                <div className="inline-flex items-center gap-0.5 p-0.5 rounded-[5px] bg-[#262421] border border-[#3C3A37] self-start">
+                  {(['Все', 'Новичок', 'Средний', 'Продвинутый'] as const).map((diff) => (
+                    <button
+                      key={diff}
+                      type="button"
+                      onClick={() => setDifficultyFilter(diff)}
+                      className={`px-2 py-1 rounded-[4px] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                        difficultyFilter === diff
+                          ? 'bg-[#81B64C] text-[#FFFFFF]'
+                          : 'text-[#BABABA] hover:text-[#FFFFFF]'
+                      }`}
+                    >
+                      {diff}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {openingsSubTab === 'sacrifices' ? (
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_310px] gap-4 items-start">
           <div className="space-y-2">
             <div className="text-xs font-bold text-[#BABABA]">
@@ -1209,6 +1719,8 @@ export const StudyMode: React.FC<StudyModeProps> = ({
             );
           })}
         </div>
+      )}
+        </>
       )}
     </div>
   );
