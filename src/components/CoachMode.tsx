@@ -3,6 +3,8 @@ import { Chess } from 'chess.js';
 import type { Arrow } from 'react-chessboard';
 import {
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   HelpCircle,
   RefreshCw,
@@ -15,6 +17,7 @@ import { InteractiveBoard } from './InteractiveBoard';
 import { EvalBar } from './EvalBar';
 import { MoveList } from './MoveList';
 import { MoveNavBar } from './MoveNavBar';
+import { MobileBottomSheet } from './MobileBottomSheet';
 import {
   CHECKMATE_BADGE_COLOR,
   CheckmateBadge,
@@ -22,6 +25,7 @@ import {
   ClassificationCard,
 } from './ClassificationUI';
 import { useBoardSize } from '../hooks/useBoardSize';
+import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { analysisEngine } from '../engine/analysisEngine';
 import {
   HINT_MODE_CONFIGS,
@@ -137,12 +141,17 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
   evalScoreRef.current = evalScore;
   currentPlyRef.current = currentPly;
 
+  const { isMobile } = useIsMobileViewport();
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+
   const { containerRef, boardSize } = useBoardSize({
     // No desktop top header: main py (20) + MoveNavBar (40) + gap/buffer (28)
     reservedVerticalPx: 88,
+    mobileReservedVerticalPx: 254,
     // Thin EvalBar (24) + gap (10)
     reservedHorizontalPx: 34,
-    minSize: 240,
+    mobileReservedHorizontalPx: 22,
+    minSize: 220,
     maxSize: 820,
   });
 
@@ -467,6 +476,285 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
     100,
     Math.max(8, Math.round(((hintDepth || bestLine?.depth || 0) / modeCfg.maxDepth) * 100))
   );
+
+  if (isMobile) {
+    return (
+      <div
+        ref={containerRef}
+        className="flex h-full w-full flex-col items-center justify-between gap-1 overflow-hidden"
+      >
+        {/* 1. Horizontal moves ribbon */}
+        <MoveList
+          variant="horizontal"
+          moves={moves}
+          activePly={currentPly}
+          onSelectPly={handleJumpToPly}
+        />
+
+        {/* 2. Segmented Pulya / Blitz / Rapid switcher */}
+        <div
+          role="radiogroup"
+          aria-label="Время думания подсказок"
+          style={{ width: `${boardSize + 22}px` }}
+          className="grid grid-cols-3 h-[44px] shrink-0 bg-[#262421] border border-[#3C3A37] rounded-[6px] overflow-hidden"
+        >
+          {HINT_MODES_ORDER.map((mId) => {
+            const cfg = HINT_MODE_CONFIGS[mId];
+            const active = hintMode === mId;
+            return (
+              <button
+                key={mId}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => handleSelectHintMode(mId)}
+                className={`flex items-center justify-center gap-1.5 h-full text-[14px] font-bold transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#81B64C] text-[#FFFFFF] border-b-[3px] border-[#45753C]'
+                    : 'bg-[#3C3A37] text-[#BABABA]'
+                }`}
+              >
+                <HintModeIcon mode={mId} />
+                <span>{cfg.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 3. EvalBar + Board */}
+        <div className="flex items-stretch justify-center gap-1.5 shrink-0">
+          <EvalBar score={evalScore} orientation={orientation} heightPx={boardSize} />
+          <InteractiveBoard
+            boardId="coach-board"
+            fen={displayedFen}
+            orientation={orientation}
+            size={boardSize}
+            lastMove={displayedLastMove}
+            lastMoveClassification={viewedMove?.classification ?? null}
+            classificationSquare={viewedMove?.to ?? null}
+            classificationPending={Boolean(viewedMove?.isEvaluating)}
+            arrows={bestMoveArrows}
+            canMoveColor="both"
+            onUserMove={handleUserMove}
+          />
+        </div>
+
+        {/* 4. 4-button Action Row */}
+        <div style={{ width: `${boardSize + 22}px` }} className="grid grid-cols-4 gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => handleJumpToPly(currentPly - 1)}
+            disabled={currentPly <= 0}
+            aria-label="Предыдущий ход"
+            className="btn-chess-secondary flex h-[44px] items-center justify-center gap-1 rounded-[6px] px-1.5 text-[14px] font-bold disabled:opacity-40 cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4 shrink-0" strokeWidth={2} />
+            <span className="truncate">Назад</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleJumpToPly(currentPly + 1)}
+            disabled={currentPly >= moves.length}
+            aria-label="Следующий ход"
+            className="btn-chess-secondary flex h-[44px] items-center justify-center gap-1 rounded-[6px] px-1.5 text-[14px] font-bold disabled:opacity-40 cursor-pointer"
+          >
+            <span className="truncate">Вперёд</span>
+            <ChevronRight className="w-4 h-4 shrink-0" strokeWidth={2} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}
+            aria-label="Перевернуть доску"
+            className="btn-chess-secondary flex h-[44px] items-center justify-center gap-1 rounded-[6px] px-1.5 text-[14px] font-bold cursor-pointer"
+          >
+            <RefreshCw className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+            <span className="truncate">Доска</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleReset}
+            aria-label="Сбросить доску"
+            className="btn-chess-secondary flex h-[44px] items-center justify-center gap-1 rounded-[6px] px-1.5 text-[14px] font-bold cursor-pointer"
+          >
+            <Trash2 className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+            <span className="truncate">Сброс</span>
+          </button>
+        </div>
+
+        {/* 5. Bottom sheet peek + drawer */}
+        <MobileBottomSheet
+          open={mobileSheetOpen}
+          onOpenChange={setMobileSheetOpen}
+          title="Подсказки"
+          barProgressPct={isEngineWaiting ? Math.max(12, engineLoadPct) : isRefiningDepth ? depthProgressPct : null}
+          collapsedContent={
+            isEngineWaiting ? (
+              <>
+                <span className="font-semibold text-[#FFFFFF] truncate">Загрузка движка…</span>
+                {engineLoadPct > 0 && (
+                  <span className="ml-auto font-mono text-[14px] tabular-nums text-[#BABABA]">
+                    {engineLoadPct}%
+                  </span>
+                )}
+              </>
+            ) : (
+              <>
+                {isBookHint && <ClassificationBadge classification="book" size="xs" />}
+                <span className="font-mono text-[16px] font-bold text-[#81B64C] shrink-0">
+                  {bestLine?.bestMoveSan || (analyzing ? '…' : '—')}
+                </span>
+                <span className="font-mono text-[14px] font-bold tabular-nums text-[#FFFFFF] shrink-0">
+                  {tablebaseLabel || formatEval(evalScore)}
+                </span>
+                <span className="ml-auto font-mono text-[14px] tabular-nums text-[#BABABA] truncate">
+                  {isTablebaseHint
+                    ? 'таблица'
+                    : isBookHint
+                    ? 'книга'
+                    : `гл. ${hintDepth || bestLine?.depth || 0}`}
+                </span>
+              </>
+            )
+          }
+        >
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#3C3A37]">
+            <div className="min-w-0">
+              <div className="text-[14px] font-bold text-[#FFFFFF] truncate">
+                {openingName || bookOpeningLabel || (turnColor === 'w' ? 'Ход белых' : 'Ход чёрных')}
+              </div>
+              <div className="text-[14px] text-[#BABABA]">{modeCfg.subtitle}</div>
+            </div>
+            <button
+              type="button"
+              onClick={handleUndo}
+              disabled={currentPly === 0}
+              className="btn-chess-secondary flex min-h-[44px] items-center gap-1.5 rounded-[6px] px-3 text-[14px] font-bold disabled:opacity-40 shrink-0 cursor-pointer"
+            >
+              <RotateCcw className="w-4 h-4" strokeWidth={1.75} />
+              Отменить
+            </button>
+          </div>
+
+          <div className="rounded-[6px] bg-[#312E2B] border border-[#3C3A37] p-3 space-y-2.5">
+            {isEngineWaiting ? (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-[14px] font-semibold text-[#FFFFFF]">
+                  <span>Загрузка движка…</span>
+                  {engineLoadPct > 0 && (
+                    <span className="font-mono text-[14px] tabular-nums text-[#BABABA]">
+                      {engineLoadPct}%
+                    </span>
+                  )}
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-[#262421] overflow-hidden">
+                  <div
+                    className="h-full bg-[#81B64C] transition-all duration-200"
+                    style={{ width: `${Math.max(12, engineLoadPct)}%` }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[14px] font-medium text-[#BABABA]">
+                    {tablebaseLabel ? 'Таблица эндшпилей' : 'Лучший ход'}
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-2 flex-wrap">
+                    {isBookHint && <ClassificationBadge classification="book" size="xs" />}
+                    <span className="font-mono text-2xl font-bold text-[#81B64C]">
+                      {bestLine?.bestMoveSan || (analyzing ? '…' : '—')}
+                    </span>
+                    <span className="font-mono text-[15px] font-bold tabular-nums text-[#FFFFFF]">
+                      {tablebaseLabel || formatEval(evalScore)}
+                    </span>
+                  </div>
+                </div>
+                <div className="text-right font-mono text-[14px] tabular-nums text-[#BABABA] shrink-0">
+                  {isTablebaseHint ? 'таблица' : isBookHint ? 'книга' : `гл. ${hintDepth || bestLine?.depth || 0}`}
+                </div>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={handleWhyThisMove}
+              disabled={coachLoading || !bestLine?.bestMoveSan}
+              className="btn-chess-primary flex min-h-[44px] items-center justify-center gap-2 w-full rounded-[6px] font-bold text-[14px] px-3 disabled:opacity-50 cursor-pointer"
+            >
+              <HelpCircle className="w-4 h-4" strokeWidth={1.75} />
+              {coachLoading ? 'Формулирую…' : 'Почему этот ход?'}
+            </button>
+
+            {coachText && (
+              <p className="pt-2 border-t border-[#3C3A37] text-[14px] leading-relaxed text-[#FFFFFF]">
+                {coachText}
+              </p>
+            )}
+            {coachError && <p className="text-[14px] text-[#FF7769]">{coachError}</p>}
+          </div>
+
+          {bestLine && bestLine.pvSan.length > 0 && (
+            <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-2.5">
+              <div className="text-[14px] font-medium text-[#BABABA] mb-1">
+                Продолжение (Stockfish)
+              </div>
+              <div className="font-mono text-[14px] text-[#FFFFFF] leading-relaxed">
+                {bestLine.pvSan.slice(0, 7).join(' ')}
+              </div>
+            </div>
+          )}
+
+          {viewedMove && (
+            <ClassificationCard
+              moveSan={viewedMove.san}
+              classification={viewedMove.classification}
+              moverColor={viewedMove.color}
+              winProbBefore={viewedMove.winProbBefore}
+              winProbAfter={viewedMove.winProbAfter}
+              winProbLoss={viewedMove.winProbLoss}
+              bestMoveSan={viewedMove.bestMoveSan}
+              explanation={viewedMove.explanation}
+              showExplainButton={false}
+            />
+          )}
+
+          <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-2.5 space-y-2">
+            <div className="flex items-center gap-1.5 text-[14px] font-bold text-[#FFFFFF]">
+              <Upload className="w-4 h-4 text-[#BABABA]" strokeWidth={1.75} />
+              Загрузить позицию (FEN)
+            </div>
+            <input
+              type="text"
+              value={fenDraft}
+              onChange={(e) => setFenDraft(e.target.value)}
+              placeholder="Вставьте строку FEN"
+              className="w-full min-h-[44px] rounded-[5px] bg-[#262421] border border-[#3C3A37] px-3 py-2 font-mono text-[14px] text-[#FFFFFF] placeholder:text-[#BABABA]/60 focus:outline-none focus:border-[#81B64C]"
+            />
+            {fenError && <p className="text-[14px] text-[#FF7769]">{fenError}</p>}
+            <button
+              type="button"
+              onClick={handleLoadFen}
+              className="btn-chess-secondary min-h-[44px] w-full rounded-[5px] text-[14px] font-bold cursor-pointer"
+            >
+              Применить FEN
+            </button>
+          </div>
+
+          <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-1">
+            <MoveList
+              moves={moves}
+              activePly={currentPly}
+              onSelectPly={(p) => {
+                handleJumpToPly(p);
+                setMobileSheetOpen(false);
+              }}
+              maxHeightClass="max-h-[180px]"
+            />
+          </div>
+        </MobileBottomSheet>
+      </div>
+    );
+  }
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-3 lg:gap-4 lg:h-full lg:overflow-hidden items-start">

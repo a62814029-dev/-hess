@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { Arrow } from 'react-chessboard';
-import { HelpCircle, Play, RefreshCw, Square, Upload } from 'lucide-react';
+import { ChevronLeft, ChevronRight, HelpCircle, Play, RefreshCw, Square, Upload, X } from 'lucide-react';
 import type {
   AnalyzedMove,
   EvalScore,
@@ -12,8 +12,10 @@ import { InteractiveBoard } from './InteractiveBoard';
 import { EvalBar } from './EvalBar';
 import { MoveList } from './MoveList';
 import { MoveNavBar } from './MoveNavBar';
+import { MobileBottomSheet } from './MobileBottomSheet';
 import { ClassificationBadge, ClassificationCard } from './ClassificationUI';
 import { useBoardSize } from '../hooks/useBoardSize';
+import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import {
   CLASSIFICATION_ORDER,
   classifyMove,
@@ -67,10 +69,15 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
   const [explainError, setExplainError] = useState('');
 
   const cancelRef = useRef(0);
+  const { isMobile } = useIsMobileViewport();
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+
   const { containerRef, boardSize } = useBoardSize({
     reservedVerticalPx: 235,
+    mobileReservedVerticalPx: 254,
     reservedHorizontalPx: 34,
-    minSize: 240,
+    mobileReservedHorizontalPx: 22,
+    minSize: 220,
     maxSize: 680,
   });
 
@@ -361,10 +368,61 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
 
   const activePoint = graphPoints.find((p) => p.ply === activePly) ?? null;
 
+  const pgnModal = isMobile && pgnOpen ? (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4"
+      onClick={() => setPgnOpen(false)}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Загрузить PGN"
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-sm rounded-[8px] bg-[#262421] border border-[#3C3A37] shadow-[0_12px_36px_rgba(0,0,0,0.65)] p-4 space-y-3 animate-fade-slide"
+      >
+        <div className="flex items-center justify-between">
+          <h3 className="text-[16px] font-bold text-[#FFFFFF]">Вставить PGN</h3>
+          <button
+            type="button"
+            onClick={() => setPgnOpen(false)}
+            aria-label="Закрыть"
+            className="flex h-[44px] w-[44px] items-center justify-center rounded-[6px] text-[#BABABA]"
+          >
+            <X className="w-5 h-5" strokeWidth={1.75} />
+          </button>
+        </div>
+        <textarea
+          rows={5}
+          value={pgnDraft}
+          onChange={(e) => setPgnDraft(e.target.value)}
+          placeholder="1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 ..."
+          className="w-full rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-2.5 font-mono text-[14px] text-[#FFFFFF] placeholder:text-[#BABABA]/60 focus:outline-none focus:border-[#81B64C]"
+        />
+        {pgnError && <p className="text-[14px] text-[#FF7769]">{pgnError}</p>}
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setPgnOpen(false)}
+            className="btn-chess-secondary min-h-[48px] rounded-[6px] text-[14px] font-bold cursor-pointer"
+          >
+            Отмена
+          </button>
+          <button
+            type="button"
+            onClick={() => loadFromPgn(pgnDraft)}
+            className="btn-chess-primary min-h-[48px] rounded-[6px] text-[14px] font-bold cursor-pointer"
+          >
+            Разобрать
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
   // Empty state if no moves loaded
   if (moves.length === 0) {
     return (
-      <div className="space-y-4">
+      <div className={isMobile ? 'h-full overflow-y-auto overscroll-contain space-y-3 py-1' : 'space-y-4'}>
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-3 border-b border-[#3C3A37]">
           <div>
             <h1 className="text-[20px] font-bold text-[#FFFFFF]">Разбор партии</h1>
@@ -372,72 +430,390 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
               Выберите сыгранную партию или вставьте PGN для анализа со Stockfish.
             </p>
           </div>
+            <button
+              type="button"
+              onClick={() => setPgnOpen((v) => !v)}
+              className={`btn-chess-primary inline-flex items-center gap-1.5 rounded-[6px] font-bold self-start cursor-pointer ${
+                isMobile ? 'min-h-[44px] text-[14px] px-4' : 'text-xs py-2 px-3.5'
+              }`}
+            >
+              <Upload className="w-4 h-4" strokeWidth={1.75} />
+              Вставить PGN
+            </button>
+          </div>
+
+          {!isMobile && pgnOpen && (
+            <div className="rounded-[6px] bg-[#262421] border border-[#3C3A37] p-3 space-y-2.5">
+              <textarea
+                rows={5}
+                value={pgnDraft}
+                onChange={(e) => setPgnDraft(e.target.value)}
+                placeholder="1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 ..."
+                className="w-full rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-2.5 font-mono text-xs text-[#FFFFFF] placeholder:text-[#BABABA]/60 focus:outline-none focus:border-[#81B64C]"
+              />
+              {pgnError && <p className="text-xs text-[#FF7769]">{pgnError}</p>}
+              <button
+                type="button"
+                onClick={() => loadFromPgn(pgnDraft)}
+                className="btn-chess-primary rounded-[6px] py-2 px-3.5 text-xs font-bold cursor-pointer"
+              >
+                Разобрать партию
+              </button>
+            </div>
+          )}
+
+          {savedGames.length > 0 ? (
+            <div className="space-y-2">
+              {savedGames.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() =>
+                    loadFromPgn(g.pgn, {
+                      title: g.openingName || `Партия · ${g.botLevel}`,
+                      subtitle: `${g.result} · ${g.resultReason}`,
+                      color: g.playerColor,
+                    })
+                  }
+                  className="w-full min-h-[52px] text-left rounded-[6px] bg-[#262421] hover:bg-[#2F2D29] border border-[#3C3A37] px-3.5 py-3 transition-colors flex items-center justify-between gap-3 cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[14px] font-bold text-[#FFFFFF] truncate">
+                      {g.openingName || `Stockfish · ${g.botLevel}`}
+                    </div>
+                    <div className="text-[14px] text-[#BABABA] truncate">{g.resultReason}</div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="font-mono text-[14px] font-bold text-[#FFFFFF] tabular-nums">{g.result}</div>
+                    <div className="font-mono text-[12px] text-[#BABABA] tabular-nums">{g.movesCount} х.</div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-[6px] bg-[#262421] border border-[#3C3A37] p-8 text-center space-y-1.5">
+              <p className="text-[15px] font-bold text-[#FFFFFF]">Сохранённых партий пока нет</p>
+              <p className="text-[14px] text-[#BABABA]">
+                Сыграйте партию в разделе «Играть» или нажмите «Вставить PGN».
+              </p>
+            </div>
+          )}
+
+          {pgnModal}
+        </div>
+      );
+    }
+
+  if (isMobile) {
+    return (
+      <div
+        ref={containerRef}
+        className="flex h-full w-full flex-col items-center justify-between gap-1 overflow-hidden"
+      >
+        {/* 1. Horizontal moves ribbon */}
+        <MoveList
+          variant="horizontal"
+          moves={moves}
+          activePly={activePly}
+          onSelectPly={handleJumpToPly}
+        />
+
+        {/* 2. Compact Review Toolbar */}
+        <div
+          style={{ width: `${boardSize + 22}px` }}
+          className="relative flex h-[44px] shrink-0 items-center justify-between gap-2 overflow-hidden"
+        >
+          {analyzing ? (
+            <button
+              type="button"
+              onClick={stopAnalysis}
+              className="inline-flex h-[44px] flex-1 items-center justify-center gap-1.5 rounded-[6px] bg-[#CA3431] border-b-[3px] border-[#8f2220] text-white font-bold text-[14px] px-3 whitespace-nowrap cursor-pointer"
+            >
+              <Square className="w-3.5 h-3.5 fill-current" />
+              Стоп ({progressPct}%)
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void runDeepAnalysis(moves)}
+              className="btn-chess-primary inline-flex h-[44px] flex-1 items-center justify-center gap-1.5 rounded-[6px] font-bold text-[14px] px-3 whitespace-nowrap cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" strokeWidth={1.75} />
+              Глубокий анализ
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => setPgnOpen((v) => !v)}
-            className="btn-chess-primary inline-flex items-center gap-1.5 rounded-[6px] font-bold text-xs py-2 px-3.5 self-start cursor-pointer"
+            onClick={() => setPgnOpen(true)}
+            className="btn-chess-secondary inline-flex h-[44px] items-center justify-center gap-1.5 rounded-[6px] font-bold text-[14px] px-3 shrink-0 cursor-pointer"
           >
-            <Upload className="w-3.5 h-3.5" strokeWidth={1.75} />
-            Вставить PGN
+            <Upload className="w-4 h-4" strokeWidth={1.75} />
+            PGN
+          </button>
+
+          {analyzing && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px] bg-[#262421]">
+              <div
+                className="h-full bg-[#81B64C] transition-all duration-200"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+          )}
+        </div>
+
+        {/* 3. EvalBar + Board */}
+        <div className="flex items-stretch justify-center gap-1.5 shrink-0">
+          <EvalBar score={evalScore} orientation={orientation} heightPx={boardSize} />
+          <InteractiveBoard
+            boardId="review-board"
+            fen={displayedFen}
+            orientation={orientation}
+            size={boardSize}
+            lastMove={activeMove ? { from: activeMove.from, to: activeMove.to } : null}
+            lastMoveClassification={activeMove?.classification ?? null}
+            classificationSquare={activeMove?.to ?? null}
+            classificationPending={Boolean(activeMove?.isEvaluating)}
+            isDrawPosition={
+              activePly === moves.length &&
+              moves.length > 0 &&
+              (title.includes('1/2-1/2') ||
+                subtitle.toLowerCase().includes('ничья') ||
+                subtitle.toLowerCase().includes('пат') ||
+                subtitle.toLowerCase().includes('повторение') ||
+                subtitle.includes('1/2-1/2'))
+            }
+            arrows={reviewArrows}
+            canMoveColor="none"
+          />
+        </div>
+
+        {/* 4. 4-button Action Row */}
+        <div style={{ width: `${boardSize + 22}px` }} className="grid grid-cols-4 gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => handleJumpToPly(Math.max(0, activePly - 1))}
+            disabled={activePly <= 0}
+            aria-label="Предыдущий ход"
+            className="btn-chess-secondary flex h-[44px] items-center justify-center gap-1 rounded-[6px] px-1.5 text-[14px] font-bold disabled:opacity-40 cursor-pointer"
+          >
+            <ChevronLeft className="w-4 h-4 shrink-0" strokeWidth={2} />
+            <span className="truncate">Назад</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleJumpToPly(Math.min(moves.length, activePly + 1))}
+            disabled={activePly >= moves.length}
+            aria-label="Следующий ход"
+            className="btn-chess-secondary flex h-[44px] items-center justify-center gap-1 rounded-[6px] px-1.5 text-[14px] font-bold disabled:opacity-40 cursor-pointer"
+          >
+            <span className="truncate">Вперёд</span>
+            <ChevronRight className="w-4 h-4 shrink-0" strokeWidth={2} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}
+            aria-label="Перевернуть доску"
+            className="btn-chess-secondary flex h-[44px] items-center justify-center gap-1 rounded-[6px] px-1.5 text-[14px] font-bold cursor-pointer"
+          >
+            <RefreshCw className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+            <span className="truncate">Доска</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileSheetOpen(true)}
+            aria-label="Подробный разбор"
+            className="btn-chess-secondary flex h-[44px] items-center justify-center gap-1 rounded-[6px] px-1.5 text-[14px] font-bold cursor-pointer"
+          >
+            <span className="truncate">График</span>
           </button>
         </div>
 
-        {pgnOpen && (
-          <div className="rounded-[6px] bg-[#262421] border border-[#3C3A37] p-3 space-y-2.5">
-            <textarea
-              rows={5}
-              value={pgnDraft}
-              onChange={(e) => setPgnDraft(e.target.value)}
-              placeholder="1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 ..."
-              className="w-full rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-2.5 font-mono text-xs text-[#FFFFFF] placeholder:text-[#BABABA]/60 focus:outline-none focus:border-[#81B64C]"
+        {/* 5. Bottom sheet peek + drawer */}
+        <MobileBottomSheet
+          open={mobileSheetOpen}
+          onOpenChange={setMobileSheetOpen}
+          title={title}
+          collapsedContent={
+            activeMove ? (
+              <>
+                <ClassificationBadge classification={activeMove.classification} size="xs" />
+                <span className="font-bold text-[#FFFFFF] truncate">
+                  {activeMove.moveNumber}
+                  {activeMove.color === 'b' ? '…' : '.'} {activeMove.san}
+                </span>
+                <span className="font-mono text-[14px] tabular-nums text-[#81B64C] shrink-0">
+                  {formatEval(activeMove.evalAfter)}
+                </span>
+                <span className="ml-auto font-mono text-[14px] tabular-nums text-[#BABABA] shrink-0">
+                  Б {stats.whiteAccuracy.toFixed(0)}% · Ч {stats.blackAccuracy.toFixed(0)}%
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="font-bold text-[#FFFFFF] truncate">Начальная позиция</span>
+                <span className="ml-auto font-mono text-[14px] tabular-nums text-[#BABABA] shrink-0">
+                  Б {stats.whiteAccuracy.toFixed(0)}% · Ч {stats.blackAccuracy.toFixed(0)}%
+                </span>
+              </>
+            )
+          }
+        >
+          {activeMove ? (
+            <ClassificationCard
+              moveSan={activeMove.san}
+              classification={activeMove.classification}
+              moverColor={activeMove.color}
+              winProbBefore={activeMove.winProbBefore}
+              winProbAfter={activeMove.winProbAfter}
+              winProbLoss={activeMove.winProbLoss}
+              bestMoveSan={activeMove.bestMoveSan}
+              explanation={activeMove.explanation}
+              loadingExplanation={explainLoading}
+              explanationError={explainError}
+              onExplainClick={handleExplainActive}
             />
-            {pgnError && <p className="text-xs text-[#FF7769]">{pgnError}</p>}
+          ) : (
+            <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-3 text-[14px] text-[#BABABA]">
+              Начальная позиция. Используйте кнопки «Назад» / «Вперёд» или нажмите на ход.
+            </div>
+          )}
+
+          {/* Interactive SVG Evaluation Graph */}
+          <div className="w-full rounded-[6px] bg-[#312E2B] border border-[#3C3A37] p-2.5">
+            <div className="flex items-center justify-between mb-1.5 text-[14px] text-[#BABABA]">
+              <span className="font-bold text-[#FFFFFF]">График оценки</span>
+              <span className="font-mono text-[14px] tabular-nums">
+                {formatEval(evalScore)}
+              </span>
+            </div>
+            <svg
+              viewBox={`0 0 ${graphWidth} ${graphHeight}`}
+              className="w-full h-[80px] rounded-[3px] bg-[#1D1B19] overflow-hidden cursor-pointer"
+              preserveAspectRatio="none"
+            >
+              <line
+                x1={0}
+                y1={graphHeight / 2}
+                x2={graphWidth}
+                y2={graphHeight / 2}
+                stroke="#3C3A37"
+                strokeDasharray="4 4"
+                strokeWidth={1}
+              />
+              {areaPath && <path d={areaPath} fill="#FFFFFF" fillOpacity={0.88} />}
+              {linePath && <path d={linePath} fill="none" stroke="#81B64C" strokeWidth={2} />}
+              {activePoint && (
+                <>
+                  <line
+                    x1={activePoint.x}
+                    y1={0}
+                    x2={activePoint.x}
+                    y2={graphHeight}
+                    stroke="#81B64C"
+                    strokeWidth={2}
+                  />
+                  <circle
+                    cx={activePoint.x}
+                    cy={activePoint.y}
+                    r={4}
+                    fill="#81B64C"
+                    stroke="#1D1B19"
+                    strokeWidth={2}
+                  />
+                </>
+              )}
+              {moves.map((m, idx) => {
+                const segW = graphWidth / moves.length;
+                const x = idx * segW;
+                return (
+                  <rect
+                    key={m.ply}
+                    x={x}
+                    y={0}
+                    width={Math.max(segW, 4)}
+                    height={graphHeight}
+                    fill="transparent"
+                    onClick={() => {
+                      handleJumpToPly(m.ply);
+                      setMobileSheetOpen(false);
+                    }}
+                  />
+                );
+              })}
+            </svg>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-2.5 text-center">
+              <div className="text-[14px] text-[#BABABA]">Точность белых</div>
+              <div className="mt-0.5 font-mono text-lg font-bold tabular-nums text-[#FFFFFF]">
+                {stats.whiteAccuracy.toFixed(1)}%
+              </div>
+            </div>
+            <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-2.5 text-center">
+              <div className="text-[14px] text-[#BABABA]">Точность чёрных</div>
+              <div className="mt-0.5 font-mono text-lg font-bold tabular-nums text-[#FFFFFF]">
+                {stats.blackAccuracy.toFixed(1)}%
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-2.5 space-y-1">
+            <div className="grid grid-cols-[1fr_36px_36px] items-center text-[14px] font-bold text-[#BABABA] pb-1 border-b border-[#3C3A37]">
+              <span>Категория</span>
+              <span className="text-center">Б</span>
+              <span className="text-center">Ч</span>
+            </div>
+            {CLASSIFICATION_ORDER.map((id) => {
+              const meta = MOVE_CLASSIFICATIONS[id];
+              return (
+                <div
+                  key={id}
+                  className="grid grid-cols-[1fr_36px_36px] items-center text-[14px] py-0.5"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <ClassificationBadge classification={id} size="xs" />
+                    <span className="font-semibold truncate" style={{ color: meta.color }}>
+                      {meta.label}
+                    </span>
+                  </div>
+                  <span className="text-center font-mono tabular-nums text-[#FFFFFF]">
+                    {stats.whiteCounts[id]}
+                  </span>
+                  <span className="text-center font-mono tabular-nums text-[#BABABA]">
+                    {stats.blackCounts[id]}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+
+          {activeMove && !activeMove.explanation && (
             <button
               type="button"
-              onClick={() => loadFromPgn(pgnDraft)}
-              className="btn-chess-primary rounded-[6px] py-2 px-3.5 text-xs font-bold cursor-pointer"
+              onClick={handleExplainActive}
+              disabled={explainLoading}
+              className="btn-chess-secondary flex min-h-[44px] items-center justify-center gap-1.5 w-full rounded-[6px] text-[14px] font-bold disabled:opacity-50 cursor-pointer"
             >
-              Разобрать партию
+              <HelpCircle className="w-4 h-4 text-[#BABABA]" strokeWidth={1.75} />
+              {explainLoading ? 'Готовлю пояснение…' : 'Объяснить этот ход'}
             </button>
-          </div>
-        )}
+          )}
 
-        {savedGames.length > 0 ? (
-          <div className="space-y-1.5">
-            {savedGames.map((g) => (
-              <button
-                key={g.id}
-                type="button"
-                onClick={() =>
-                  loadFromPgn(g.pgn, {
-                    title: g.openingName || `Партия · ${g.botLevel}`,
-                    subtitle: `${g.result} · ${g.resultReason}`,
-                    color: g.playerColor,
-                  })
-                }
-                className="w-full text-left rounded-[6px] bg-[#262421] hover:bg-[#2F2D29] border border-[#3C3A37] px-3.5 py-3 transition-colors flex items-center justify-between gap-3 cursor-pointer"
-              >
-                <div className="min-w-0">
-                  <div className="text-[14px] font-bold text-[#FFFFFF] truncate">
-                    {g.openingName || `Stockfish · ${g.botLevel}`}
-                  </div>
-                  <div className="text-xs text-[#BABABA] truncate">{g.resultReason}</div>
-                </div>
-                <div className="text-right shrink-0">
-                  <div className="font-mono text-sm font-bold text-[#FFFFFF] tabular-nums">{g.result}</div>
-                  <div className="font-mono text-[11px] text-[#BABABA] tabular-nums">{g.movesCount} х.</div>
-                </div>
-              </button>
-            ))}
+          <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-1">
+            <MoveList
+              moves={moves}
+              activePly={activePly}
+              onSelectPly={(p) => {
+                handleJumpToPly(p);
+                setMobileSheetOpen(false);
+              }}
+              maxHeightClass="max-h-[180px]"
+            />
           </div>
-        ) : (
-          <div className="rounded-[6px] bg-[#262421] border border-[#3C3A37] p-8 text-center space-y-1.5">
-            <p className="text-[15px] font-bold text-[#FFFFFF]">Сохранённых партий пока нет</p>
-            <p className="text-xs text-[#BABABA]">
-              Сыграйте партию в разделе «Играть» или нажмите «Вставить PGN».
-            </p>
-          </div>
-        )}
+        </MobileBottomSheet>
+
+        {pgnModal}
       </div>
     );
   }

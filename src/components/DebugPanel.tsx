@@ -11,6 +11,8 @@ import {
   getAssetMetrics,
   subscribeAssetMetrics,
 } from '../engine/stockfishAssetCache';
+import { getReportedBoardSize, subscribeBoardSize } from '../hooks/useBoardSize';
+import { getVisualViewportHeight } from '../hooks/useIsMobileViewport';
 
 const PHASE_RU: Record<EngineDebugSnapshot['phase'], string> = {
   opening: 'дебют',
@@ -48,21 +50,48 @@ export const DebugPanel: React.FC = () => {
   );
   const [hintSnap, setHintSnap] = useState<HintDebugSnapshot>(() => hintEngine.getDebugSnapshot());
   const [assetSnap, setAssetSnap] = useState<AssetLoadMetrics>(() => getAssetMetrics());
+  const [boardSize, setBoardSize] = useState<number>(() => getReportedBoardSize());
+  const [viewportMetrics, setViewportMetrics] = useState(() => ({
+    scrollY: typeof window !== 'undefined' ? Math.round(window.scrollY) : 0,
+    vvHeight: getVisualViewportHeight(),
+  }));
 
   useEffect(() => {
     const unsubBot = stockfishEngine.subscribeDebug(setSnap);
     const unsubEval = analysisEngine.subscribeDebug(setEvalSnap);
     const unsubHint = hintEngine.subscribeDebug(setHintSnap);
     const unsubAsset = subscribeAssetMetrics(setAssetSnap);
+    const unsubBoard = subscribeBoardSize(setBoardSize);
     return () => {
       unsubBot();
       unsubEval();
       unsubHint();
       unsubAsset();
+      unsubBoard();
     };
   }, []);
 
   useEffect(() => {
+    const syncViewport = () => {
+      const nextScrollY = Math.round(window.scrollY);
+      const nextVv = getVisualViewportHeight();
+      setViewportMetrics((prev) =>
+        prev.scrollY === nextScrollY && prev.vvHeight === nextVv
+          ? prev
+          : { scrollY: nextScrollY, vvHeight: nextVv }
+      );
+    };
+    syncViewport();
+    window.addEventListener('scroll', syncViewport, { passive: true });
+    window.addEventListener('resize', syncViewport);
+    window.addEventListener('orientationchange', syncViewport);
+    const vv = window.visualViewport;
+    vv?.addEventListener('resize', syncViewport);
+    vv?.addEventListener('scroll', syncViewport);
+
+    const onToggleCustom = () => setOpen((v) => !v);
+    window.addEventListener('toggle-chess-debug', onToggleCustom);
+
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (
@@ -81,7 +110,15 @@ export const DebugPanel: React.FC = () => {
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('scroll', syncViewport);
+      window.removeEventListener('resize', syncViewport);
+      window.removeEventListener('orientationchange', syncViewport);
+      vv?.removeEventListener('resize', syncViewport);
+      vv?.removeEventListener('scroll', syncViewport);
+      window.removeEventListener('toggle-chess-debug', onToggleCustom);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, []);
 
   if (!open) return null;
@@ -99,7 +136,7 @@ export const DebugPanel: React.FC = () => {
     <div
       role="region"
       aria-label="Отладка движка"
-      className="fixed bottom-16 lg:bottom-3 left-3 lg:left-[212px] z-50 w-[320px] rounded-[6px] bg-[#262421] border border-[#3C3A37] shadow-[0_6px_24px_rgba(0,0,0,0.45)] text-[#FFFFFF] p-3 font-mono text-[11px] leading-snug"
+      className="fixed bottom-[calc(62px+env(safe-area-inset-bottom))] lg:bottom-3 left-2 right-2 lg:left-[212px] lg:right-auto lg:w-[330px] max-h-[65dvh] overflow-y-auto z-50 rounded-[6px] bg-[#262421] border border-[#3C3A37] shadow-[0_6px_24px_rgba(0,0,0,0.45)] text-[#FFFFFF] p-3 font-mono text-[11px] leading-snug"
     >
       <div className="flex items-center justify-between pb-1.5 mb-1.5 border-b border-[#3C3A37]">
         <span className="font-semibold text-[#FFFFFF] uppercase tracking-wider text-[10px]">
@@ -180,6 +217,11 @@ export const DebugPanel: React.FC = () => {
         <dt className="text-[#BABABA]">Анализатор</dt>
         <dd className="truncate">
           {evalSnap.loading ? 'Загрузка…' : evalSnap.engineLabel} (кэш: {evalSnap.cacheSize})
+        </dd>
+
+        <dt className="text-[#BABABA] pt-1 border-t border-[#3C3A37]">Экран</dt>
+        <dd className="pt-1 border-t border-[#3C3A37] break-words">
+          scrollY: {viewportMetrics.scrollY} / размер доски: {boardSize} / visualViewport.height: {viewportMetrics.vvHeight}
         </dd>
       </dl>
     </div>

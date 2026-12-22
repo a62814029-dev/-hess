@@ -3,6 +3,7 @@ import {
   BarChart3,
   BookOpen,
   Compass,
+  MoreHorizontal,
   Settings,
   Swords,
   Volume2,
@@ -24,6 +25,7 @@ import { CoachMode } from './components/CoachMode';
 import { GameReviewMode, type ReviewSessionInput } from './components/GameReviewMode';
 import { DebugPanel } from './components/DebugPanel';
 import { BoardSettingsProvider } from './contexts/BoardSettingsContext';
+import { useIsMobileViewport } from './hooks/useIsMobileViewport';
 
 export default function App() {
   // Open directly on Играть — no landing hero page
@@ -31,19 +33,24 @@ export default function App() {
   const [progress, setProgress] = useState<UserProgressStore>(() => loadProgressStore());
   const [reviewSession, setReviewSession] = useState<ReviewSessionInput | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const { isMobile } = useIsMobileViewport();
 
   useEffect(() => {
     chessSounds.setEnabled(progress.soundEnabled);
   }, [progress.soundEnabled]);
 
   useEffect(() => {
-    if (!settingsOpen) return;
+    if (!settingsOpen && !moreOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSettingsOpen(false);
+      if (e.key === 'Escape') {
+        setSettingsOpen(false);
+        setMoreOpen(false);
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [settingsOpen]);
+  }, [settingsOpen, moreOpen]);
 
   const toggleSound = () => {
     setProgress((prev) => {
@@ -155,9 +162,14 @@ export default function App() {
       }}
     >
       <div
-        className={`min-h-screen flex flex-col lg:flex-row bg-[#312E2B] text-[#FFFFFF] ${
-          isViewportLocked ? 'lg:h-screen lg:overflow-hidden' : ''
-        }`}
+        style={isMobile ? { height: 'var(--app-height, 100dvh)' } : undefined}
+        className={
+          isMobile
+            ? 'flex flex-col bg-[#312E2B] text-[#FFFFFF] overflow-hidden pt-[env(safe-area-inset-top)]'
+            : `min-h-[100dvh] flex flex-col lg:flex-row bg-[#312E2B] text-[#FFFFFF] ${
+                isViewportLocked ? 'lg:h-[100dvh] lg:overflow-hidden' : ''
+              }`
+        }
       >
         {/* Desktop left vertical sidebar (200px) */}
         <aside
@@ -225,38 +237,46 @@ export default function App() {
           </div>
         </aside>
 
-        {/* Mobile compact top bar (title + settings icon) */}
-        <header className="lg:hidden flex items-center justify-between px-3 h-11 bg-[#262421] border-b border-[#3C3A37] shrink-0">
-          <span className="text-[14px] font-bold text-[#FFFFFF]">Шахматный тренер</span>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={toggleSound}
-              aria-label={progress.soundEnabled ? 'Выключить звук' : 'Включить звук'}
-              className="p-1.5 rounded-[5px] text-[#BABABA] hover:text-[#FFFFFF] hover:bg-[#312E2B] cursor-pointer"
-            >
-              {progress.soundEnabled ? (
-                <Volume2 className="w-4 h-4 text-[#81B64C]" strokeWidth={1.75} />
-              ) : (
-                <VolumeX className="w-4 h-4" strokeWidth={1.75} />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              aria-label="Настройки"
-              className="p-1.5 rounded-[5px] text-[#BABABA] hover:text-[#FFFFFF] hover:bg-[#312E2B] cursor-pointer"
-            >
-              <Settings className="w-4 h-4" strokeWidth={1.75} />
-            </button>
-          </div>
-        </header>
+        {/* Tablet compact top bar (769..1023px only; hidden on <=768px mobile & >=1024px desktop) */}
+        {!isMobile && (
+          <header className="lg:hidden flex items-center justify-between px-3 h-11 bg-[#262421] border-b border-[#3C3A37] shrink-0">
+            <span className="text-[14px] font-bold text-[#FFFFFF]">Шахматный тренер</span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={toggleSound}
+                aria-label={progress.soundEnabled ? 'Выключить звук' : 'Включить звук'}
+                className="p-1.5 rounded-[5px] text-[#BABABA] hover:text-[#FFFFFF] hover:bg-[#312E2B] cursor-pointer"
+              >
+                {progress.soundEnabled ? (
+                  <Volume2 className="w-4 h-4 text-[#81B64C]" strokeWidth={1.75} />
+                ) : (
+                  <VolumeX className="w-4 h-4" strokeWidth={1.75} />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                aria-label="Настройки"
+                className="p-1.5 rounded-[5px] text-[#BABABA] hover:text-[#FFFFFF] hover:bg-[#312E2B] cursor-pointer"
+              >
+                <Settings className="w-4 h-4" strokeWidth={1.75} />
+              </button>
+            </div>
+          </header>
+        )}
 
         {/* Main Content */}
         <main
-          className={`flex-1 w-full px-2.5 sm:px-4 pb-[68px] lg:pb-3 ${
-            isViewportLocked ? 'py-2 lg:py-2.5 min-h-0 lg:overflow-hidden' : 'py-4 max-w-[1060px] lg:mx-auto'
-          }`}
+          className={
+            isMobile
+              ? `flex-1 w-full min-h-0 px-2 pt-1 pb-[calc(60px+env(safe-area-inset-bottom))] ${
+                  isViewportLocked ? 'overflow-hidden' : 'overflow-y-auto overscroll-contain'
+                }`
+              : `flex-1 w-full px-2.5 sm:px-4 pb-[68px] lg:pb-3 ${
+                  isViewportLocked ? 'py-2 lg:py-2.5 min-h-0 lg:overflow-hidden' : 'py-4 max-w-[1060px] lg:mx-auto'
+                }`
+          }
         >
           {mode === 'study' && (
             <StudyMode
@@ -288,29 +308,181 @@ export default function App() {
           )}
         </main>
 
-        {/* Mobile fixed bottom navigation bar: strictly 4 icons */}
-        <nav
-          aria-label="Мобильная навигация"
-          className="lg:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-4 h-14 bg-[#262421] border-t border-[#3C3A37] shadow-[0_-2px_10px_rgba(0,0,0,0.3)]"
-        >
-          {sidebarItems.map((item) => {
-            const Icon = item.icon;
-            const active = mode === item.id;
-            return (
+        {/* Bottom navigation bar: 5 tabs on mobile (<=768px), 4 tabs on tablet (769..1023px) */}
+        {isMobile ? (
+          <nav
+            aria-label="Мобильная навигация"
+            className="fixed bottom-0 inset-x-0 z-40 grid grid-cols-5 h-[calc(56px+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] bg-[#262421] border-t border-[#3C3A37] shadow-[0_-2px_10px_rgba(0,0,0,0.3)]"
+          >
+            {sidebarItems.map((item) => {
+              const Icon = item.icon;
+              const active = mode === item.id && !moreOpen;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    setMode(item.id);
+                  }}
+                  className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                    active ? 'text-[#81B64C] bg-[#312E2B]/60' : 'text-[#BABABA]'
+                  }`}
+                >
+                  <Icon className="w-5 h-5" strokeWidth={1.75} />
+                  <span className="truncate max-w-full px-0.5">{item.label}</span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setMoreOpen((v) => !v)}
+              className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                moreOpen ? 'text-[#81B64C] bg-[#312E2B]/60' : 'text-[#BABABA]'
+              }`}
+            >
+              <MoreHorizontal className="w-5 h-5" strokeWidth={1.75} />
+              <span>Ещё</span>
+            </button>
+          </nav>
+        ) : (
+          <nav
+            aria-label="Мобильная навигация"
+            className="lg:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-4 h-14 bg-[#262421] border-t border-[#3C3A37] shadow-[0_-2px_10px_rgba(0,0,0,0.3)]"
+          >
+            {sidebarItems.map((item) => {
+              const Icon = item.icon;
+              const active = mode === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setMode(item.id)}
+                  className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-colors cursor-pointer ${
+                    active ? 'text-[#81B64C] bg-[#312E2B]/60' : 'text-[#BABABA]'
+                  }`}
+                >
+                  <Icon className="w-5 h-5" strokeWidth={1.75} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        )}
+
+        {/* Mobile "Ещё" fixed sheet */}
+        {isMobile && moreOpen && (
+          <div
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 pb-[calc(64px+env(safe-area-inset-bottom))]"
+            onClick={() => setMoreOpen(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Дополнительные настройки"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm rounded-[8px] bg-[#262421] border border-[#3C3A37] shadow-[0_12px_36px_rgba(0,0,0,0.6)] p-4 space-y-3 animate-fade-slide"
+            >
+              <div className="flex items-center justify-between pb-2 border-b border-[#3C3A37]">
+                <h2 className="text-[16px] font-bold text-[#FFFFFF]">Настройки и ещё</h2>
+                <button
+                  type="button"
+                  onClick={() => setMoreOpen(false)}
+                  aria-label="Закрыть"
+                  className="flex h-[44px] w-[44px] items-center justify-center rounded-[6px] text-[#BABABA]"
+                >
+                  <X className="w-5 h-5" strokeWidth={1.75} />
+                </button>
+              </div>
+
+              <label className="flex min-h-[44px] items-center justify-between gap-3 cursor-pointer select-none">
+                <span className="text-[14px] font-medium text-[#FFFFFF]">
+                  Подсвечивать последний ход
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={progress.highlightLastMove}
+                  onClick={() => setHighlightLastMove(!progress.highlightLastMove)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 rounded-[5px] border transition-colors cursor-pointer ${
+                    progress.highlightLastMove
+                      ? 'bg-[#81B64C] border-[#81B64C]'
+                      : 'bg-[#312E2B] border-[#3C3A37]'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-4 w-4 my-[3px] rounded-[3px] bg-[#FFFFFF] transition-transform ${
+                      progress.highlightLastMove ? 'translate-x-[22px]' : 'translate-x-[3px]'
+                    }`}
+                  />
+                </button>
+              </label>
+
+              <label className="flex min-h-[44px] items-center justify-between gap-3 cursor-pointer select-none pt-2 border-t border-[#3C3A37]">
+                <span className="text-[14px] font-medium text-[#FFFFFF]">Звук ходов</span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={progress.soundEnabled}
+                  onClick={toggleSound}
+                  className={`relative inline-flex h-6 w-11 shrink-0 rounded-[5px] border transition-colors cursor-pointer ${
+                    progress.soundEnabled
+                      ? 'bg-[#81B64C] border-[#81B64C]'
+                      : 'bg-[#312E2B] border-[#3C3A37]'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-4 w-4 my-[3px] rounded-[3px] bg-[#FFFFFF] transition-transform ${
+                      progress.soundEnabled ? 'translate-x-[22px]' : 'translate-x-[3px]'
+                    }`}
+                  />
+                </button>
+              </label>
+
+              <label className="flex min-h-[44px] items-center justify-between gap-3 cursor-pointer select-none pt-2 border-t border-[#3C3A37]">
+                <span className="text-[14px] font-medium text-[#FFFFFF] leading-snug">
+                  Думать во время хода соперника (Ponder)
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={progress.ponderEnabled}
+                  onClick={() => setPonderEnabled(!progress.ponderEnabled)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 rounded-[5px] border transition-colors cursor-pointer ${
+                    progress.ponderEnabled
+                      ? 'bg-[#81B64C] border-[#81B64C]'
+                      : 'bg-[#312E2B] border-[#3C3A37]'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-4 w-4 my-[3px] rounded-[3px] bg-[#FFFFFF] transition-transform ${
+                      progress.ponderEnabled ? 'translate-x-[22px]' : 'translate-x-[3px]'
+                    }`}
+                  />
+                </button>
+              </label>
+
               <button
-                key={item.id}
                 type="button"
-                onClick={() => setMode(item.id)}
-                className={`flex flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-colors cursor-pointer ${
-                  active ? 'text-[#81B64C] bg-[#312E2B]/60' : 'text-[#BABABA]'
-                }`}
+                onClick={() => {
+                  setMoreOpen(false);
+                  window.dispatchEvent(new Event('toggle-chess-debug'));
+                }}
+                className="btn-chess-secondary min-h-[48px] w-full rounded-[6px] text-[14px] font-bold cursor-pointer"
               >
-                <Icon className="w-5 h-5" strokeWidth={1.75} />
-                <span>{item.label}</span>
+                Отладка движка и экрана
               </button>
-            );
-          })}
-        </nav>
+
+              <button
+                type="button"
+                onClick={() => setMoreOpen(false)}
+                className="btn-chess-primary min-h-[48px] w-full rounded-[6px] text-[14px] font-bold cursor-pointer"
+              >
+                Готово
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Settings modal */}
         {settingsOpen && (
@@ -407,7 +579,9 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setSettingsOpen(false)}
-                className="btn-chess-secondary w-full rounded-[6px] py-2 text-xs font-bold mt-1 cursor-pointer"
+                className={`btn-chess-secondary w-full rounded-[6px] font-bold mt-1 cursor-pointer ${
+                  isMobile ? 'min-h-[48px] text-[14px]' : 'py-2 text-xs'
+                }`}
               >
                 Готово
               </button>

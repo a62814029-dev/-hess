@@ -121,7 +121,8 @@ export const StudyMode: React.FC<StudyModeProps> = ({
   const sessionRef = useRef(0);
   const { containerRef, boardSize } = useBoardSize({
     reservedVerticalPx: 112,
-    minSize: 240,
+    mobileReservedVerticalPx: 250,
+    minSize: 220,
     maxSize: 700,
   });
 

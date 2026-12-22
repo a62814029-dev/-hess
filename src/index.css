@@ -21,6 +21,7 @@
 
 :root {
   color-scheme: dark;
+  --app-height: 100dvh;
 }
 
 html,
@@ -29,6 +30,21 @@ body {
   background-color: var(--color-chess-canvas);
   color: #FFFFFF;
   overflow-x: clip;
+}
+
+@media (max-width: 768px) {
+  html,
+  body {
+    height: 100dvh;
+    height: var(--app-height, 100dvh);
+    overflow: hidden;
+    overscroll-behavior: none;
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
 }
 
 .tabular-nums {

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess, type Square } from 'chess.js';
 import { Chessboard } from 'react-chessboard';
 import type {
@@ -12,6 +12,7 @@ import type { MoveClassificationId, PieceColor } from '../types/chess';
 import { CheckmateBadge, ClassificationBadge, DrawBadge } from './ClassificationUI';
 import { useBoardSettings } from '../contexts/BoardSettingsContext';
 import { analysisEngine } from '../engine/analysisEngine';
+import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 
 const LAST_MOVE_YELLOW = 'rgba(255, 235, 59, 0.5)';
 const SELECTED_YELLOW = 'rgba(255, 255, 50, 0.5)';
@@ -102,6 +103,9 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
   boardId = 'main-board',
 }) => {
   const boardSettings = useBoardSettings();
+  const { isMobile } = useIsMobileViewport();
+  const boardWrapperRef = useRef<HTMLDivElement | null>(null);
+  const [isTouchInput, setIsTouchInput] = useState(false);
   const shouldHighlightLastMove =
     (highlightLastMoveProp ?? boardSettings.highlightLastMove) &&
     Boolean(lastMove && lastMove.from && lastMove.to);
@@ -109,6 +113,25 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
   useEffect(() => {
     analysisEngine.setLastMoveDebug(lastMove?.from ?? null, lastMove?.to ?? null);
   }, [lastMove?.from, lastMove?.to]);
+
+  // Prevent browser scroll/pull-to-refresh while touching/dragging inside the board
+  useEffect(() => {
+    const el = boardWrapperRef.current;
+    if (!el) return;
+    const onTouchStart = () => setIsTouchInput(true);
+    const onTouchMove = (e: TouchEvent) => {
+      e.preventDefault();
+    };
+    const onMouseDown = () => setIsTouchInput(false);
+    el.addEventListener('touchstart', onTouchStart, { passive: true });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    el.addEventListener('mousedown', onMouseDown, { passive: true });
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('mousedown', onMouseDown);
+    };
+  }, []);
 
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
   const [hoveredSquare, setHoveredSquare] = useState<string | null>(null);
@@ -547,7 +570,16 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
         fontSize: '11px',
         fontFamily: '"Noto Sans", "Roboto", sans-serif',
       },
-      boardStyle: { borderRadius: '4px' },
+      boardStyle: {
+        borderRadius: '4px',
+        touchAction: 'none',
+        userSelect: 'none',
+        WebkitUserSelect: 'none',
+        WebkitTouchCallout: 'none',
+      } as React.CSSProperties,
+      draggingPieceStyle: isTouchInput
+        ? ({ transform: 'translateY(-38px) scale(1.18)' } as React.CSSProperties)
+        : undefined,
       animationDurationInMs: 180,
       showAnimations: true,
       showNotation: true,
@@ -569,6 +601,7 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
       orientation,
       arrows,
       mergedSquareStyles,
+      isTouchInput,
       canInteractNow,
       canDragPiece,
       handlePieceDrag,
@@ -581,7 +614,7 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
     ]
   );
 
-  // Compute promotion popup position anchored over target square
+  // Compute promotion popup position anchored over target square (desktop)
   const promoPos = useMemo(() => {
     if (!promotionPending) return null;
     const { leftPct, topPct } = squareToGridPosition(promotionPending.to, orientation);
@@ -595,7 +628,15 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
 
   return (
     <div
-      style={size ? { width: `${size}px`, height: `${size}px` } : undefined}
+      ref={boardWrapperRef}
+      onPointerDown={(e) => setIsTouchInput(e.pointerType === 'touch')}
+      style={{
+        ...(size ? { width: `${size}px`, height: `${size}px` } : {}),
+        touchAction: 'none',
+        userSelect: 'none',
+        WebkitUserSelect: 'none',
+        WebkitTouchCallout: 'none',
+      }}
       className={`relative select-none rounded-[4px] overflow-hidden shrink-0 ${
         size ? '' : 'w-full aspect-square'
       }`}
@@ -603,33 +644,65 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
       <Chessboard options={chessboardOptions} />
 
       {promotionPending && promoPos && (
-        <div
-          className="absolute inset-0 z-30 bg-black/30"
-          onClick={() => setPromotionPending(null)}
-        >
+        isMobile ? (
           <div
-            style={{
-              left: promoPos.left,
-              top: promoPos.top,
-              bottom: promoPos.bottom,
-              width: '12.5%',
-            }}
-            className="absolute flex flex-col rounded-[6px] bg-[#262421] border border-[#3C3A37] shadow-[0_10px_28px_rgba(0,0,0,0.6)] overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+            onClick={() => setPromotionPending(null)}
           >
-            {(['q', 'r', 'b', 'n'] as const).map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => handleChoosePromotion(p)}
-                title={p === 'q' ? 'Ферзь' : p === 'r' ? 'Ладья' : p === 'b' ? 'Слон' : 'Конь'}
-                className="flex aspect-square w-full items-center justify-center hover:bg-[#3C3A37] transition-colors cursor-pointer"
-              >
-                <PromoPieceIcon piece={p} color={promotionPending.color} />
-              </button>
-            ))}
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Превращение пешки"
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-[280px] rounded-[8px] bg-[#262421] border border-[#3C3A37] shadow-[0_12px_36px_rgba(0,0,0,0.65)] p-3 space-y-2.5 animate-fade-slide"
+            >
+              <div className="text-center text-[14px] font-bold text-[#FFFFFF]">
+                Выберите фигуру
+              </div>
+              <div className="grid grid-cols-4 gap-2">
+                {(['q', 'r', 'b', 'n'] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => handleChoosePromotion(p)}
+                    title={p === 'q' ? 'Ферзь' : p === 'r' ? 'Ладья' : p === 'b' ? 'Слон' : 'Конь'}
+                    className="flex min-h-[56px] w-full items-center justify-center rounded-[6px] bg-[#312E2B] border border-[#3C3A37] active:bg-[#3C3A37] cursor-pointer"
+                  >
+                    <PromoPieceIcon piece={p} color={promotionPending.color} />
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div
+            className="absolute inset-0 z-30 bg-black/30"
+            onClick={() => setPromotionPending(null)}
+          >
+            <div
+              style={{
+                left: promoPos.left,
+                top: promoPos.top,
+                bottom: promoPos.bottom,
+                width: '12.5%',
+              }}
+              className="absolute flex flex-col rounded-[6px] bg-[#262421] border border-[#3C3A37] shadow-[0_10px_28px_rgba(0,0,0,0.6)] overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {(['q', 'r', 'b', 'n'] as const).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => handleChoosePromotion(p)}
+                  title={p === 'q' ? 'Ферзь' : p === 'r' ? 'Ладья' : p === 'b' ? 'Слон' : 'Конь'}
+                  className="flex aspect-square w-full items-center justify-center hover:bg-[#3C3A37] transition-colors cursor-pointer"
+                >
+                  <PromoPieceIcon piece={p} color={promotionPending.color} />
+                </button>
+              ))}
+            </div>
+          </div>
+        )
       )}
     </div>
   );

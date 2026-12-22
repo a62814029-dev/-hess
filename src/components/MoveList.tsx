@@ -6,6 +6,7 @@ interface MoveListProps {
   moves: AnalyzedMove[];
   activePly: number | null; // 0 = start, 1..N = half-move ply currently viewed
   onSelectPly?: (ply: number) => void;
+  variant?: 'vertical' | 'horizontal';
   className?: string;
   maxHeightClass?: string;
 }
@@ -14,14 +15,35 @@ export const MoveList: React.FC<MoveListProps> = React.memo(({
   moves,
   activePly,
   onSelectPly,
+  variant = 'vertical',
   className = '',
   maxHeightClass = '',
 }) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const activeRef = useRef<HTMLButtonElement | null>(null);
 
+  // Scroll ONLY the internal list container (containerRef) — NEVER scrollIntoView or window scroll
   useEffect(() => {
-    activeRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [activePly, moves.length]);
+    const container = containerRef.current;
+    const el = activeRef.current;
+    if (!container || !el) return;
+
+    if (variant === 'horizontal') {
+      const targetLeft = el.offsetLeft - container.clientWidth / 2 + el.clientWidth / 2;
+      container.scrollLeft = Math.max(0, targetLeft);
+      return;
+    }
+
+    const elTop = el.offsetTop;
+    const elBottom = elTop + el.offsetHeight;
+    const viewTop = container.scrollTop;
+    const viewBottom = viewTop + container.clientHeight;
+    if (elTop < viewTop) {
+      container.scrollTop = elTop;
+    } else if (elBottom > viewBottom) {
+      container.scrollTop = elBottom - container.clientHeight;
+    }
+  }, [activePly, moves.length, variant]);
 
   const rows = useMemo(() => {
     const grouped: Array<{ moveNumber: number; white?: AnalyzedMove; black?: AnalyzedMove }> = [];
@@ -37,6 +59,52 @@ export const MoveList: React.FC<MoveListProps> = React.memo(({
     return grouped;
   }, [moves]);
 
+  if (variant === 'horizontal') {
+    return (
+      <div
+        ref={containerRef}
+        className={`relative flex h-[34px] w-full items-center gap-1 overflow-x-auto overflow-y-hidden whitespace-nowrap rounded-[5px] bg-[#262421] border border-[#3C3A37] px-1.5 overscroll-contain shrink-0 ${className}`}
+      >
+        {moves.length === 0 ? (
+          <span className="px-1 text-[14px] text-[#BABABA]">Ходов пока нет</span>
+        ) : (
+          moves.map((m) => {
+            const active = activePly === m.ply;
+            const showNumber = m.color === 'w' || m.ply === 1;
+            const numPrefix = m.color === 'w' ? `${m.moveNumber}.` : `${m.moveNumber}…`;
+            return (
+              <button
+                key={m.ply}
+                ref={active ? activeRef : null}
+                type="button"
+                onClick={() => onSelectPly?.(m.ply)}
+                className={`inline-flex h-[28px] shrink-0 items-center gap-1 rounded-[4px] px-2 text-[14px] font-medium transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-[#4B4844] text-[#FFFFFF] font-bold shadow-[inset_0_-2px_0_#81B64C]'
+                    : 'text-[#FFFFFF] active:bg-[#3C3A37]'
+                }`}
+              >
+                {showNumber && (
+                  <span className="font-mono text-[13px] tabular-nums text-[#BABABA]">
+                    {numPrefix}
+                  </span>
+                )}
+                <span>{m.san}</span>
+                {m.san.endsWith('#') ? (
+                  <CheckmateBadge size="xs" />
+                ) : (
+                  m.classification && (
+                    <ClassificationBadge classification={m.classification} size="xs" />
+                  )
+                )}
+              </button>
+            );
+          })
+        )}
+      </div>
+    );
+  }
+
   if (rows.length === 0) {
     return (
       <div className="py-4 text-center text-xs text-[#BABABA]">
@@ -46,7 +114,10 @@ export const MoveList: React.FC<MoveListProps> = React.memo(({
   }
 
   return (
-    <div className={`overflow-y-auto ${maxHeightClass} ${className}`}>
+    <div
+      ref={containerRef}
+      className={`relative overflow-y-auto overscroll-contain ${maxHeightClass} ${className}`}
+    >
       <div className="divide-y divide-[#3C3A37]/40">
         {rows.map((row) => (
           <div
