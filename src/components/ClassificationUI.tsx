@@ -290,23 +290,31 @@ export const ClassificationCard: React.FC<ClassificationCardProps> = ({
           )}
 
           {explanationError && (
-            <p className="mt-1.5 text-[11px] text-[#F7C631]">{explanationError}</p>
+            <p
+              className={`mt-1.5 text-[11px] ${
+                explanationError === 'Объяснение без ИИ' ? 'text-[#9B9892]' : 'text-[#F7C631]'
+              }`}
+            >
+              {explanationError}
+            </p>
           )}
 
-          {showExplainButton && onExplainClick && (!explanation || Boolean(explanationError)) && (
-            <button
-              type="button"
-              onClick={onExplainClick}
-              disabled={loadingExplanation}
-              className="btn-chess-secondary mt-2 inline-flex items-center gap-1.5 rounded-[5px] px-2.5 py-1 text-xs font-semibold disabled:opacity-50 whitespace-nowrap cursor-pointer"
-            >
-              {loadingExplanation
-                ? 'Готовлю пояснение…'
-                : explanationError
-                  ? 'Повторить через ИИ'
-                  : 'Объяснить ход'}
-            </button>
-          )}
+          {showExplainButton &&
+            onExplainClick &&
+            (!explanation || (Boolean(explanationError) && explanationError !== 'Объяснение без ИИ')) && (
+              <button
+                type="button"
+                onClick={onExplainClick}
+                disabled={loadingExplanation}
+                className="btn-chess-secondary mt-2 inline-flex items-center gap-1.5 rounded-[5px] px-2.5 py-1 text-xs font-semibold disabled:opacity-50 whitespace-nowrap cursor-pointer"
+              >
+                {loadingExplanation
+                  ? 'Готовлю пояснение…'
+                  : explanationError
+                    ? 'Повторить через ИИ'
+                    : 'Объяснить ход'}
+              </button>
+            )}
         </div>
       </div>
     </div>

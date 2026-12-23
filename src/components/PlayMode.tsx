@@ -741,7 +741,11 @@ export const PlayMode: React.FC<PlayModeProps> = ({
         prev.map((m) => (m.ply === activeViewedMove.ply ? { ...m, explanation: res.text } : m))
       );
       if (res.notice) {
-        setExplainError(`${res.notice} Показан разбор Stockfish.`);
+        setExplainError(
+          res.notice === 'Объяснение без ИИ'
+            ? res.notice
+            : `${res.notice} Показан разбор Stockfish.`
+        );
       }
     } finally {
       setLoadingExplain(false);

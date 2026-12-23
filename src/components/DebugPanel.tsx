@@ -249,8 +249,30 @@ export const DebugPanel: React.FC = () => {
           {evalSnap.loading ? 'Загрузка…' : evalSnap.engineLabel} (кэш: {evalSnap.cacheSize})
         </dd>
 
-        <dt className="text-[#BABABA] pt-1 border-t border-[#3C3A37]">Gemini модель</dt>
-        <dd className="truncate pt-1 border-t border-[#3C3A37]">
+        <dt className="text-[#BABABA] pt-1 border-t border-[#3C3A37]">API адрес</dt>
+        <dd className="truncate pt-1 border-t border-[#3C3A37]" title={geminiSnap.apiBaseUrl}>
+          {geminiSnap.apiBaseUrl}
+        </dd>
+
+        <dt className="text-[#BABABA]">Источник объясн.</dt>
+        <dd
+          className={`font-semibold ${
+            geminiSnap.explanationSource === 'gemini' || geminiSnap.explanationSource === 'cache'
+              ? 'text-[#81B64C]'
+              : 'text-[#BABABA]'
+          }`}
+        >
+          {geminiSnap.explanationSource === 'gemini'
+            ? 'Gemini'
+            : geminiSnap.explanationSource === 'cache'
+              ? 'Кэш (Gemini)'
+              : geminiSnap.explanationSource === 'fallback'
+                ? 'Запасное (без ИИ)'
+                : '—'}
+        </dd>
+
+        <dt className="text-[#BABABA]">Gemini модель</dt>
+        <dd className="truncate">
           {geminiSnap.model} (кэш: {geminiSnap.cacheSize})
         </dd>
 

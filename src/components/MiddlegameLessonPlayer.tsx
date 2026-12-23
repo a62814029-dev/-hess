@@ -431,7 +431,11 @@ export const MiddlegameLessonPlayer: React.FC<MiddlegameLessonPlayerProps> = ({
         setHintIdeaText(gem.text);
       }
       if (gem.notice) {
-        setHintError(`${gem.notice} Показана подсказка по теме урока.`);
+        setHintError(
+          gem.notice === 'Объяснение без ИИ'
+            ? gem.notice
+            : `${gem.notice} Показана подсказка по теме урока.`
+        );
       }
       if (isMobile) setMobileSheetOpen(true);
     } finally {
@@ -450,8 +454,12 @@ export const MiddlegameLessonPlayer: React.FC<MiddlegameLessonPlayerProps> = ({
       if (sessionTokenRef.current !== token) return;
       setIdeaText(gem.text);
       if (gem.notice) {
-        setIdeaError(`${gem.notice} Показан разбор Stockfish.`);
-        setIdeaCanAskAi(true);
+        setIdeaError(
+          gem.notice === 'Объяснение без ИИ'
+            ? gem.notice
+            : `${gem.notice} Показан разбор Stockfish.`
+        );
+        setIdeaCanAskAi(gem.notice !== 'Объяснение без ИИ');
       } else {
         setIdeaCanAskAi(false);
       }
@@ -1176,7 +1184,11 @@ export const MiddlegameLessonPlayer: React.FC<MiddlegameLessonPlayerProps> = ({
           {/* Stockfish instant explanation + manual Gemini button */}
           <div className="pt-1 border-t border-[#3C3A37]/70 text-xs leading-relaxed space-y-2">
             {ideaText && <p className="text-[#FFFFFF]">{ideaText}</p>}
-            {ideaError && <p className="text-[11px] text-[#F7C631]">{ideaError}</p>}
+            {ideaError && (
+              <p className={`text-[11px] ${ideaError === 'Объяснение без ИИ' ? 'text-[#9B9892]' : 'text-[#F7C631]'}`}>
+                {ideaError}
+              </p>
+            )}
             {ideaCanAskAi && ideaPayload && (
               <button
                 type="button"
@@ -1216,7 +1228,11 @@ export const MiddlegameLessonPlayer: React.FC<MiddlegameLessonPlayerProps> = ({
             </div>
           )}
           {hintLoading && <p className="text-xs text-[#BABABA]">Готовлю подсказку…</p>}
-          {hintError && <p className="text-[11px] text-[#F7C631]">{hintError}</p>}
+          {hintError && (
+            <p className={`text-[11px] ${hintError === 'Объяснение без ИИ' ? 'text-[#9B9892]' : 'text-[#F7C631]'}`}>
+              {hintError}
+            </p>
+          )}
         </div>
       )}
     </div>

@@ -333,7 +333,11 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
         prev.map((m) => (m.ply === activeMove.ply ? { ...m, explanation: res.text } : m))
       );
       if (res.notice) {
-        setExplainError(`${res.notice} Показан разбор Stockfish.`);
+        setExplainError(
+          res.notice === 'Объяснение без ИИ'
+            ? res.notice
+            : `${res.notice} Показан разбор Stockfish.`
+        );
       }
     } finally {
       setExplainLoading(false);

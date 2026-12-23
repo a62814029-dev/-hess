@@ -419,7 +419,11 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
       });
       setCoachText(res.text);
       if (res.notice) {
-        setCoachError(`${res.notice} Показан разбор Stockfish.`);
+        setCoachError(
+          res.notice === 'Объяснение без ИИ'
+            ? res.notice
+            : `${res.notice} Показан разбор Stockfish.`
+        );
       }
     } finally {
       setCoachLoading(false);
@@ -691,7 +695,11 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
                 {coachText}
               </p>
             )}
-            {coachError && <p className="text-[12px] text-[#F7C631]">{coachError}</p>}
+            {coachError && (
+              <p className={`text-[12px] ${coachError === 'Объяснение без ИИ' ? 'text-[#9B9892]' : 'text-[#F7C631]'}`}>
+                {coachError}
+              </p>
+            )}
           </div>
 
           {bestLine && bestLine.pvSan.length > 0 && (
@@ -985,7 +993,11 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
                 {coachText}
               </p>
             )}
-            {coachError && <p className="mt-2 text-[11px] text-[#F7C631]">{coachError}</p>}
+            {coachError && (
+              <p className={`mt-2 text-[11px] ${coachError === 'Объяснение без ИИ' ? 'text-[#9B9892]' : 'text-[#F7C631]'}`}>
+                {coachError}
+              </p>
+            )}
           </div>
 
           {/* Toggle details (collapsed by default) */}

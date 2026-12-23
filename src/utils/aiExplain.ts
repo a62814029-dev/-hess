@@ -43,13 +43,27 @@ export interface GeminiExplanationResult {
 }
 
 export interface GeminiDebugSnapshot {
-  status: 'idle' | 'ok' | 'error';
+  status: 'idle' | 'ok' | 'fallback' | 'error';
   statusCode: number | null;
   model: string;
   errorMessage: string;
   rawError: string;
   cacheSize: number;
   updatedAt: string;
+  apiBaseUrl: string;
+  explanationSource: 'idle' | 'gemini' | 'cache' | 'fallback';
+}
+
+const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '')
+  .trim()
+  .replace(/\/+$/, '');
+const EXPLAIN_ENDPOINT = `${API_BASE}/api/explain`;
+
+function shouldAttemptSameOriginApi(): boolean {
+  if (API_BASE) return true;
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname;
+  return host === 'localhost' || host === '127.0.0.1' || host.endsWith('.run.app');
 }
 
 const CACHE_STORAGE_KEY = 'chess_trainer_gemini_cache_v1';
@@ -134,6 +148,8 @@ let debugSnapshot: GeminiDebugSnapshot = {
   rawError: '',
   cacheSize: 0,
   updatedAt: '',
+  apiBaseUrl: API_BASE || '(не задан)',
+  explanationSource: 'idle',
 };
 
 const debugListeners = new Set<(snap: GeminiDebugSnapshot) => void>();
@@ -361,22 +377,22 @@ export function buildStockfishFallbackExplanation(payload: ExplainPayload): stri
   const lossText = loss >= 1 ? ` Потеря шанса на победу: ${loss.toFixed(1)}%.` : '';
 
   if (missedMate) {
-    return `Пропущен форсированный мат или решающий матовый выпад. ${evalTrend}${best ? ` Сильнее было сыграть ${best}.` : ''}`;
+    return `Тип ошибки: пропущен мат.${lossText} ${evalTrend}${best ? ` Лучший ход: ${best}.` : ''}`.replace(/\s+/g, ' ').trim();
   }
 
   if (lostMaterialPiece && loss >= 5) {
-    return `Ход ${payload.moveSan || ''} теряет ${lostMaterialPiece}${bestReplySan ? ` (опасно ${bestReplySan})` : ''}.${lossText}${best ? ` Лучше было ${best}.` : ''}`;
+    return `Тип ошибки: потеряна фигура — ход ${payload.moveSan || ''} теряет ${lostMaterialPiece}${bestReplySan ? ` (ответ ${bestReplySan})` : ''}.${lossText} ${evalTrend}${best ? ` Лучший ход: ${best}.` : ''}`.replace(/\s+/g, ' ').trim();
   }
 
   if (loss > 10) {
-    return `Упущена тактическая или позиционная возможность после ${payload.moveSan || ''}.${lossText} ${evalTrend}${best ? ` Лучше было ${best}${pvLine ? ` (${pvLine})` : ''}.` : ''}`;
+    return `Тип ошибки: упущена тактика после ${payload.moveSan || ''}.${lossText} ${evalTrend}${best ? ` Лучший ход: ${best}${pvLine ? ` (${pvLine})` : ''}.` : ''}`.replace(/\s+/g, ' ').trim();
   }
 
   if (loss > 3) {
-    return `Ход ${payload.moveSan || ''} допустим, но уступает сильнейшему продолжению.${lossText} ${evalTrend}${best ? ` Точнее было ${best}.` : ''}`;
+    return `Неточность после ${payload.moveSan || ''}.${lossText} ${evalTrend}${best ? ` Лучший ход: ${best}.` : ''}`.replace(/\s+/g, ' ').trim();
   }
 
-  return `Сильный ход ${payload.moveSan || ''}${best && best !== payload.moveSan ? ` (близок к лучшему ${best})` : ''}. ${evalTrend}${pvLine ? ` Основная линия: ${pvLine}.` : ''}`;
+  return `Сильный ход ${payload.moveSan || ''}${best && best !== payload.moveSan ? ` (лучший: ${best})` : ''}.${lossText} ${evalTrend}${pvLine ? ` Линия: ${pvLine}.` : ''}`.replace(/\s+/g, ' ').trim();
 }
 
 // ───────── Error Parsing & Main Call ─────────
@@ -459,7 +475,7 @@ async function fetchExplainOnce(payload: ExplainPayload): Promise<{
   const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
-    const response = await fetch('/api/explain', {
+    const response = await fetch(EXPLAIN_ENDPOINT, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,
@@ -479,10 +495,7 @@ async function fetchExplainOnce(payload: ExplainPayload): Promise<{
       return {
         ok: false,
         statusCode: response.status || 404,
-        userMessage:
-          response.status === 404
-            ? 'Модель Gemini недоступна.'
-            : 'Нет соединения, повтори.',
+        userMessage: 'Объяснение без ИИ',
         model: debugSnapshot.model,
         rawError: `Non-JSON response (${response.status} ${contentType})`,
       };
@@ -546,6 +559,14 @@ export async function callGemini(payload: ExplainPayload): Promise<GeminiExplana
   const key = makeCacheKey(payload);
   const cached = memoryCache.get(key);
   if (cached) {
+    updateDebugSnapshot({
+      status: 'ok',
+      statusCode: 200,
+      errorMessage: 'Кэш',
+      rawError: '',
+      apiBaseUrl: API_BASE || (shouldAttemptSameOriginApi() ? '(тот же домен)' : '(не задан)'),
+      explanationSource: 'cache',
+    });
     return {
       text: cached,
       source: 'cache',
@@ -553,10 +574,36 @@ export async function callGemini(payload: ExplainPayload): Promise<GeminiExplana
     };
   }
 
+  // Static hosting without VITE_API_BASE_URL: immediately serve local Stockfish explanation
+  if (!shouldAttemptSameOriginApi()) {
+    updateDebugSnapshot({
+      status: 'fallback',
+      statusCode: null,
+      errorMessage: 'VITE_API_BASE_URL не задан — использован Stockfish',
+      rawError: '',
+      apiBaseUrl: '(не задан)',
+      explanationSource: 'fallback',
+    });
+    return {
+      text: buildStockfishFallbackExplanation(payload),
+      source: 'fallback',
+      model: 'stockfish-local',
+      notice: 'Объяснение без ИИ',
+    };
+  }
+
   return runSerialized(async () => {
     // Re-check cache after waiting in queue
     const queuedCached = memoryCache.get(key);
     if (queuedCached) {
+      updateDebugSnapshot({
+        status: 'ok',
+        statusCode: 200,
+        errorMessage: 'Кэш',
+        rawError: '',
+        apiBaseUrl: API_BASE || '(тот же домен)',
+        explanationSource: 'cache',
+      });
       return {
         text: queuedCached,
         source: 'cache',
@@ -581,6 +628,8 @@ export async function callGemini(payload: ExplainPayload): Promise<GeminiExplana
           model: res.model,
           errorMessage: 'ОК',
           rawError: '',
+          apiBaseUrl: API_BASE || '(тот же домен)',
+          explanationSource: 'gemini',
         });
         return {
           text: res.explanation,
@@ -599,6 +648,8 @@ export async function callGemini(payload: ExplainPayload): Promise<GeminiExplana
           model: res.model,
           errorMessage: `${res.userMessage} (повтор ${attempt + 1}/2)`,
           rawError: res.rawError,
+          apiBaseUrl: API_BASE || '(тот же домен)',
+          explanationSource: 'fallback',
         });
         await sleep(RETRY_429_DELAYS_MS[attempt]);
         continue;
@@ -608,25 +659,36 @@ export async function callGemini(payload: ExplainPayload): Promise<GeminiExplana
     }
 
     const finalErr = lastFailure ?? {
-      statusCode: 502,
-      userMessage: 'Нет соединения, повтори.',
+      statusCode: 0,
+      userMessage: 'Объяснение без ИИ',
       model: debugSnapshot.model,
       rawError: 'Unknown error',
     };
 
+    const isQuietStaticFallback =
+      finalErr.statusCode === 0 ||
+      finalErr.statusCode === 404 ||
+      finalErr.statusCode === 401 ||
+      finalErr.statusCode === 403 ||
+      finalErr.rawError.toLowerCase().includes('gemini_api_key') ||
+      finalErr.rawError.toLowerCase().includes('failed to fetch') ||
+      finalErr.rawError.toLowerCase().includes('non-json');
+
     updateDebugSnapshot({
-      status: 'error',
+      status: isQuietStaticFallback ? 'fallback' : 'error',
       statusCode: finalErr.statusCode,
       model: finalErr.model,
-      errorMessage: finalErr.userMessage,
+      errorMessage: isQuietStaticFallback ? 'Запасное (без ИИ)' : finalErr.userMessage,
       rawError: finalErr.rawError,
+      apiBaseUrl: API_BASE || '(тот же домен)',
+      explanationSource: 'fallback',
     });
 
     return {
       text: buildStockfishFallbackExplanation(payload),
       source: 'fallback',
-      model: finalErr.model,
-      notice: finalErr.userMessage,
+      model: isQuietStaticFallback ? 'stockfish-local' : finalErr.model,
+      notice: isQuietStaticFallback ? 'Объяснение без ИИ' : finalErr.userMessage,
     };
   });
 }

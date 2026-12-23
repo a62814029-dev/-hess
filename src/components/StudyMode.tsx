@@ -603,7 +603,11 @@ export const StudyMode: React.FC<StudyModeProps> = ({
       });
       setAiExplanation(gem.text);
       if (gem.notice) {
-        setAiError(`${gem.notice} Показано пояснение по Stockfish.`);
+        setAiError(
+          gem.notice === 'Объяснение без ИИ'
+            ? gem.notice
+            : `${gem.notice} Показано пояснение по Stockfish.`
+        );
       }
     } finally {
       setAiLoading(false);
@@ -812,7 +816,11 @@ export const StudyMode: React.FC<StudyModeProps> = ({
       });
       setAiExplanation(gem.text);
       if (gem.notice) {
-        setAiError(`${gem.notice} Показан разбор Stockfish.`);
+        setAiError(
+          gem.notice === 'Объяснение без ИИ'
+            ? gem.notice
+            : `${gem.notice} Показан разбор Stockfish.`
+        );
       }
     } finally {
       setAiLoading(false);
@@ -1024,9 +1032,13 @@ export const StudyMode: React.FC<StudyModeProps> = ({
                     {aiExplanation}
                   </p>
                 )}
-                {aiError && <p className="mt-1.5 text-[11px] text-[#F7C631]">{aiError}</p>}
+                {aiError && (
+                  <p className={`mt-1.5 text-[11px] ${aiError === 'Объяснение без ИИ' ? 'text-[#9B9892]' : 'text-[#F7C631]'}`}>
+                    {aiError}
+                  </p>
+                )}
 
-                {lastExplainContext && (!aiExplanation || Boolean(aiError)) && (
+                {lastExplainContext && (!aiExplanation || (Boolean(aiError) && aiError !== 'Объяснение без ИИ')) && (
                   <button
                     type="button"
                     onClick={() =>
@@ -1250,7 +1262,11 @@ export const StudyMode: React.FC<StudyModeProps> = ({
                 {aiExplanation}
               </div>
             )}
-            {aiError && <p className="text-[11px] text-[#F7C631]">{aiError}</p>}
+            {aiError && (
+              <p className={`text-[11px] ${aiError === 'Объяснение без ИИ' ? 'text-[#9B9892]' : 'text-[#F7C631]'}`}>
+                {aiError}
+              </p>
+            )}
 
             {sacMode === 'learn' && (
               <button
