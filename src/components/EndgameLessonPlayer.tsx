@@ -21,6 +21,7 @@ import {
 import { InteractiveBoard } from './InteractiveBoard';
 import { ClassificationBadge } from './ClassificationUI';
 import { MobileBottomSheet } from './MobileBottomSheet';
+import { LessonRewardView } from './LessonRewardView';
 import { useBoardSize } from '../hooks/useBoardSize';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import type { EndgameLessonSpec, EndgamePuzzleSpec } from '../data/endgameData';
@@ -704,97 +705,46 @@ export const EndgameLessonPlayer: React.FC<EndgameLessonPlayerProps> = ({
 
   // ───────── SUMMARY SCREEN ─────────
   if (phase === 'lesson_summary') {
+    const totalMistakes = puzzleScores.reduce((acc, r) => acc + r.mistakes, 0);
     return (
-      <div className="h-full flex items-center justify-center p-2 overflow-y-auto">
-        <div className="w-full max-w-[540px] rounded-[8px] bg-[#262421] border border-[#3C3A37] p-5 space-y-4">
-          <div className="flex items-center gap-3">
-            <div
-              className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[8px] border border-[#3C3A37]"
-              style={{
-                backgroundColor: summaryStats.passed ? 'rgba(129, 182, 76, 0.18)' : 'rgba(247, 198, 49, 0.16)',
-                color: summaryStats.passed ? '#81B64C' : '#F7C631',
-              }}
-            >
-              <Trophy className="w-6 h-6" strokeWidth={1.75} />
-            </div>
-            <div className="min-w-0">
-              <h2 className="text-lg font-bold text-[#FFFFFF]">
-                {summaryStats.passed ? 'Урок эндшпиля пройден!' : 'Урок завершён — повторите ещё раз'}
-              </h2>
-              <p className="text-xs text-[#BABABA] truncate">{lesson.title}</p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-[6px] bg-[#312E2B] border border-[#3C3A37] p-3 text-center">
-              <div className="text-[11px] text-[#BABABA]">Точность</div>
-              <div
-                className="font-mono text-xl font-bold tabular-nums mt-0.5"
-                style={{ color: summaryStats.passed ? '#81B64C' : '#F7C631' }}
-              >
-                {summaryStats.accuracy}%
-              </div>
-            </div>
-            <div className="rounded-[6px] bg-[#312E2B] border border-[#3C3A37] p-3 text-center">
-              <div className="text-[11px] text-[#BABABA]">Выполнено</div>
-              <div className="font-mono text-xl font-bold tabular-nums text-[#FFFFFF] mt-0.5">
-                {summaryStats.passedCount}/{summaryStats.total}
-              </div>
-            </div>
-            <div className="rounded-[6px] bg-[#312E2B] border border-[#3C3A37] p-3 text-center">
-              <div className="text-[11px] text-[#BABABA]">Порог</div>
-              <div className="font-mono text-xl font-bold tabular-nums text-[#BABABA] mt-0.5">
-                70%
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            {puzzleScores.map((rec, i) => (
-              <div
-                key={rec.puzzleId}
-                className="flex items-center justify-between rounded-[5px] bg-[#312E2B] border border-[#3C3A37] px-3 py-2 text-xs"
-              >
-                <span className="font-bold text-[#FFFFFF]">
-                  {i + 1}. {rec.label}
-                </span>
-                <div className="flex items-center gap-3 font-mono text-[11px]">
-                  <span className="text-[#BABABA]">Ошибок: {rec.mistakes}</span>
-                  <span
-                    className="font-bold"
-                    style={{ color: rec.accuracy >= 70 ? '#81B64C' : '#F7C631' }}
-                  >
-                    {rec.accuracy}%
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                submittedRef.current = false;
-                setPuzzleScores([]);
-                startPuzzle(0);
-              }}
-              className="btn-chess-secondary flex-1 flex items-center justify-center gap-1.5 rounded-[6px] py-2.5 text-xs font-bold cursor-pointer"
-            >
-              <RotateCcw className="w-4 h-4" strokeWidth={1.75} />
-              Пройти практику заново
-            </button>
-            <button
-              type="button"
-              onClick={onExit}
-              className="btn-chess-primary flex-1 flex items-center justify-center gap-1.5 rounded-[6px] py-2.5 text-xs font-bold cursor-pointer"
-            >
-              К списку уроков
-              <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
-            </button>
-          </div>
-        </div>
-      </div>
+      <LessonRewardView
+        title={lesson.title}
+        subtitle={lesson.title}
+        accuracy={summaryStats.accuracy}
+        passed={summaryStats.passed}
+        stats={[
+          {
+            label: 'Точность',
+            value: `${summaryStats.accuracy}%`,
+            color: summaryStats.passed ? '#81B64C' : '#F7C631',
+          },
+          {
+            label: 'Выполнено',
+            value: `${summaryStats.passedCount}/${summaryStats.total}`,
+            color: '#FFFFFF',
+          },
+          {
+            label: 'Ошибок',
+            value: `${totalMistakes}`,
+            color: totalMistakes === 0 ? '#81B64C' : '#FF7769',
+          },
+        ]}
+        rows={puzzleScores.map((rec, i) => ({
+          id: rec.puzzleId,
+          label: `${i + 1}. ${rec.label}`,
+          detail: rec.mistakes > 0 ? `Ошибок: ${rec.mistakes}` : undefined,
+          rightText: `${rec.accuracy}%`,
+          tone: rec.accuracy >= 70 ? 'good' : 'warn',
+        }))}
+        primaryLabel="Дальше"
+        onPrimary={onExit}
+        secondaryLabel="Повторить"
+        onSecondary={() => {
+          submittedRef.current = false;
+          setPuzzleScores([]);
+          startPuzzle(0);
+        }}
+      />
     );
   }
 

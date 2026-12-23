@@ -254,3 +254,299 @@ body {
   animation: engineBarSlide 1100ms ease-in-out infinite;
 }
 
+/* =====================================================================
+   Study & Streak GPU-only animations (transform & opacity only)
+   ===================================================================== */
+
+@keyframes studyFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-study-fade-up {
+  animation: studyFadeUp 200ms ease-out both;
+}
+
+@keyframes flameFlicker {
+  0%, 100% {
+    transform: scaleY(1) scaleX(1) translateY(0);
+    opacity: 0.96;
+  }
+  35% {
+    transform: scaleY(1.06) scaleX(0.95) translateY(-1px);
+    opacity: 1;
+  }
+  70% {
+    transform: scaleY(0.95) scaleX(1.03) translateY(0.5px);
+    opacity: 0.9;
+  }
+}
+
+.animate-flame-flicker {
+  transform-origin: 50% 88%;
+  animation: flameFlicker 1.7s ease-in-out infinite;
+}
+
+@keyframes flameFlickerInner {
+  0%, 100% {
+    transform: scaleY(1) translateY(0);
+    opacity: 0.95;
+  }
+  50% {
+    transform: scaleY(1.1) translateY(-1px);
+    opacity: 1;
+  }
+}
+
+.animate-flame-flicker-inner {
+  transform-origin: 50% 88%;
+  animation: flameFlickerInner 1.4s ease-in-out infinite;
+}
+
+@keyframes flameDimPulse {
+  0%, 100% {
+    opacity: 0.65;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.02);
+  }
+}
+
+.animate-flame-dim-pulse {
+  transform-origin: 50% 80%;
+  animation: flameDimPulse 2.4s ease-in-out infinite;
+}
+
+@keyframes flameBurst {
+  0% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.3);
+  }
+  65% {
+    transform: scale(0.94);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.animate-flame-burst {
+  transform-origin: 50% 75%;
+  animation: flameBurst 520ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes sparkFloat {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--spark-x, 12px), var(--spark-y, -22px)) scale(0.2);
+  }
+}
+
+.animate-spark-float {
+  animation: sparkFloat 650ms ease-out forwards;
+}
+
+@keyframes nodePulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.1;
+    transform: scale(1.24);
+  }
+}
+
+.animate-node-pulse {
+  animation: nodePulse 2s ease-out infinite;
+}
+
+@keyframes nodeFloatBubble {
+  0%, 100% {
+    transform: translate(-50%, 0);
+  }
+  50% {
+    transform: translate(-50%, -3px);
+  }
+}
+
+.animate-node-bubble {
+  animation: nodeFloatBubble 1.9s ease-in-out infinite;
+}
+
+@keyframes nodeShake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-6px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(4px);
+  }
+}
+
+.animate-node-shake {
+  animation: nodeShake 340ms ease-out;
+}
+
+@keyframes starPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.2) rotate(-18deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.2) rotate(6deg);
+  }
+  82% {
+    transform: scale(0.95) rotate(-2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.animate-star-pop {
+  animation: starPop 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes confettiFall {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, -12px, 0) rotate(0deg) scale(1);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--confetti-dx, 24px), var(--confetti-dy, 180px), 0) rotate(var(--confetti-rot, 360deg)) scale(0.6);
+  }
+}
+
+.animate-confetti-fall {
+  animation: confettiFall var(--confetti-dur, 1450ms) cubic-bezier(0.25, 0.46, 0.45, 0.94) var(--confetti-delay, 0ms) both;
+}
+
+@keyframes mascotBob {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.animate-mascot-bob {
+  animation: mascotBob 2.6s ease-in-out infinite;
+}
+
+@keyframes mascotCheer {
+  0%, 100% {
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+  25% {
+    transform: translateY(-8px) scale(1.08) rotate(-5deg);
+  }
+  50% {
+    transform: translateY(-2px) scale(1.03) rotate(5deg);
+  }
+  75% {
+    transform: translateY(-6px) scale(1.06) rotate(-3deg);
+  }
+}
+
+.animate-mascot-cheer {
+  animation: mascotCheer 650ms ease-in-out 2;
+}
+
+@keyframes pathDraw {
+  from {
+    stroke-dashoffset: 100;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-path-draw {
+  animation: pathDraw 550ms ease-out both;
+}
+
+@keyframes studyShimmer {
+  0%, 100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
+.animate-study-shimmer {
+  animation: studyShimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes sheetSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-sheet-slide-up {
+  animation: sheetSlideUp 220ms ease-out both;
+}
+
+.study-scroll-container {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-study-fade-up,
+  .animate-flame-flicker,
+  .animate-flame-flicker-inner,
+  .animate-flame-dim-pulse,
+  .animate-flame-burst,
+  .animate-spark-float,
+  .animate-node-pulse,
+  .animate-node-bubble,
+  .animate-node-shake,
+  .animate-star-pop,
+  .animate-confetti-fall,
+  .animate-mascot-bob,
+  .animate-mascot-cheer,
+  .animate-path-draw,
+  .animate-study-shimmer,
+  .animate-sheet-slide-up {
+    animation: none !important;
+  }
+}

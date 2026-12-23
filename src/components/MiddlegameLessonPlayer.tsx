@@ -19,6 +19,7 @@ import { InteractiveBoard } from './InteractiveBoard';
 import { EvalBar } from './EvalBar';
 import { ClassificationBadge } from './ClassificationUI';
 import { MobileBottomSheet } from './MobileBottomSheet';
+import { LessonRewardView } from './LessonRewardView';
 import { useBoardSize } from '../hooks/useBoardSize';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import {
@@ -910,152 +911,57 @@ export const MiddlegameLessonPlayer: React.FC<MiddlegameLessonPlayerProps> = ({
     const isFinalReinforce = phase === 'reinforce_done';
     const reinfExact = reinforceOutcomes.filter((o) => o.verdict === 'exact').length;
     const reinfClose = reinforceOutcomes.filter((o) => o.verdict === 'close').length;
+    const reinfWrong = reinforceOutcomes.filter((o) => o.verdict === 'wrong').length;
     const reinfTotal = Math.max(1, reinforceOutcomes.length);
     const reinfScore = Math.round(
       (reinforceOutcomes.reduce((a, b) => a + b.scorePoints, 0) / reinfTotal) * 100
     );
+    const finalAccuracy = isFinalReinforce ? reinfScore : mainStats.accuracy;
+    const finalPassed = isFinalReinforce ? reinfScore >= 70 : mainStats.passed;
+    const list = isFinalReinforce ? reinforceOutcomes : outcomes;
+    const canReinforce = !isFinalReinforce && lesson.reinforcementPositions.length > 0;
 
     return (
-      <div className="h-full flex flex-col items-center justify-center p-3 overflow-y-auto overscroll-contain">
-        <div className="w-full max-w-[520px] rounded-[8px] bg-[#262421] border border-[#3C3A37] p-4 sm:p-6 space-y-4 animate-fade-slide">
-          <div className="flex items-center justify-between">
-            <button
-              type="button"
-              onClick={onExit}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#BABABA] hover:text-[#FFFFFF] cursor-pointer"
-            >
-              <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
-              К урокам миттельшпиля
-            </button>
-            <span
-              className={`rounded-[4px] px-2 py-0.5 text-[11px] font-bold ${
-                (isFinalReinforce ? reinfScore >= 70 : mainStats.passed)
-                  ? 'bg-[#81B64C]/20 text-[#81B64C]'
-                  : 'bg-[#F7C631]/20 text-[#F7C631]'
-              }`}
-            >
-              {(isFinalReinforce ? reinfScore >= 70 : mainStats.passed)
-                ? 'Урок засчитан (≥ 70%)'
-                : 'Нужно ≥ 70% для зачёта'}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-3.5">
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[8px] bg-[#312E2B] border border-[#3C3A37]">
-              <Trophy
-                className={`w-7 h-7 ${
-                  (isFinalReinforce ? reinfScore >= 70 : mainStats.passed)
-                    ? 'text-[#81B64C]'
-                    : 'text-[#F7C631]'
-                }`}
-                strokeWidth={1.75}
-              />
-            </div>
-            <div>
-              <h2 className="text-[19px] font-bold text-[#FFFFFF]">
-                {isFinalReinforce ? 'Закрепление завершено!' : lesson.title}
-              </h2>
-              <p className="mt-0.5 text-xs text-[#BABABA]">
-                {isFinalReinforce
-                  ? `Результат по ${reinforceOutcomes.length} похожим позициям: ${reinfScore}%`
-                  : mainStats.passed
-                    ? 'Отличный результат! Следующий урок открыт в программе.'
-                    : 'Хорошая тренировка! Закрепи идеи на похожих позициях или повтори урок.'}
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-2">
-            <div className="rounded-[6px] bg-[#312E2B] border border-[#3C3A37] p-2.5 text-center">
-              <div className="text-[11px] text-[#BABABA]">Точность</div>
-              <div className="mt-0.5 font-mono text-[22px] font-bold tabular-nums text-[#FFFFFF]">
-                {isFinalReinforce ? reinfScore : mainStats.accuracy}%
-              </div>
-            </div>
-            <div className="rounded-[6px] bg-[#312E2B] border border-[#3C3A37] p-2.5 text-center">
-              <div className="text-[11px] text-[#BABABA]">Верно / Почти</div>
-              <div className="mt-0.5 font-mono text-[22px] font-bold tabular-nums text-[#81B64C]">
-                {isFinalReinforce
-                  ? reinfExact + reinfClose
-                  : mainStats.exactCount + mainStats.closeCount}
-                /{isFinalReinforce ? reinforceOutcomes.length : mainStats.total}
-              </div>
-            </div>
-            <div className="rounded-[6px] bg-[#312E2B] border border-[#3C3A37] p-2.5 text-center">
-              <div className="text-[11px] text-[#BABABA]">Ошибок</div>
-              <div className="mt-0.5 font-mono text-[22px] font-bold tabular-nums text-[#FF7769]">
-                {isFinalReinforce
-                  ? reinforceOutcomes.filter((o) => o.verdict === 'wrong').length
-                  : mainStats.wrongCount}
-              </div>
-            </div>
-          </div>
-
-          {/* Outcome list */}
-          <div className="space-y-1.5 max-h-[170px] overflow-y-auto overscroll-contain pr-1">
-            {(isFinalReinforce ? reinforceOutcomes : outcomes).map((item, idx) => (
-              <div
-                key={item.id}
-                className="flex items-center justify-between gap-2 rounded-[5px] bg-[#312E2B] border border-[#3C3A37] px-3 py-1.5 text-xs"
-              >
-                <span className="text-[#BABABA]">Позиция {idx + 1}</span>
-                <div className="flex items-center gap-2 font-mono">
-                  <span className="text-[#FFFFFF]">Ты: {item.playedSan}</span>
-                  {item.verdict !== 'exact' && (
-                    <span className="text-[#81B64C]">Лучше: {item.bestSan}</span>
-                  )}
-                  <span
-                    className={`font-sans font-bold ${
-                      item.verdict === 'exact'
-                        ? 'text-[#81B64C]'
-                        : item.verdict === 'close'
-                          ? 'text-[#F7C631]'
-                          : 'text-[#FF7769]'
-                    }`}
-                  >
-                    {item.verdict === 'exact'
-                      ? 'Верно'
-                      : item.verdict === 'close'
-                        ? 'Почти'
-                        : 'Неверно'}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-2 pt-1">
-            {!isFinalReinforce && lesson.reinforcementPositions.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setReinforceOutcomes([]);
-                  void loadReinforcementAt(0);
-                }}
-                className="btn-chess-primary flex-1 flex items-center justify-center gap-2 rounded-[6px] py-2.5 px-3 text-xs font-bold cursor-pointer"
-              >
-                <Target className="w-4 h-4" strokeWidth={1.75} />
-                Закрепить ({lesson.reinforcementPositions.length} похожие позиции)
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleRestartLesson}
-              className="btn-chess-secondary flex items-center justify-center gap-1.5 rounded-[6px] py-2.5 px-3 text-xs font-bold cursor-pointer"
-            >
-              <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
-              Пройти заново
-            </button>
-            <button
-              type="button"
-              onClick={onExit}
-              className="btn-chess-secondary flex items-center justify-center gap-1.5 rounded-[6px] py-2.5 px-3 text-xs font-bold cursor-pointer"
-            >
-              К урокам
-            </button>
-          </div>
-        </div>
-      </div>
+      <LessonRewardView
+        title={isFinalReinforce ? 'Закрепление завершено' : lesson.title}
+        subtitle={lesson.title}
+        accuracy={finalAccuracy}
+        passed={finalPassed}
+        stats={[
+          { label: 'Точность', value: `${finalAccuracy}%`, color: finalPassed ? '#81B64C' : '#F7C631' },
+          {
+            label: 'Верно',
+            value: `${isFinalReinforce ? reinfExact + reinfClose : mainStats.exactCount + mainStats.closeCount}/${isFinalReinforce ? reinforceOutcomes.length : mainStats.total}`,
+            color: '#81B64C',
+          },
+          {
+            label: 'Ошибок',
+            value: `${isFinalReinforce ? reinfWrong : mainStats.wrongCount}`,
+            color: '#FF7769',
+          },
+        ]}
+        rows={list.map((item, idx) => ({
+          id: item.id,
+          label: `Позиция ${idx + 1}`,
+          detail: item.verdict === 'exact' ? item.playedSan : `${item.playedSan} → ${item.bestSan}`,
+          rightText:
+            item.verdict === 'exact' ? 'Верно' : item.verdict === 'close' ? 'Почти' : 'Ошибка',
+          tone: item.verdict === 'exact' ? 'good' : item.verdict === 'close' ? 'warn' : 'bad',
+        }))}
+        primaryLabel={canReinforce ? 'Дальше: закрепление' : 'Дальше'}
+        onPrimary={() => {
+          if (canReinforce) {
+            setReinforceOutcomes([]);
+            void loadReinforcementAt(0);
+          } else {
+            onExit();
+          }
+        }}
+        secondaryLabel="Повторить"
+        onSecondary={handleRestartLesson}
+        tertiaryLabel={canReinforce ? 'К урокам' : undefined}
+        onTertiary={canReinforce ? onExit : undefined}
+      />
     );
   }
 

@@ -192,6 +192,8 @@ export interface DailyStreakState {
   currentStreak: number;
   lastActiveDate: string; // YYYY-MM-DD local
   totalActiveDays: number;
+  bestStreak?: number;
+  activeDates?: string[]; // YYYY-MM-DD local, last 30 days
 }
 
 export interface UserProgressStore {
@@ -208,6 +210,8 @@ export interface UserProgressStore {
   preferredBotLevel: number;
   preferredStudyColor: PieceColor;
   unlockAllLessons?: boolean;
+  mascotEnabled?: boolean;
+  studyOnboardingDone?: boolean;
 }
 
 

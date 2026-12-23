@@ -17,8 +17,8 @@ import {
   Footprints,
   HelpCircle,
   Layers,
-  Lock,
   Map as MapIcon,
+  Play,
   Repeat,
   RotateCcw,
   Scale,
@@ -26,16 +26,17 @@ import {
   Shield,
   ShieldCheck,
   Shuffle,
+  SlidersHorizontal,
   Sparkles,
   Split,
   Swords,
   Target,
   Trophy,
   Wind,
+  X,
   Zap,
 } from 'lucide-react';
 import type {
-  DifficultyLevel,
   LessonBranch,
   LessonDefinition,
   PieceColor,
@@ -59,7 +60,12 @@ import { InteractiveBoard } from './InteractiveBoard';
 import { MiddlegameLessonPlayer } from './MiddlegameLessonPlayer';
 import { EndgameLessonPlayer } from './EndgameLessonPlayer';
 import { StreakWidget } from './StreakWidget';
+import { OpeningMiniBoard } from './OpeningMiniBoard';
+import { StudyPath, type PathLessonItem } from './StudyPath';
+import { ChessMascot } from './ChessMascot';
+import { StudyOnboarding } from './StudyOnboarding';
 import { useBoardSize } from '../hooks/useBoardSize';
+import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import { analysisEngine } from '../engine/analysisEngine';
 import { formatEval } from '../engine/classification';
 import { callGemini } from '../utils/aiExplain';
@@ -91,16 +97,71 @@ interface StudyModeProps {
     }
   ) => void;
   onLessonViewportLockChange?: (locked: boolean) => void;
+  onDismissOnboarding?: () => void;
 }
 
 type SectionTab = 'openings' | 'middlegame' | 'endgame';
 type OpeningsSubTab = 'openings' | 'sacrifices';
 type DifficultyFilter = 'Все' | 'Новичок' | 'Средний' | 'Продвинутый';
 
-function difficultyMeta(diff: DifficultyLevel): { label: string; color: string } {
-  if (diff === 'beginner') return { label: 'Новичок', color: '#96BC4B' };
-  if (diff === 'intermediate') return { label: 'Средний', color: '#F7C631' };
-  return { label: 'Продвинутый', color: '#E58F2A' };
+function openingDiffDots(difficulty: LessonDefinition['difficulty']): { filled: number; color: string } {
+  if (difficulty === 'Новичок') return { filled: 1, color: '#81B64C' };
+  if (difficulty === 'Средний') return { filled: 2, color: '#F7C631' };
+  return { filled: 3, color: '#E58F2A' };
+}
+
+function PawnGlyph({ color }: { color: PieceColor }) {
+  return (
+    <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
+      <circle
+        cx="12"
+        cy="7"
+        r="3.6"
+        fill={color === 'w' ? '#FFFFFF' : '#262421'}
+        stroke={color === 'w' ? '#262421' : '#FFFFFF'}
+        strokeWidth="1.6"
+      />
+      <path
+        d="M8.5 13 C8.5 10.6, 15.5 10.6, 15.5 13 L14.4 17.6 L17.4 20 H6.6 L9.6 17.6 Z"
+        fill={color === 'w' ? '#FFFFFF' : '#262421'}
+        stroke={color === 'w' ? '#262421' : '#FFFFFF'}
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function CircularProgressRing({ pct }: { pct: number }) {
+  const r = 13;
+  const c = 2 * Math.PI * r;
+  const offset = c - (Math.min(100, Math.max(0, pct)) / 100) * c;
+  return (
+    <div
+      className="relative flex h-8 w-8 items-center justify-center rounded-full bg-[#262421]/90 backdrop-blur-[2px] border border-[#3C3A37]/80"
+      title={`${pct}%`}
+      aria-label={`Прогресс ${pct}%`}
+    >
+      <svg className="h-8 w-8 -rotate-90" viewBox="0 0 32 32">
+        <circle cx="16" cy="16" r={r} fill="none" stroke="#3C3A37" strokeWidth="3" />
+        <circle
+          cx="16"
+          cy="16"
+          r={r}
+          fill="none"
+          stroke={pct === 100 ? '#F7C631' : '#81B64C'}
+          strokeWidth="3"
+          strokeDasharray={c}
+          strokeDashoffset={offset}
+          strokeLinecap="round"
+          className="transition-all duration-300 ease-out"
+        />
+      </svg>
+      <span className="absolute font-mono text-[9px] font-bold text-[#FFFFFF] tabular-nums">
+        {pct}
+      </span>
+    </div>
+  );
 }
 
 function MiddlegameIcon({ name, className }: { name: MiddlegameLessonSpec['iconName']; className?: string }) {
@@ -175,18 +236,30 @@ export const StudyMode: React.FC<StudyModeProps> = ({
   onCompleteSacrifice,
   onRecordStudyAttempt,
   onLessonViewportLockChange,
+  onDismissOnboarding,
 }) => {
+  const { isMobile } = useIsMobileViewport();
   const selectedColor: PieceColor = progress.preferredStudyColor;
   const [sectionTab, setSectionTab] = useState<SectionTab>('openings');
   const [openingsSubTab, setOpeningsSubTab] = useState<OpeningsSubTab>('openings');
   const [searchQuery, setSearchQuery] = useState('');
   const [difficultyFilter, setDifficultyFilter] = useState<DifficultyFilter>('Все');
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [detailOpening, setDetailOpening] = useState<LessonDefinition | null>(null);
+  const [detailOpeningColor, setDetailOpeningColor] = useState<PieceColor>(selectedColor);
+  const [detailBranchIdx, setDetailBranchIdx] = useState(0);
+  const [mascotCheer, setMascotCheer] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(() => !progress.studyOnboardingDone);
+
+  useEffect(() => {
+    setShowOnboarding(!progress.studyOnboardingDone);
+  }, [progress.studyOnboardingDone]);
 
   const [activeMiddlegameLesson, setActiveMiddlegameLesson] =
     useState<MiddlegameLessonSpec | null>(null);
   const [activeEndgameLesson, setActiveEndgameLesson] =
     useState<EndgameLessonSpec | null>(null);
-  const [catalogNotice, setCatalogNotice] = useState<string | null>(null);
+  const [, setCatalogNotice] = useState<string | null>(null);
 
   const [activeLesson, setActiveLesson] = useState<LessonDefinition | null>(null);
   const [activeColor, setActiveColor] = useState<PieceColor>(selectedColor);
@@ -1028,7 +1101,13 @@ export const StudyMode: React.FC<StudyModeProps> = ({
       computedAccuracy: t.attempts > 0 ? Math.round((t.correct / t.attempts) * 100) : 0,
     }))
     .filter((t) => t.attempts > 0 && t.computedAccuracy < 75);
-  const streakDays = progress.dailyStreak?.currentStreak ?? 0;
+  const streakState = progress.dailyStreak ?? {
+    currentStreak: 0,
+    lastActiveDate: '',
+    totalActiveDays: 0,
+    bestStreak: 0,
+    activeDates: [],
+  };
 
   const handleOpenTopicForReview = (topicId: string) => {
     const mgMatch = MIDDLEGAME_LESSONS.find((l) => l.topicId === topicId && l.isInteractive);
@@ -1046,674 +1125,669 @@ export const StudyMode: React.FC<StudyModeProps> = ({
     setSectionTab('endgame');
   };
 
+  const tabIndex = sectionTab === 'openings' ? 0 : sectionTab === 'middlegame' ? 1 : 2;
+  const activeFiltersCount = (searchQuery.trim() ? 1 : 0) + (difficultyFilter !== 'Все' ? 1 : 0);
+
+  const middlegamePathItems: PathLessonItem[] = MIDDLEGAME_LESSONS.map((lesson, idx) => {
+    const entry = progress.middlegameLessons?.[lesson.id];
+    const prevEntry =
+      idx > 0 ? progress.middlegameLessons?.[MIDDLEGAME_LESSONS[idx - 1].id] : null;
+    const unlockedByScore = idx === 0 || Boolean(prevEntry && prevEntry.bestAccuracy >= 70);
+    return {
+      id: lesson.id,
+      order: lesson.order,
+      title: lesson.title,
+      description: lesson.subtitle,
+      difficulty: lesson.difficulty,
+      estimatedMinutes: lesson.estimatedMinutes,
+      trainerLabel: lesson.trainerLabel,
+      bestAccuracy: entry?.bestAccuracy ?? 0,
+      completed: Boolean(entry?.completed),
+      unlocked: Boolean(progress.unlockAllLessons || unlockedByScore),
+      isInteractive: lesson.isInteractive,
+      icon: <MiddlegameIcon name={lesson.iconName} className="w-7 h-7" />,
+    };
+  });
+
+  const endgamePathItems: PathLessonItem[] = ENDGAME_LESSONS.map((lesson, idx) => {
+    const entry = progress.endgameLessons?.[lesson.id];
+    const prevEntry = idx > 0 ? progress.endgameLessons?.[ENDGAME_LESSONS[idx - 1].id] : null;
+    const unlockedByScore = idx === 0 || Boolean(prevEntry && prevEntry.bestAccuracy >= 70);
+    return {
+      id: lesson.id,
+      order: lesson.order,
+      title: lesson.title,
+      description: lesson.subtitle,
+      difficulty: lesson.difficulty,
+      estimatedMinutes: 5,
+      trainerLabel: lesson.targetOutcome === 'win' ? 'Победа' : 'Ничья',
+      bestAccuracy: entry?.bestAccuracy ?? 0,
+      completed: Boolean(entry?.completed),
+      unlocked: Boolean(progress.unlockAllLessons || unlockedByScore),
+      isInteractive: lesson.isInteractive,
+      icon: <EndgameIcon name={lesson.iconName} className="w-7 h-7" />,
+    };
+  });
+
+  const mascotTip =
+    sectionTab === 'openings'
+      ? 'Выбери дебют и нажми «Учить»!'
+      : sectionTab === 'middlegame'
+        ? 'Нажми на зелёный кружок на дорожке!'
+        : 'Тренируй важные эндшпили по шагам!';
+
+  const openOpeningDetail = (lesson: LessonDefinition) => {
+    chessSounds.uiClick();
+    setDetailOpening(lesson);
+    setDetailOpeningColor(lesson.playableColors.includes(selectedColor) ? selectedColor : lesson.playableColors[0]);
+    setDetailBranchIdx(0);
+  };
+
   return (
-    <div className="space-y-4">
-      {/* Header + 3 Main Section Tabs + Side Switcher */}
-      <div className="flex flex-col gap-3 pb-3 border-b border-[#3C3A37]">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div>
-            <h1 className="text-[20px] font-bold text-[#FFFFFF]">Учёба</h1>
-            <p className="mt-0.5 text-xs text-[#BABABA]">
-              Дебюты, реальные партии миттельшпиля и ключевые эндшпили.
-            </p>
-          </div>
+    <div className="space-y-4 pb-20 lg:pb-8">
+      {/* Clean Header: 24px Title + Streak Widget + Pawn Side Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-[24px] font-bold tracking-tight text-[#FFFFFF]">Учёба</h1>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            <StreakWidget currentStreak={streakDays} />
-
-            {sectionTab === 'openings' && (
-              <div
-                role="group"
-                aria-label="Выбор стороны"
-                className="inline-flex items-center gap-1 p-1 rounded-[6px] bg-[#262421] border border-[#3C3A37]"
+        <div className="flex items-center gap-2.5 flex-wrap">
+          {sectionTab === 'openings' && (
+            <div
+              role="group"
+              aria-label="Выбор стороны"
+              className="inline-flex items-center gap-1 rounded-[12px] bg-[#262421] border border-[#3C3A37] p-1 min-h-[48px]"
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  chessSounds.uiClick();
+                  onStudyColorChange('w');
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-[8px] px-3 py-2 text-[14px] font-bold transition-[background-color,color,transform] duration-150 active:scale-[0.97] whitespace-nowrap cursor-pointer ${
+                  selectedColor === 'w'
+                    ? 'bg-[#81B64C] text-[#FFFFFF]'
+                    : 'text-[#BABABA] hover:text-[#FFFFFF]'
+                }`}
               >
-                <button
-                  type="button"
-                  onClick={() => onStudyColorChange('w')}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[5px] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                    selectedColor === 'w'
-                      ? 'bg-[#81B64C] text-[#FFFFFF]'
-                      : 'text-[#BABABA] hover:text-[#FFFFFF]'
-                  }`}
-                >
-                  <Circle
-                    className="w-2.5 h-2.5 fill-[#FFFFFF] text-[#FFFFFF]"
-                    strokeWidth={1.75}
-                  />
-                  Белые
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onStudyColorChange('b')}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[5px] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                    selectedColor === 'b'
-                      ? 'bg-[#81B64C] text-[#FFFFFF]'
-                      : 'text-[#BABABA] hover:text-[#FFFFFF]'
-                  }`}
-                >
-                  <Circle
-                    className={`w-2.5 h-2.5 ${
-                      selectedColor === 'b'
-                        ? 'fill-[#262421] text-[#FFFFFF]'
-                        : 'fill-[#262421] text-[#BABABA]'
-                    }`}
-                    strokeWidth={1.75}
-                  />
-                  Чёрные
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
+                <PawnGlyph color="w" />
+                Белые
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  chessSounds.uiClick();
+                  onStudyColorChange('b');
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-[8px] px-3 py-2 text-[14px] font-bold transition-[background-color,color,transform] duration-150 active:scale-[0.97] whitespace-nowrap cursor-pointer ${
+                  selectedColor === 'b'
+                    ? 'bg-[#81B64C] text-[#FFFFFF]'
+                    : 'text-[#BABABA] hover:text-[#FFFFFF]'
+                }`}
+              >
+                <PawnGlyph color="b" />
+                Чёрные
+              </button>
+            </div>
+          )}
 
-        {/* 3 Top Section Tabs: Дебюты | Миттельшпиль | Эндшпиль */}
-        <div
-          role="tablist"
-          aria-label="Разделы обучения"
-          className="grid grid-cols-3 gap-1 p-1 rounded-[6px] bg-[#262421] border border-[#3C3A37]"
-        >
+          <StreakWidget streak={streakState} />
+        </div>
+      </div>
+
+      {/* Sticky 3 Section Tabs with Line Icons & Sliding Green Underline */}
+      <div className="sticky top-0 z-20 -mx-2 px-2 sm:mx-0 sm:px-0 bg-[#312E2B]/95 backdrop-blur-sm border-b border-[#3C3A37]">
+        <div role="tablist" aria-label="Разделы обучения" className="relative grid grid-cols-3">
           {(
             [
-              { id: 'openings', label: 'Дебюты' },
-              { id: 'middlegame', label: 'Миттельшпиль' },
-              { id: 'endgame', label: 'Эндшпиль' },
+              { id: 'openings', label: 'Дебюты', Icon: BookOpen },
+              { id: 'middlegame', label: 'Миттельшпиль', Icon: Swords },
+              { id: 'endgame', label: 'Эндшпиль', Icon: Crown },
             ] as const
-          ).map((item) => {
-            const active = sectionTab === item.id;
+          ).map(({ id, label, Icon }) => {
+            const active = sectionTab === id;
             return (
               <button
-                key={item.id}
+                key={id}
                 type="button"
                 role="tab"
                 aria-selected={active}
                 onClick={() => {
-                  setSectionTab(item.id);
-                  setCatalogNotice(null);
+                  if (sectionTab !== id) {
+                    chessSounds.uiClick();
+                    setSectionTab(id);
+                    setCatalogNotice(null);
+                  }
                 }}
-                className={`rounded-[5px] py-2 px-2 text-xs sm:text-[13px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                  active
-                    ? 'bg-[#81B64C] text-[#FFFFFF]'
-                    : 'text-[#BABABA] hover:text-[#FFFFFF] hover:bg-[#312E2B]'
+                className={`flex min-h-[52px] items-center justify-center gap-2 px-2 text-[14px] sm:text-[15px] font-bold transition-colors duration-150 whitespace-nowrap cursor-pointer ${
+                  active ? 'text-[#FFFFFF]' : 'text-[#BABABA] hover:text-[#FFFFFF]'
                 }`}
               >
-                {item.label}
+                <Icon
+                  className={`w-5 h-5 shrink-0 transition-colors ${
+                    active ? 'text-[#81B64C]' : 'text-[#8E8A84]'
+                  }`}
+                  strokeWidth={1.9}
+                />
+                <span className="truncate">{label}</span>
               </button>
             );
           })}
+
+          {/* Sliding Green Underline */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute bottom-0 left-0 h-[3px] w-1/3 rounded-t-full bg-[#81B64C] transition-transform duration-200 ease-out"
+            style={{ transform: `translateX(${tabIndex * 100}%)` }}
+          />
         </div>
       </div>
 
-      {/* Weak topics strip (if any topics < 75%) */}
+      {/* Compact Weak Topics Strip */}
       {weakTopics.length > 0 && (
-        <div className="rounded-[6px] bg-[#262421] border border-[#F7C631]/40 px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="space-y-0.5">
-            <div className="text-xs font-bold text-[#F7C631]">Слабые темы (точность &lt; 75%)</div>
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#FFFFFF]">
-              {weakTopics.map((wt) => (
-                <span
-                  key={wt.topicId}
-                  className="inline-flex items-center gap-1.5 rounded-[4px] bg-[#312E2B] border border-[#3C3A37] px-2 py-0.5"
-                >
-                  <span>{wt.topicLabel}</span>
-                  <span className="font-mono font-bold text-[#FF7769]">{wt.computedAccuracy}%</span>
-                </span>
-              ))}
-            </div>
+        <div className="rounded-[12px] bg-[#262421] border border-[#F7C631]/40 px-4 py-3 flex items-center justify-between gap-3 animate-study-fade-up">
+          <div className="min-w-0 flex items-center gap-2 flex-wrap">
+            <span className="text-[13px] font-bold text-[#F7C631]">Повторить:</span>
+            {weakTopics.slice(0, 2).map((wt) => (
+              <span
+                key={wt.topicId}
+                className="text-[13px] font-semibold text-[#FFFFFF]"
+              >
+                {wt.topicLabel}{' '}
+                <span className="font-mono text-[#FF7769]">{wt.computedAccuracy}%</span>
+              </span>
+            ))}
           </div>
           <button
             type="button"
-            onClick={() => handleOpenTopicForReview(weakTopics[0].topicId)}
-            className="btn-chess-primary shrink-0 rounded-[5px] px-3 py-1.5 text-xs font-bold cursor-pointer self-start sm:self-auto"
+            onClick={() => {
+              chessSounds.uiClick();
+              handleOpenTopicForReview(weakTopics[0].topicId);
+            }}
+            className="btn-chess-secondary shrink-0 min-h-[40px] rounded-[8px] px-3 text-[13px] font-bold cursor-pointer"
           >
             Повторить
           </button>
         </div>
       )}
 
-      {catalogNotice && (
-        <div className="rounded-[6px] bg-[#262421] border border-[#81B64C]/50 px-3 py-2 flex items-center justify-between gap-2 text-xs text-[#FFFFFF] animate-fade-slide">
-          <span>{catalogNotice}</span>
-          <button
-            type="button"
-            onClick={() => setCatalogNotice(null)}
-            className="text-[#BABABA] hover:text-[#FFFFFF] font-bold cursor-pointer"
-          >
-            Скрыть
-          </button>
-        </div>
-      )}
-
-      {/* ───────── SECTION 2: MIDDLEGAME ───────── */}
+      {/* ───────── SECTION 2: MIDDLEGAME PATH ───────── */}
       {sectionTab === 'middlegame' && (
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2 text-xs text-[#BABABA]">
-            <span>Следующий урок открывается при прохождении предыдущего от 70% и выше.</span>
-            <span className="font-mono shrink-0">
-              {MIDDLEGAME_LESSONS.filter((l) => progress.middlegameLessons?.[l.id]?.completed).length}/
-              {MIDDLEGAME_LESSONS.length}
-            </span>
-          </div>
-
-          <div className="space-y-1.5">
-            {MIDDLEGAME_LESSONS.map((lesson, idx) => {
-              const entry = progress.middlegameLessons?.[lesson.id];
-              const pct = entry?.bestAccuracy ?? 0;
-              const prevEntry =
-                idx > 0 ? progress.middlegameLessons?.[MIDDLEGAME_LESSONS[idx - 1].id] : null;
-              const unlockedByScore = idx === 0 || Boolean(prevEntry && prevEntry.bestAccuracy >= 70);
-              const isLocked = !progress.unlockAllLessons && !unlockedByScore;
-              const diff = difficultyMeta(lesson.difficulty);
-
-              return (
-                <div
-                  key={lesson.id}
-                  onClick={() => {
-                    if (isLocked) {
-                      setCatalogNotice(
-                        `Урок «${lesson.title}» заблокирован. Пройдите предыдущий урок на 70% и выше (или включите «Открыть все уроки» в Настройках).`
-                      );
-                      return;
-                    }
-                    setCatalogNotice(null);
-                    setActiveMiddlegameLesson(lesson);
-                  }}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      if (!isLocked) {
-                        setActiveMiddlegameLesson(lesson);
-                      }
-                    }
-                  }}
-                  className={`rounded-[6px] border px-3.5 py-3 flex flex-col sm:flex-row sm:items-center gap-3 transition-colors cursor-pointer ${
-                    isLocked
-                      ? 'bg-[#262421]/65 border-[#3C3A37]/70 opacity-75 hover:opacity-90'
-                      : 'bg-[#262421] hover:bg-[#2E2C29] border-[#3C3A37]'
-                  }`}
-                >
-                  {/* Icon */}
-                  <div
-                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[6px] border border-[#3C3A37] bg-[#312E2B]"
-                    style={{
-                      color: isLocked
-                        ? '#7B7872'
-                        : entry?.completed
-                          ? '#F7C631'
-                          : '#81B64C',
-                    }}
-                  >
-                    {isLocked ? (
-                      <Lock className="w-5 h-5" strokeWidth={1.75} />
-                    ) : entry?.completed ? (
-                      <Trophy className="w-6 h-6" strokeWidth={1.75} />
-                    ) : (
-                      <MiddlegameIcon name={lesson.iconName} className="w-6 h-6" />
-                    )}
-                  </div>
-
-                  {/* Middle: Title + difficulty + progress */}
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                        <span className="font-mono text-[11px] font-bold text-[#BABABA]">
-                          #{lesson.order}
-                        </span>
-                        <h3 className="text-[15px] font-bold text-[#FFFFFF] truncate">
-                          {lesson.title}
-                        </h3>
-                        <span style={{ color: diff.color }} className="text-[11px] font-bold">
-                          {diff.label}
-                        </span>
-                        <span className="text-[11px] text-[#BABABA]">
-                          · ~{lesson.estimatedMinutes} мин
-                        </span>
-                        {lesson.trainerLabel && (
-                          <span className="text-[11px] font-semibold text-[#81B64C]">
-                            · {lesson.trainerLabel}
-                          </span>
-                        )}
-                      </div>
-                      <span className="font-mono text-[11px] font-bold tabular-nums text-[#BABABA] shrink-0">
-                        {pct}%
-                      </span>
-                    </div>
-
-                    <p className="text-xs text-[#BABABA] truncate">{lesson.subtitle}</p>
-
-                    <div className="h-1.5 w-full rounded-[2px] bg-[#312E2B] overflow-hidden">
-                      <div
-                        className="h-full bg-[#81B64C] transition-all duration-300"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Action CTA */}
-                  <div className="shrink-0 sm:pl-2">
-                    {isLocked ? (
-                      <span className="inline-flex items-center gap-1 rounded-[5px] bg-[#312E2B] border border-[#3C3A37] px-2.5 py-1.5 text-xs font-bold text-[#BABABA]">
-                        <Lock className="w-3.5 h-3.5" strokeWidth={1.75} />
-                        Закрыто
-                      </span>
-                    ) : (
-                      <span className="btn-chess-primary inline-flex items-center gap-1 rounded-[5px] px-3 py-1.5 text-xs font-bold">
-                        {entry?.completed ? 'Повторить' : 'Начать'}
-                        <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.75} />
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+        <div key="tab-mg" className="animate-study-fade-up">
+          <StudyPath
+            items={middlegamePathItems}
+            isMobile={isMobile}
+            onStartLesson={(id) => {
+              const found = MIDDLEGAME_LESSONS.find((l) => l.id === id);
+              if (found) {
+                setMascotCheer(true);
+                window.setTimeout(() => setMascotCheer(false), 1200);
+                setActiveMiddlegameLesson(found);
+              }
+            }}
+          />
         </div>
       )}
 
-      {/* ───────── SECTION 3: ENDGAME ───────── */}
+      {/* ───────── SECTION 3: ENDGAME PATH ───────── */}
       {sectionTab === 'endgame' && (
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2 text-xs text-[#BABABA]">
-            <span>Следующий урок открывается при прохождении предыдущего от 70% и выше.</span>
-            <span className="font-mono shrink-0">
-              {ENDGAME_LESSONS.filter((l) => progress.endgameLessons?.[l.id]?.completed).length}/
-              {ENDGAME_LESSONS.length}
-            </span>
-          </div>
-
-          <div className="space-y-1.5">
-            {ENDGAME_LESSONS.map((lesson, idx) => {
-              const entry = progress.endgameLessons?.[lesson.id];
-              const pct = entry?.bestAccuracy ?? 0;
-              const prevEntry =
-                idx > 0 ? progress.endgameLessons?.[ENDGAME_LESSONS[idx - 1].id] : null;
-              const unlockedByScore = idx === 0 || Boolean(prevEntry && prevEntry.bestAccuracy >= 70);
-              const isLocked = !progress.unlockAllLessons && !unlockedByScore;
-              const diff = difficultyMeta(lesson.difficulty);
-
-              return (
-                <div
-                  key={lesson.id}
-                  onClick={() => {
-                    if (isLocked) {
-                      setCatalogNotice(
-                        `Эндшпиль «${lesson.title}» откроется после прохождения предыдущей темы на 70% и выше (или включите «Открыть все уроки» в Настройках).`
-                      );
-                      return;
-                    }
-                    if (!lesson.isInteractive) {
-                      setCatalogNotice(`Урок «${lesson.title}» скоро будет доступен.`);
-                      return;
-                    }
-                    setCatalogNotice(null);
-                    setActiveEndgameLesson(lesson);
-                  }}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      if (!isLocked && lesson.isInteractive) {
-                        setActiveEndgameLesson(lesson);
-                      }
-                    }
-                  }}
-                  className={`rounded-[6px] border px-3.5 py-3 flex flex-col sm:flex-row sm:items-center gap-3 transition-colors cursor-pointer ${
-                    isLocked
-                      ? 'bg-[#262421]/65 border-[#3C3A37]/70 opacity-75 hover:opacity-90'
-                      : 'bg-[#262421] hover:bg-[#2E2C29] border-[#3C3A37]'
-                  }`}
-                >
-                  <div
-                    className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[6px] border border-[#3C3A37] bg-[#312E2B]"
-                    style={{
-                      color: isLocked ? '#7B7872' : entry?.completed ? '#F7C631' : '#81B64C',
-                    }}
-                  >
-                    {isLocked ? (
-                      <Lock className="w-5 h-5" strokeWidth={1.75} />
-                    ) : entry?.completed ? (
-                      <Trophy className="w-6 h-6" strokeWidth={1.75} />
-                    ) : (
-                      <EndgameIcon name={lesson.iconName} className="w-6 h-6" />
-                    )}
-                  </div>
-
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                        <span className="font-mono text-[11px] font-bold text-[#BABABA]">
-                          #{lesson.order}
-                        </span>
-                        <h3 className="text-[15px] font-bold text-[#FFFFFF] truncate">
-                          {lesson.title}
-                        </h3>
-                        <span style={{ color: diff.color }} className="text-[11px] font-bold">
-                          {diff.label}
-                        </span>
-                        <span className="text-[11px] text-[#BABABA]">
-                          · Цель: {lesson.targetOutcome === 'win' ? 'победа' : 'ничья'}
-                        </span>
-                      </div>
-                      <span className="font-mono text-[11px] font-bold tabular-nums text-[#BABABA] shrink-0">
-                        {pct}%
-                      </span>
-                    </div>
-
-                    <p className="text-xs text-[#BABABA] truncate">{lesson.subtitle}</p>
-
-                    <div className="h-1.5 w-full rounded-[2px] bg-[#312E2B] overflow-hidden">
-                      <div
-                        className="h-full bg-[#81B64C] transition-all duration-300"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="shrink-0 sm:pl-2">
-                    {isLocked ? (
-                      <span className="inline-flex items-center gap-1 rounded-[5px] bg-[#312E2B] border border-[#3C3A37] px-2.5 py-1.5 text-xs font-bold text-[#BABABA]">
-                        <Lock className="w-3.5 h-3.5" strokeWidth={1.75} />
-                        Закрыто
-                      </span>
-                    ) : !lesson.isInteractive ? (
-                      <span className="btn-chess-secondary inline-flex items-center gap-1 rounded-[5px] px-3 py-1.5 text-xs font-bold">
-                        Скоро
-                      </span>
-                    ) : (
-                      <span className="btn-chess-primary inline-flex items-center gap-1 rounded-[5px] px-3 py-1.5 text-xs font-bold">
-                        {entry?.completed ? 'Повторить' : 'Начать'}
-                        <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.75} />
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+        <div key="tab-eg" className="animate-study-fade-up">
+          <StudyPath
+            items={endgamePathItems}
+            isMobile={isMobile}
+            onStartLesson={(id) => {
+              const found = ENDGAME_LESSONS.find((l) => l.id === id);
+              if (found && found.isInteractive) {
+                setMascotCheer(true);
+                window.setTimeout(() => setMascotCheer(false), 1200);
+                setActiveEndgameLesson(found);
+              }
+            }}
+          />
         </div>
       )}
 
-      {/* ───────── SECTION 1: OPENINGS & SACRIFICES ───────── */}
+      {/* ───────── SECTION 1: OPENINGS MINI-BOARD GRID & SACRIFICES ───────── */}
       {sectionTab === 'openings' && (
-        <>
-          {/* Sub-Tabs + Search + Difficulty Filter */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5">
-            <div className="inline-flex items-center gap-1 p-0.5 rounded-[5px] bg-[#262421] border border-[#3C3A37] self-start">
+        <div key="tab-op" className="space-y-4 animate-study-fade-up">
+          {/* Compact Sub-Toggle + Collapsible Filters Icon Button */}
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="inline-flex items-center gap-1 rounded-[10px] bg-[#262421] border border-[#3C3A37] p-1">
               <button
                 type="button"
-                onClick={() => setOpeningsSubTab('openings')}
-                className={`px-3 py-1.5 rounded-[4px] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                onClick={() => {
+                  chessSounds.uiClick();
+                  setOpeningsSubTab('openings');
+                }}
+                className={`min-h-[38px] rounded-[7px] px-3 text-[13px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
                   openingsSubTab === 'openings'
                     ? 'bg-[#3C3A37] text-[#FFFFFF]'
                     : 'text-[#BABABA] hover:text-[#FFFFFF]'
                 }`}
               >
-                Дебюты и гамбиты ({openingsForColor.length})
+                Дебюты
               </button>
               <button
                 type="button"
-                onClick={() => setOpeningsSubTab('sacrifices')}
-                className={`px-3 py-1.5 rounded-[4px] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                onClick={() => {
+                  chessSounds.uiClick();
+                  setOpeningsSubTab('sacrifices');
+                }}
+                className={`min-h-[38px] rounded-[7px] px-3 text-[13px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
                   openingsSubTab === 'sacrifices'
                     ? 'bg-[#3C3A37] text-[#FFFFFF]'
                     : 'text-[#BABABA] hover:text-[#FFFFFF]'
                 }`}
               >
-                Жертвы фигур ({sacrificesForColor.length})
+                Жертвы
               </button>
             </div>
 
             {openingsSubTab === 'openings' && (
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                <div className="relative">
-                  <Search
-                    className="w-3.5 h-3.5 text-[#BABABA] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                    strokeWidth={1.75}
-                  />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Поиск по названию…"
-                    className="w-full sm:w-[200px] rounded-[5px] bg-[#262421] border border-[#3C3A37] pl-8 pr-2.5 py-1.5 text-xs text-[#FFFFFF] placeholder:text-[#BABABA]/60 focus:outline-none focus:border-[#81B64C]"
-                  />
+              <button
+                type="button"
+                onClick={() => {
+                  chessSounds.uiClick();
+                  setFiltersOpen((v) => !v);
+                }}
+                aria-expanded={filtersOpen}
+                className={`inline-flex min-h-[46px] items-center gap-2 rounded-[10px] border px-3.5 text-[14px] font-bold transition-[background-color,border-color,transform] active:scale-[0.97] cursor-pointer ${
+                  filtersOpen || activeFiltersCount > 0
+                    ? 'bg-[#3C3A37] border-[#81B64C]/60 text-[#FFFFFF]'
+                    : 'bg-[#262421] border-[#3C3A37] text-[#BABABA] hover:text-[#FFFFFF]'
+                }`}
+              >
+                <SlidersHorizontal className="w-4 h-4" strokeWidth={1.9} />
+                <span>Фильтры</span>
+                {activeFiltersCount > 0 && (
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#81B64C] font-mono text-[11px] font-bold text-[#FFFFFF]">
+                    {activeFiltersCount}
+                  </span>
+                )}
+              </button>
+            )}
+          </div>
+
+          {/* Collapsible Search & Difficulty Panel */}
+          {openingsSubTab === 'openings' && filtersOpen && (
+            <div className="rounded-[12px] bg-[#262421] border border-[#3C3A37] p-3 flex flex-col sm:flex-row sm:items-center gap-2.5 animate-study-fade-up">
+              <div className="relative flex-1">
+                <Search
+                  className="w-4 h-4 text-[#BABABA] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  strokeWidth={1.75}
+                />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Найти дебют…"
+                  className="w-full min-h-[44px] rounded-[8px] bg-[#312E2B] border border-[#3C3A37] pl-9 pr-9 text-[14px] text-[#FFFFFF] placeholder:text-[#BABABA]/60 focus:outline-none focus:border-[#81B64C]"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Очистить поиск"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#BABABA] hover:text-[#FFFFFF] cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1 overflow-x-auto">
+                {(['Все', 'Новичок', 'Средний', 'Продвинутый'] as const).map((diff) => (
+                  <button
+                    key={diff}
+                    type="button"
+                    onClick={() => {
+                      chessSounds.uiClick();
+                      setDifficultyFilter(diff);
+                    }}
+                    className={`min-h-[44px] rounded-[8px] px-3 text-[13px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                      difficultyFilter === diff
+                        ? 'bg-[#81B64C] text-[#FFFFFF]'
+                        : 'bg-[#312E2B] text-[#BABABA] hover:text-[#FFFFFF]'
+                    }`}
+                  >
+                    {diff}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {openingsSubTab === 'sacrifices' ? (
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_310px] gap-4 items-start">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {sacrificesForColor.map((sac, idx) => {
+                  const done = Boolean(progress.sacrificesCompleted[sac.id]);
+                  return (
+                    <button
+                      key={sac.id}
+                      type="button"
+                      onClick={() => {
+                        chessSounds.uiClick();
+                        setActiveSacrifice(sac);
+                        setSacStepIdx(0);
+                        setAiExplanation('');
+                        setAiError('');
+                      }}
+                      style={{ animationDelay: `${Math.min(idx, 8) * 40}ms` }}
+                      className="text-left rounded-[14px] bg-[#262421] hover:bg-[#2F2D29] border border-[#3C3A37] p-4 transition-[transform,background-color] duration-150 hover:-translate-y-0.5 active:scale-[0.98] flex flex-col gap-3 cursor-pointer animate-study-fade-up"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex h-12 w-12 items-center justify-center rounded-[12px] bg-[#312E2B] text-[#26C2A3]">
+                          <Target className="w-6 h-6" strokeWidth={1.9} />
+                        </div>
+                        {done && (
+                          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#81B64C] text-[#FFFFFF]">
+                            <CheckCircle2 className="w-4 h-4" strokeWidth={2.2} />
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="text-[16px] font-bold text-[#FFFFFF] leading-snug">
+                        {sac.title}
+                      </h3>
+                      <div className="mt-auto flex items-center justify-between text-[13px] font-bold text-[#81B64C]">
+                        <span>Учить</span>
+                        <ChevronRight className="w-4 h-4" strokeWidth={2} />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Checklist */}
+              <aside className="rounded-[14px] bg-[#262421] border border-[#3C3A37] p-4 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-[#FFFFFF]">
+                    <ShieldCheck className="w-5 h-5 text-[#81B64C]" strokeWidth={1.9} />
+                    <h3 className="text-[15px] font-bold">Чек-лист</h3>
+                  </div>
+                  <span className="font-mono text-[13px] font-bold text-[#BABABA] tabular-nums">
+                    {checkedCount}/{SACRIFICE_CHECKLIST.length}
+                  </span>
                 </div>
 
-                <div className="inline-flex items-center gap-0.5 p-0.5 rounded-[5px] bg-[#262421] border border-[#3C3A37] self-start">
-                  {(['Все', 'Новичок', 'Средний', 'Продвинутый'] as const).map((diff) => (
+                <div className="space-y-1.5">
+                  {SACRIFICE_CHECKLIST.map((item) => {
+                    const checked = Boolean(checkedItems[item.id]);
+                    return (
+                      <label
+                        key={item.id}
+                        className="flex min-h-[44px] items-center gap-2.5 rounded-[8px] bg-[#312E2B] px-3 py-2 cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setCheckedItems((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+                          }
+                          className="h-4 w-4 accent-[#81B64C] rounded-[2px] shrink-0"
+                        />
+                        <span className="text-[13px] font-semibold text-[#FFFFFF]">
+                          {item.title}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </aside>
+            </div>
+          ) : filteredOpenings.length === 0 ? (
+            <div className="rounded-[14px] bg-[#262421] border border-[#3C3A37] p-8 text-center space-y-3">
+              <p className="text-[17px] font-bold text-[#FFFFFF]">Ничего не найдено</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setDifficultyFilter('Все');
+                }}
+                className="btn-chess-secondary min-h-[48px] rounded-[10px] px-5 text-[14px] font-bold cursor-pointer"
+              >
+                Сбросить
+              </button>
+            </div>
+          ) : (
+            /* Opening Mini-Board Tile Grid: 3 cols desktop, 2 cols tablet, 2 compact cols mobile */
+            <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+              {filteredOpenings.map((lesson, idx) => {
+                const pct = calcLessonProgressPct(lesson, selectedColor, progress);
+                const diff = openingDiffDots(lesson.difficulty);
+                const previewMoves = lesson.branches[0]?.movesSan ?? [];
+                const boardOrientation: PieceColor = lesson.playableColors.includes(selectedColor)
+                  ? selectedColor
+                  : lesson.playerColor;
+
+                return (
+                  <article
+                    key={lesson.id}
+                    onClick={() => openOpeningDetail(lesson)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        openOpeningDetail(lesson);
+                      }
+                    }}
+                    style={{ animationDelay: `${Math.min(idx, 9) * 40}ms` }}
+                    className="group flex flex-col rounded-[14px] bg-[#262421] border border-[#3C3A37] p-2.5 sm:p-3 transition-[transform,border-color] duration-150 ease-out hover:-translate-y-0.5 hover:border-[#5E5A55] cursor-pointer animate-study-fade-up"
+                  >
+                    {/* Top: Cached Lazy Mini-Board + Circular Progress in corner */}
+                    <div className="relative">
+                      <OpeningMiniBoard
+                        lessonId={lesson.id}
+                        movesSan={previewMoves}
+                        orientation={boardOrientation}
+                      />
+                      <div className="absolute top-1.5 right-1.5">
+                        <CircularProgressRing pct={pct} />
+                      </div>
+                    </div>
+
+                    {/* Title + Difficulty Dots (max 2 text sizes) */}
+                    <div className="mt-2.5 flex-1 flex flex-col gap-2">
+                      <div className="min-w-0">
+                        <h3 className="text-[14px] sm:text-[17px] font-bold text-[#FFFFFF] leading-tight line-clamp-2">
+                          {lesson.title}
+                        </h3>
+                        <div className="mt-1.5 flex items-center gap-1" title={lesson.difficulty}>
+                          {[1, 2, 3].map((dot) => (
+                            <span
+                              key={dot}
+                              className="h-2 w-2 rounded-full"
+                              style={{
+                                backgroundColor: dot <= diff.filled ? diff.color : '#3C3A37',
+                              }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          chessSounds.uiClick();
+                          startLesson(lesson, boardOrientation, 'learn', 0);
+                        }}
+                        className="btn-chess-primary mt-auto w-full min-h-[44px] sm:min-h-[48px] flex items-center justify-center gap-1.5 rounded-[8px] text-[14px] font-bold cursor-pointer"
+                      >
+                        <Play className="w-4 h-4 fill-current" strokeWidth={1.75} />
+                        Учить
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Opening Detail Sheet / Modal */}
+      {detailOpening && (
+        <div
+          className={`fixed inset-0 z-50 flex bg-black/60 ${
+            isMobile ? 'items-end justify-center' : 'items-center justify-center p-4'
+          }`}
+          onClick={() => setDetailOpening(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={detailOpening.title}
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full bg-[#262421] border border-[#3C3A37] shadow-[0_14px_40px_rgba(0,0,0,0.65)] animate-sheet-slide-up ${
+              isMobile
+                ? 'rounded-t-[20px] px-5 pt-3 pb-[calc(24px+env(safe-area-inset-bottom))] max-h-[82dvh] overflow-y-auto space-y-4'
+                : 'max-w-[440px] rounded-[16px] p-5 space-y-4'
+            }`}
+          >
+            {isMobile && (
+              <div className="mx-auto h-1.5 w-12 rounded-full bg-[#4B4844]" aria-hidden="true" />
+            )}
+
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-20 shrink-0">
+                  <OpeningMiniBoard
+                    lessonId={detailOpening.id}
+                    movesSan={detailOpening.branches[detailBranchIdx]?.movesSan ?? detailOpening.branches[0]?.movesSan ?? []}
+                    orientation={detailOpeningColor}
+                  />
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <h2 className="text-[19px] font-bold text-[#FFFFFF] leading-tight">
+                    {detailOpening.title}
+                  </h2>
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-[12px] text-[#BABABA]">
+                      {detailOpening.eco}
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      {[1, 2, 3].map((dot) => {
+                        const d = openingDiffDots(detailOpening.difficulty);
+                        return (
+                          <span
+                            key={dot}
+                            className="h-2.5 w-2.5 rounded-full"
+                            style={{ backgroundColor: dot <= d.filled ? d.color : '#3C3A37' }}
+                          />
+                        );
+                      })}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailOpening(null)}
+                aria-label="Закрыть"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#BABABA] hover:bg-[#312E2B] hover:text-[#FFFFFF] cursor-pointer"
+              >
+                <X className="w-5 h-5" strokeWidth={1.75} />
+              </button>
+            </div>
+
+            <p className="text-[14px] leading-relaxed text-[#E2E0DC]">
+              {detailOpening.description}
+            </p>
+
+            {/* Dual-color side picker */}
+            {detailOpening.playableColors.length === 2 && (
+              <div className="grid grid-cols-2 gap-2">
+                {(['w', 'b'] as const).map((side) => (
+                  <button
+                    key={side}
+                    type="button"
+                    onClick={() => {
+                      chessSounds.uiClick();
+                      setDetailOpeningColor(side);
+                    }}
+                    className={`min-h-[48px] flex items-center justify-center gap-2 rounded-[10px] border text-[14px] font-bold transition-colors cursor-pointer ${
+                      detailOpeningColor === side
+                        ? 'bg-[#3C3A37] border-[#81B64C] text-[#FFFFFF]'
+                        : 'bg-[#312E2B] border-[#3C3A37] text-[#BABABA]'
+                    }`}
+                  >
+                    <PawnGlyph color={side} />
+                    {side === 'w' ? 'Белые' : 'Чёрные'}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Branch Selector */}
+            {detailOpening.branches.length > 1 && (
+              <div className="space-y-1.5">
+                <div className="text-[12px] font-bold text-[#BABABA]">Вариант</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {detailOpening.branches.map((br, idx) => (
                     <button
-                      key={diff}
+                      key={br.id}
                       type="button"
-                      onClick={() => setDifficultyFilter(diff)}
-                      className={`px-2 py-1 rounded-[4px] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                        difficultyFilter === diff
+                      onClick={() => {
+                        chessSounds.uiClick();
+                        setDetailBranchIdx(idx);
+                      }}
+                      className={`min-h-[40px] rounded-[8px] px-3 text-[13px] font-bold transition-colors cursor-pointer ${
+                        idx === detailBranchIdx
                           ? 'bg-[#81B64C] text-[#FFFFFF]'
-                          : 'text-[#BABABA] hover:text-[#FFFFFF]'
+                          : 'bg-[#312E2B] text-[#BABABA] hover:text-[#FFFFFF]'
                       }`}
                     >
-                      {diff}
+                      {br.name}
                     </button>
                   ))}
                 </div>
               </div>
             )}
-          </div>
 
-          {openingsSubTab === 'sacrifices' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_310px] gap-4 items-start">
-          <div className="space-y-2">
-            <div className="text-xs font-bold text-[#BABABA]">
-              {selectedColor === 'w' ? 'Жертвы фигур за белых' : 'Жертвы фигур за чёрных'}
-            </div>
-            <div className="space-y-1.5">
-              {sacrificesForColor.map((sac) => {
-                const done = Boolean(progress.sacrificesCompleted[sac.id]);
-                return (
-                  <button
-                    key={sac.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveSacrifice(sac);
-                      setSacStepIdx(0);
-                      setAiExplanation('');
-                      setAiError('');
-                    }}
-                    className="w-full text-left rounded-[6px] bg-[#262421] hover:bg-[#2F2D29] border border-[#3C3A37] p-3 transition-colors flex items-center gap-3.5 cursor-pointer"
-                  >
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[6px] bg-[#312E2B] border border-[#3C3A37] text-[#26C2A3]">
-                      <Target className="w-5 h-5" strokeWidth={1.75} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 text-[11px]">
-                        <span className="text-[#26C2A3] font-bold">{sac.categoryLabel}</span>
-                        {done && <span className="text-[#81B64C] font-bold">Изучено</span>}
-                      </div>
-                      <h3 className="text-[15px] font-bold text-[#FFFFFF] truncate">{sac.title}</h3>
-                      <p className="text-xs text-[#BABABA] truncate">{sac.summary}</p>
-                    </div>
-                    <div className="hidden sm:flex items-center gap-1 text-xs font-bold text-[#81B64C] shrink-0">
-                      <span>{sac.steps.length} шага</span>
-                      <ChevronRight className="w-4 h-4" strokeWidth={1.75} />
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Checklist */}
-          <aside className="rounded-[6px] bg-[#262421] border border-[#3C3A37] p-3 space-y-2.5">
-            <div>
-              <div className="flex items-center gap-2 text-[#FFFFFF]">
-                <ShieldCheck className="w-4 h-4 text-[#81B64C]" strokeWidth={1.75} />
-                <h3 className="text-[14px] font-bold">Чек-лист перед жертвой</h3>
-              </div>
-              <p className="mt-0.5 text-[11px] text-[#BABABA] tabular-nums">
-                Отмечено: {checkedCount} / {SACRIFICE_CHECKLIST.length}
-              </p>
-            </div>
-
-            <div className="space-y-1.5">
-              {SACRIFICE_CHECKLIST.map((item) => {
-                const checked = Boolean(checkedItems[item.id]);
-                return (
-                  <label
-                    key={item.id}
-                    className="flex items-start gap-2 rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-2 cursor-pointer hover:border-[#4E4B47] transition-colors"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() =>
-                        setCheckedItems((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
-                      }
-                      className="mt-0.5 h-3.5 w-3.5 accent-[#81B64C] rounded-[2px] shrink-0"
-                    />
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-[#FFFFFF]">{item.title}</div>
-                      <div className="mt-0.5 text-[11px] leading-snug text-[#BABABA]">
-                        {item.detail}
-                      </div>
-                    </div>
-                  </label>
-                );
-              })}
-            </div>
-
-            {checkedCount >= 4 && (
-              <p className="rounded-[5px] bg-[#81B64C]/15 border border-[#81B64C]/50 px-2.5 py-2 text-xs text-[#FFFFFF]">
-                Большинство условий выполнено. Перепроверьте конкретный расчёт вариантов.
-              </p>
-            )}
-          </aside>
-        </div>
-      ) : filteredOpenings.length === 0 ? (
-        <div className="rounded-[6px] bg-[#262421] border border-[#3C3A37] p-8 text-center space-y-1.5">
-          <p className="text-[15px] font-bold text-[#FFFFFF]">Дебюты не найдены</p>
-          <p className="text-xs text-[#BABABA]">Измените запрос или сбросьте фильтр сложности.</p>
-        </div>
-      ) : (
-        /* Vertical list of large clickable rows (chess.com Lessons style) */
-        <div className="space-y-1.5">
-          {filteredOpenings.map((lesson) => {
-            const pct = calcLessonProgressPct(lesson, selectedColor, progress);
-            const isDual = lesson.playableColors.length === 2;
-            const diffColor =
-              lesson.difficulty === 'Новичок'
-                ? '#96BC4B'
-                : lesson.difficulty === 'Средний'
-                ? '#F7C631'
-                : '#E58F2A';
-
-            return (
-              <div
-                key={lesson.id}
-                onClick={() => startLesson(lesson, isDual ? selectedColor : selectedColor, 'learn', 0)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    startLesson(lesson, selectedColor, 'learn', 0);
-                  }
+            <div className="grid grid-cols-[1fr_auto] gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  chessSounds.uiClick();
+                  const lesson = detailOpening;
+                  setDetailOpening(null);
+                  startLesson(lesson, detailOpeningColor, 'learn', detailBranchIdx);
                 }}
-                className="rounded-[6px] bg-[#262421] hover:bg-[#2E2C29] border border-[#3C3A37] px-3.5 py-3 flex flex-col sm:flex-row sm:items-center gap-3 transition-colors cursor-pointer"
+                className="btn-chess-primary min-h-[52px] flex items-center justify-center gap-2 rounded-[10px] text-[16px] font-bold cursor-pointer"
               >
-                {/* Left icon badge */}
-                <div
-                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-[6px] border border-[#3C3A37] bg-[#312E2B]"
-                  style={{ color: pct === 100 ? '#F7C631' : '#81B64C' }}
-                >
-                  {pct === 100 ? (
-                    <Trophy className="w-6 h-6" strokeWidth={1.75} />
-                  ) : (
-                    <BookOpen className="w-6 h-6" strokeWidth={1.75} />
-                  )}
-                </div>
-
-                {/* Middle: Title, meta, short idea, progress bar */}
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                      <h3 className="text-[15px] font-bold text-[#FFFFFF] truncate">
-                        {lesson.title}
-                      </h3>
-                      <span className="font-mono text-[11px] font-semibold text-[#BABABA]">
-                        {lesson.eco}
-                      </span>
-                      <span style={{ color: diffColor }} className="text-[11px] font-bold">
-                        {lesson.difficulty}
-                      </span>
-                      <span className="text-[11px] text-[#BABABA]">
-                        · {lesson.branches.length} вет.
-                      </span>
-                    </div>
-                    <span className="font-mono text-[11px] font-bold tabular-nums text-[#BABABA] shrink-0">
-                      {pct}%
-                    </span>
-                  </div>
-
-                  <p className="text-xs text-[#BABABA] truncate" title={lesson.shortIdea}>
-                    {lesson.shortIdea}
-                  </p>
-
-                  <div className="h-1.5 w-full rounded-[2px] bg-[#312E2B] overflow-hidden">
-                    <div
-                      className="h-full bg-[#81B64C] transition-all duration-300"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                </div>
-
-                {/* Right: Compact tactile actions */}
-                <div
-                  className="flex items-center gap-1.5 shrink-0 sm:pl-2"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  {isDual ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => startLesson(lesson, 'w', 'learn', 0)}
-                        className="btn-chess-primary rounded-[5px] py-1.5 px-3 text-xs font-bold whitespace-nowrap cursor-pointer"
-                      >
-                        Белые
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => startLesson(lesson, 'b', 'learn', 0)}
-                        className="btn-chess-secondary rounded-[5px] py-1.5 px-3 text-xs font-bold whitespace-nowrap cursor-pointer"
-                      >
-                        Чёрные
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => startLesson(lesson, selectedColor, 'learn', 0)}
-                        className="btn-chess-primary rounded-[5px] py-1.5 px-3 text-xs font-bold whitespace-nowrap cursor-pointer"
-                      >
-                        Урок
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => startLesson(lesson, selectedColor, 'quiz', 0)}
-                        className="btn-chess-secondary rounded-[5px] py-1.5 px-3 text-xs font-bold whitespace-nowrap cursor-pointer"
-                      >
-                        Тест
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+                <Play className="w-5 h-5 fill-current" strokeWidth={1.75} />
+                Учить
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  chessSounds.uiClick();
+                  const lesson = detailOpening;
+                  setDetailOpening(null);
+                  startLesson(lesson, detailOpeningColor, 'quiz', detailBranchIdx);
+                }}
+                className="btn-chess-secondary min-h-[52px] flex items-center justify-center px-5 rounded-[10px] text-[15px] font-bold cursor-pointer"
+              >
+                Тест
+              </button>
+            </div>
+          </div>
         </div>
       )}
-        </>
+
+      {/* Friendly Knight Mascot */}
+      {progress.mascotEnabled !== false && !detailOpening && !showOnboarding && (
+        <ChessMascot tip={mascotTip} cheer={mascotCheer} />
+      )}
+
+      {/* 3-Step First-Time Onboarding */}
+      {showOnboarding && (
+        <StudyOnboarding
+          onFinish={() => {
+            setShowOnboarding(false);
+            onDismissOnboarding?.();
+          }}
+        />
       )}
     </div>
   );

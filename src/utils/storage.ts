@@ -54,6 +54,8 @@ const DEFAULT_STREAK: DailyStreakState = {
   currentStreak: 0,
   lastActiveDate: '',
   totalActiveDays: 0,
+  bestStreak: 0,
+  activeDates: [],
 };
 
 const DEFAULT_STORE: UserProgressStore = {
@@ -70,7 +72,24 @@ const DEFAULT_STORE: UserProgressStore = {
   preferredBotLevel: 5,
   preferredStudyColor: 'w',
   unlockAllLessons: false,
+  mascotEnabled: true,
+  studyOnboardingDone: false,
 };
+
+function normalizeActiveDates(dates: unknown, fallbackLastDate: string): string[] {
+  const unique = new Set<string>();
+  if (Array.isArray(dates)) {
+    for (const item of dates) {
+      if (typeof item === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item)) {
+        unique.add(item);
+      }
+    }
+  }
+  if (fallbackLastDate && /^\d{4}-\d{2}-\d{2}$/.test(fallbackLastDate)) {
+    unique.add(fallbackLastDate);
+  }
+  return Array.from(unique).sort().slice(-30);
+}
 
 export function loadProgressStore(): UserProgressStore {
   try {
@@ -85,11 +104,20 @@ export function loadProgressStore(): UserProgressStore {
       rawStreak &&
       (rawStreak.lastActiveDate === today || rawStreak.lastActiveDate === yesterday);
 
+    const hydratedCurrent = streakValid ? rawStreak.currentStreak ?? 0 : 0;
+    const legacyPeak = Math.max(
+      typeof rawStreak?.bestStreak === 'number' ? rawStreak.bestStreak : 0,
+      rawStreak?.currentStreak ?? 0,
+      hydratedCurrent
+    );
+
     const dailyStreak: DailyStreakState = rawStreak
       ? {
-          currentStreak: streakValid ? rawStreak.currentStreak ?? 0 : 0,
+          currentStreak: hydratedCurrent,
           lastActiveDate: rawStreak.lastActiveDate ?? '',
           totalActiveDays: rawStreak.totalActiveDays ?? 0,
+          bestStreak: legacyPeak,
+          activeDates: normalizeActiveDates(rawStreak.activeDates, rawStreak.lastActiveDate ?? ''),
         }
       : { ...DEFAULT_STREAK };
 
@@ -112,6 +140,8 @@ export function loadProgressStore(): UserProgressStore {
           : 5,
       preferredStudyColor: parsed.preferredStudyColor === 'b' ? 'b' : 'w',
       unlockAllLessons: Boolean(parsed.unlockAllLessons),
+      mascotEnabled: typeof parsed.mascotEnabled === 'boolean' ? parsed.mascotEnabled : true,
+      studyOnboardingDone: Boolean(parsed.studyOnboardingDone),
     };
   } catch {
     return { ...DEFAULT_STORE };
@@ -128,15 +158,23 @@ export function saveProgressStore(store: UserProgressStore) {
 
 export function bumpDailyStreak(prev: DailyStreakState): DailyStreakState {
   const today = getLocalDateKey();
+  const prevDates = normalizeActiveDates(prev.activeDates, prev.lastActiveDate);
   if (prev.lastActiveDate === today) {
-    return prev;
+    return {
+      ...prev,
+      bestStreak: Math.max(prev.bestStreak ?? 0, prev.currentStreak),
+      activeDates: prevDates.includes(today) ? prevDates : [...prevDates, today].slice(-30),
+    };
   }
   const yesterday = getYesterdayDateKey();
   const nextCount = prev.lastActiveDate === yesterday ? prev.currentStreak + 1 : 1;
+  const nextDates = prevDates.includes(today) ? prevDates : [...prevDates, today].slice(-30);
   return {
     currentStreak: nextCount,
     lastActiveDate: today,
     totalActiveDays: (prev.totalActiveDays ?? 0) + 1,
+    bestStreak: Math.max(prev.bestStreak ?? 0, nextCount),
+    activeDates: nextDates,
   };
 }
 

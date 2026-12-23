@@ -137,6 +137,51 @@ class ChessSounds {
     this.playWoodTap({ delay: 0, bodyFreq: 160, noiseFreq: 850, gain: 0.14, duration: 0.08 });
     this.playWoodTap({ delay: 0.12, bodyFreq: 130, noiseFreq: 650, gain: 0.13, duration: 0.1 });
   }
+
+  private playSoftTone(opts: {
+    delay?: number;
+    freq: number;
+    endFreq?: number;
+    gain: number;
+    duration: number;
+    type?: OscillatorType;
+  }) {
+    const ctx = this.getContext();
+    if (!ctx) return;
+    const now = ctx.currentTime + (opts.delay ?? 0);
+    const osc = ctx.createOscillator();
+    osc.type = opts.type ?? 'sine';
+    osc.frequency.setValueAtTime(opts.freq, now);
+    if (opts.endFreq) {
+      osc.frequency.exponentialRampToValueAtTime(opts.endFreq, now + opts.duration);
+    }
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(opts.gain, now + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + opts.duration);
+
+    osc.connect(g);
+    g.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + opts.duration + 0.02);
+  }
+
+  public uiClick() {
+    this.playSoftTone({ freq: 520, endFreq: 400, gain: 0.032, duration: 0.045, type: 'triangle' });
+  }
+
+  public uiDing() {
+    this.playSoftTone({ delay: 0, freq: 660, gain: 0.045, duration: 0.16, type: 'sine' });
+    this.playSoftTone({ delay: 0.08, freq: 880, gain: 0.038, duration: 0.22, type: 'sine' });
+  }
+
+  public fanfare() {
+    this.playSoftTone({ delay: 0, freq: 523.25, gain: 0.045, duration: 0.18, type: 'triangle' });
+    this.playSoftTone({ delay: 0.11, freq: 659.25, gain: 0.045, duration: 0.18, type: 'triangle' });
+    this.playSoftTone({ delay: 0.22, freq: 783.99, gain: 0.048, duration: 0.22, type: 'triangle' });
+    this.playSoftTone({ delay: 0.34, freq: 1046.5, gain: 0.055, duration: 0.42, type: 'sine' });
+  }
 }
 
 export const chessSounds = new ChessSounds();

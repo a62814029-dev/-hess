@@ -86,6 +86,22 @@ export default function App() {
     });
   }, []);
 
+  const setMascotEnabled = useCallback((enabled: boolean) => {
+    setProgress((prev) => {
+      const next = { ...prev, mascotEnabled: enabled };
+      saveProgressStore(next);
+      return next;
+    });
+  }, []);
+
+  const setStudyOnboardingDone = useCallback((done: boolean) => {
+    setProgress((prev) => {
+      const next = { ...prev, studyOnboardingDone: done };
+      saveProgressStore(next);
+      return next;
+    });
+  }, []);
+
   const handleBotLevelChange = useCallback((level: number) => {
     setProgress((prev) => {
       const next = { ...prev, preferredBotLevel: level };
@@ -330,6 +346,7 @@ export default function App() {
               onCompleteSacrifice={handleCompleteSacrifice}
               onRecordStudyAttempt={handleRecordStudyAttempt}
               onLessonViewportLockChange={setStudyLessonLocked}
+              onDismissOnboarding={() => setStudyOnboardingDone(true)}
             />
           )}
 
@@ -531,6 +548,41 @@ export default function App() {
                 </button>
               </label>
 
+              <label className="flex min-h-[44px] items-center justify-between gap-3 cursor-pointer select-none pt-2 border-t border-[#3C3A37]">
+                <span className="text-[14px] font-medium text-[#FFFFFF] leading-snug">
+                  Конь-помощник в учёбе
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={progress.mascotEnabled !== false}
+                  onClick={() => setMascotEnabled(progress.mascotEnabled === false)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 rounded-[5px] border transition-colors cursor-pointer ${
+                    progress.mascotEnabled !== false
+                      ? 'bg-[#81B64C] border-[#81B64C]'
+                      : 'bg-[#312E2B] border-[#3C3A37]'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-4 w-4 my-[3px] rounded-[3px] bg-[#FFFFFF] transition-transform ${
+                      progress.mascotEnabled !== false ? 'translate-x-[22px]' : 'translate-x-[3px]'
+                    }`}
+                  />
+                </button>
+              </label>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setStudyOnboardingDone(false);
+                  setMoreOpen(false);
+                  setMode('study');
+                }}
+                className="btn-chess-secondary min-h-[48px] w-full rounded-[6px] text-[14px] font-bold cursor-pointer"
+              >
+                Показать подсказки учёбы снова
+              </button>
+
               <button
                 type="button"
                 onClick={() => {
@@ -667,6 +719,41 @@ export default function App() {
                   />
                 </button>
               </label>
+
+              <label className="flex items-center justify-between gap-3 cursor-pointer select-none pt-2.5 border-t border-[#3C3A37]">
+                <span className="text-[13px] font-medium text-[#FFFFFF] leading-snug">
+                  Конь-помощник в учёбе
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={progress.mascotEnabled !== false}
+                  onClick={() => setMascotEnabled(progress.mascotEnabled === false)}
+                  className={`relative inline-flex h-5 w-9 shrink-0 rounded-[5px] border transition-colors cursor-pointer ${
+                    progress.mascotEnabled !== false
+                      ? 'bg-[#81B64C] border-[#81B64C]'
+                      : 'bg-[#312E2B] border-[#3C3A37]'
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-3.5 w-3.5 my-[2px] rounded-[3px] bg-[#FFFFFF] transition-transform ${
+                      progress.mascotEnabled !== false ? 'translate-x-[17px]' : 'translate-x-[2px]'
+                    }`}
+                  />
+                </button>
+              </label>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setStudyOnboardingDone(false);
+                  setSettingsOpen(false);
+                  setMode('study');
+                }}
+                className="btn-chess-secondary w-full rounded-[6px] py-2 text-xs font-bold cursor-pointer"
+              >
+                Показать подсказки учёбы снова
+              </button>
 
               <button
                 type="button"
