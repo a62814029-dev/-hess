@@ -219,7 +219,7 @@ const ContinueMiniBoard: React.FC<{
           return (
             <g
               key={p.square}
-              transform={`translate(${lx * tile + 1}, ${ly * tile + 1}) scale(${(tile - 2) / 45})`}
+              transform={`translate(${lx * tile + 1}, ${ly * tile + 1}) scale(${(tile - 2) / 100})`}
             >
               <PieceGlyph type={p.type} color={p.color} />
             </g>
@@ -247,14 +247,14 @@ export const ContinueLessonCard: React.FC<{
   onStart: (id: string) => void;
 }> = ({ lesson, onStart }) => {
   if (!lesson) {
-    return <StudySideSkeleton heightClass="h-[248px]" />;
+    return <StudySideSkeleton heightClass="h-[214px]" />;
   }
 
   return (
-    <section className="rounded-[12px] bg-[#262421] border border-[#3C3A37] p-3.5 flex flex-col gap-2.5 min-h-[248px]">
-      <h2 className="text-[14px] font-semibold text-[#BABABA] leading-none">Продолжить</h2>
+    <section className="rounded-[12px] bg-[#262421] border border-[#3C3A37] p-3 flex flex-col gap-2 min-h-[214px]">
+      <h2 className="text-[13px] font-semibold text-[#BABABA] leading-none">Продолжить</h2>
       <ContinueMiniBoard fen={lesson.fen} orientation={lesson.orientation} arrow={lesson.arrow} />
-      <p className="text-[15px] font-bold text-[#FFFFFF] leading-snug break-words min-h-[38px]">
+      <p className="text-[14px] font-bold text-[#FFFFFF] leading-snug break-words min-h-[34px]">
         {lesson.title}
       </p>
       <button
@@ -263,7 +263,7 @@ export const ContinueLessonCard: React.FC<{
           chessSounds.uiClick();
           onStart(lesson.id);
         }}
-        className="btn-chess-primary w-full min-h-[40px] rounded-[9px] flex items-center justify-center gap-1.5 text-[14px] font-bold cursor-pointer mt-auto"
+        className="btn-chess-primary w-full min-h-[36px] rounded-[8px] flex items-center justify-center gap-1.5 text-[14px] font-bold cursor-pointer mt-auto"
       >
         <Play className="w-4 h-4 fill-current" strokeWidth={1.75} />
         {lesson.completedAll ? 'Повторить' : 'Начать'}
@@ -295,14 +295,14 @@ export const DailyGoalCard: React.FC<{ completedToday: number }> = ({ completedT
 
   return (
     <section
-      className={`rounded-[12px] bg-[#262421] border border-[#3C3A37] p-3.5 min-h-[104px] flex flex-col justify-between transition-opacity ${
+      className={`rounded-[12px] bg-[#262421] border border-[#3C3A37] p-3 min-h-[86px] flex flex-col justify-between transition-opacity ${
         flash ? 'animate-goal-flash' : ''
       }`}
     >
-      <h2 className="text-[14px] font-semibold text-[#BABABA] leading-none">Цель на сегодня</h2>
-      <div className="mt-2.5 flex items-center gap-3">
-        <div className="relative h-14 w-14 shrink-0 flex items-center justify-center">
-          <svg viewBox="0 0 56 56" className="h-14 w-14 -rotate-90" aria-hidden="true">
+      <h2 className="text-[13px] font-semibold text-[#BABABA] leading-none">Цель на сегодня</h2>
+      <div className="mt-2 flex items-center gap-2.5">
+        <div className="relative h-12 w-12 shrink-0 flex items-center justify-center">
+          <svg viewBox="0 0 56 56" className="h-12 w-12 -rotate-90" aria-hidden="true">
             <circle cx="28" cy="28" r={r} fill="none" stroke="#312E2B" strokeWidth="5.5" />
             <circle
               cx="28"
@@ -350,15 +350,15 @@ export const WeakTopicsCard: React.FC<{
   const top = topics.slice(0, 3);
 
   return (
-    <section className="rounded-[12px] bg-[#262421] border border-[#3C3A37] p-3.5 min-h-[132px] flex flex-col gap-2.5">
-      <h2 className="text-[14px] font-semibold text-[#BABABA] leading-none">Слабые темы</h2>
+    <section className="rounded-[12px] bg-[#262421] border border-[#3C3A37] p-3 min-h-[96px] flex flex-col gap-2">
+      <h2 className="text-[13px] font-semibold text-[#BABABA] leading-none">Слабые темы</h2>
 
       {top.length === 0 ? (
-        <div className="flex flex-1 items-center gap-2.5 rounded-[9px] bg-[#312E2B] px-3 py-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#F7C631]/15 text-[#F7C631]">
+        <div className="flex flex-1 items-center gap-2.5 rounded-[9px] bg-[#312E2B] px-2.5 py-2">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#F7C631]/15 text-[#F7C631]">
             <Star className="w-4 h-4 fill-[#F7C631]" strokeWidth={1.75} />
           </span>
-          <p className="text-[14px] font-semibold text-[#FFFFFF] leading-snug">Пока всё отлично</p>
+          <p className="text-[13px] font-semibold text-[#FFFFFF] leading-snug">Пока всё отлично</p>
         </div>
       ) : (
         <div className="space-y-2">
@@ -527,7 +527,7 @@ export const DailyPuzzleCard: React.FC<{
   };
 
   return (
-    <section className="rounded-[12px] bg-[#262421] border border-[#3C3A37] p-3.5 flex flex-col gap-2 min-h-[346px]">
+    <section className="rounded-[12px] bg-[#262421] border border-[#3C3A37] p-3 flex flex-col gap-2 min-w-0">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-[14px] font-semibold text-[#BABABA] leading-none">Задача дня</h2>
         {solved ? (
@@ -536,7 +536,7 @@ export const DailyPuzzleCard: React.FC<{
             Решено
           </span>
         ) : (
-          <span className="text-[12px] font-semibold text-[#F7C631]">
+          <span className="text-[12px] font-semibold text-[#F7C631] whitespace-nowrap">
             {puzzle.playerColor === 'w' ? 'Ход белых' : 'Ход чёрных'}
           </span>
         )}
@@ -544,7 +544,10 @@ export const DailyPuzzleCard: React.FC<{
 
       <p className="text-[14px] font-bold text-[#FFFFFF] leading-tight">{puzzle.title}</p>
 
-      <div className="mx-auto flex items-center justify-center rounded-[8px] overflow-hidden border border-[#3C3A37]" style={{ width: boardSize, height: boardSize }}>
+      <div
+        className="mx-auto max-w-full flex items-center justify-center rounded-[8px] overflow-hidden border border-[#3C3A37]"
+        style={{ width: boardSize, height: boardSize }}
+      >
         <InteractiveBoard
           fen={solved && !justSolved ? puzzle.fen : fen}
           orientation={puzzle.playerColor}
@@ -636,17 +639,26 @@ export const AchievementsCard: React.FC<{ unlockedIds: string[]; stars: number }
   const selected = ACHIEVEMENTS.find((a) => a.id === selectedId) ?? ACHIEVEMENTS[0];
   const isSelectedUnlocked = unlockedIds.includes(selected.id);
 
+  const unlockedCount = ACHIEVEMENTS.filter((a) => unlockedIds.includes(a.id)).length;
+
   return (
-    <section className="rounded-[12px] bg-[#262421] border border-[#3C3A37] p-3.5 flex flex-col gap-2.5 min-h-[214px]">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="text-[14px] font-semibold text-[#BABABA] leading-none">Достижения</h2>
-        <span className="inline-flex items-center gap-1 font-mono text-[12px] font-bold text-[#F7C631] tabular-nums">
-          <Star className="w-3.5 h-3.5 fill-[#F7C631]" strokeWidth={1.75} />
-          {stars}
-        </span>
+    <section className="w-full min-w-0 overflow-hidden rounded-[12px] bg-[#262421] border border-[#3C3A37] p-3 flex flex-col gap-2 min-h-[172px]">
+      <div className="flex items-center justify-between gap-2 min-w-0">
+        <h2 className="text-[13px] font-semibold text-[#BABABA] leading-none truncate">
+          Достижения
+        </h2>
+        <div className="flex shrink-0 items-center gap-2 font-mono text-[12px] font-bold tabular-nums">
+          <span className="text-[#9B9892]">
+            {unlockedCount}/{ACHIEVEMENTS.length}
+          </span>
+          <span className="inline-flex items-center gap-1 text-[#F7C631]">
+            <Star className="w-3.5 h-3.5 fill-[#F7C631]" strokeWidth={1.75} />
+            {stars}
+          </span>
+        </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid w-full min-w-0 grid-cols-3 gap-1.5">
         {ACHIEVEMENTS.map((ach) => {
           const unlocked = unlockedIds.includes(ach.id);
           const active = ach.id === selectedId;
@@ -659,7 +671,7 @@ export const AchievementsCard: React.FC<{ unlockedIds: string[]; stars: number }
                 setSelectedId(ach.id);
               }}
               aria-label={`${ach.title}${unlocked ? ' (получено)' : ' (закрыто)'}`}
-              className={`relative flex h-14 flex-col items-center justify-center rounded-[10px] border transition-[transform,border-color,background-color] duration-150 active:scale-[0.96] cursor-pointer ${
+              className={`relative flex h-11 w-full min-w-0 flex-col items-center justify-center rounded-[9px] border transition-[transform,border-color,background-color] duration-150 active:scale-[0.96] cursor-pointer ${
                 active ? 'ring-1 ring-[#FFFFFF]/40' : ''
               } ${
                 unlocked
@@ -668,10 +680,10 @@ export const AchievementsCard: React.FC<{ unlockedIds: string[]; stars: number }
               }`}
               style={unlocked ? { color: ach.color, borderColor: `${ach.color}66` } : undefined}
             >
-              <AchievementGlyph icon={ach.icon} className="w-5 h-5" />
+              <AchievementGlyph icon={ach.icon} className="w-4 h-4 shrink-0" />
               {!unlocked && (
-                <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#262421] text-[#8E8A84]">
-                  <Lock className="w-2.5 h-2.5" strokeWidth={2.2} />
+                <span className="absolute right-1 top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-[#262421] text-[#8E8A84]">
+                  <Lock className="w-2 h-2" strokeWidth={2.2} />
                 </span>
               )}
             </button>
@@ -679,12 +691,12 @@ export const AchievementsCard: React.FC<{ unlockedIds: string[]; stars: number }
         })}
       </div>
 
-      <div className="rounded-[8px] bg-[#312E2B] px-2.5 py-2 min-h-[46px]">
-        <p className="text-[12px] font-bold text-[#FFFFFF] leading-tight">
+      <div className="min-w-0 rounded-[8px] bg-[#312E2B] px-2.5 py-1.5 min-h-[40px]">
+        <p className="text-[12px] font-bold text-[#FFFFFF] leading-tight break-words">
           {selected.title}
           {isSelectedUnlocked && <span className="ml-1.5 text-[#81B64C]">✓</span>}
         </p>
-        <p className="mt-0.5 text-[11px] text-[#BABABA] leading-snug">{selected.description}</p>
+        <p className="mt-0.5 text-[11px] text-[#BABABA] leading-snug break-words">{selected.description}</p>
       </div>
     </section>
   );
@@ -695,13 +707,13 @@ export const CoachTipCard: React.FC = () => {
   const tip = useMemo(() => getCoachTipForDate(getLocalDateKey()), []);
 
   return (
-    <section className="rounded-[12px] bg-[#262421] border border-[#3C3A37] p-3.5 min-h-[118px] flex flex-col gap-2">
-      <h2 className="text-[14px] font-semibold text-[#BABABA] leading-none">Совет тренера</h2>
-      <div className="flex items-start gap-2.5">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#312E2B] border border-[#81B64C]/50">
-          <KnightMascotIcon className="h-9 w-9" />
+    <section className="rounded-[12px] bg-[#262421] border border-[#3C3A37] p-3 min-h-[84px] flex flex-col gap-1.5">
+      <h2 className="text-[13px] font-semibold text-[#BABABA] leading-none">Совет тренера</h2>
+      <div className="flex items-start gap-2">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#312E2B] border border-[#81B64C]/50">
+          <KnightMascotIcon className="h-7 w-7" />
         </div>
-        <p className="text-[13px] font-medium text-[#E2E0DC] leading-snug">{tip}</p>
+        <p className="text-[12px] font-medium text-[#E2E0DC] leading-snug">{tip}</p>
       </div>
     </section>
   );
@@ -794,7 +806,7 @@ export const StudyMobileSummaryBar: React.FC<{
 
       {sheetOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/65"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 pb-[calc(56px+env(safe-area-inset-bottom))]"
           onClick={() => setSheetOpen(false)}
         >
           <div
@@ -802,7 +814,7 @@ export const StudyMobileSummaryBar: React.FC<{
             aria-modal="true"
             aria-label="Панель учёбы"
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-h-[84dvh] rounded-t-[20px] bg-[#262421] border-t border-[#3C3A37] shadow-[0_-12px_36px_rgba(0,0,0,0.6)] flex flex-col animate-sheet-slide-up"
+            className="w-full max-h-[75dvh] rounded-t-[20px] bg-[#262421] border-t border-[#3C3A37] shadow-[0_-12px_36px_rgba(0,0,0,0.6)] flex flex-col animate-sheet-slide-up"
           >
             <div className="flex items-center justify-between px-4 pt-3 pb-2 border-b border-[#3C3A37]">
               <span className="text-[16px] font-bold text-[#FFFFFF]">Ещё</span>
@@ -816,13 +828,14 @@ export const StudyMobileSummaryBar: React.FC<{
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-3 pb-[calc(24px+env(safe-area-inset-bottom))]">
+            <div className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-3 pb-5">
               <DailyPuzzleCard
                 solvedDates={hubState.solvedPuzzleDates}
                 onPuzzleSolved={onPuzzleSolved}
                 boardSize={248}
                 boardId="daily-puzzle-mobile"
               />
+              <AchievementsCard unlockedIds={hubState.unlockedAchievements} stars={hubState.stars} />
               <WeakTopicsCard
                 topics={weakTopics}
                 onReviewTopic={(id) => {
@@ -830,7 +843,6 @@ export const StudyMobileSummaryBar: React.FC<{
                   onReviewTopic(id);
                 }}
               />
-              <AchievementsCard unlockedIds={hubState.unlockedAchievements} stars={hubState.stars} />
               <CoachTipCard />
             </div>
           </div>

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chess-trainer-v2';
+const CACHE_NAME = 'chess-trainer-v4';
 
 const SHELL_PATHS = [
   './',
@@ -84,6 +84,22 @@ self.addEventListener('fetch', (event) => {
 
   // Skip unsupported schemes (e.g. chrome-extension://)
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+
+  // Never cache Vite dev-server unhashed modules so code updates always appear immediately
+  const p = url.pathname;
+  if (
+    p.startsWith('/src/') ||
+    p.startsWith('/@vite/') ||
+    p.startsWith('/@fs/') ||
+    p.startsWith('/@id/') ||
+    p === '/@react-refresh' ||
+    p.includes('/node_modules/.vite/') ||
+    p.endsWith('.ts') ||
+    p.endsWith('.tsx') ||
+    p.endsWith('.jsx')
+  ) {
+    return;
+  }
 
   const isNavigation =
     request.mode === 'navigate' ||

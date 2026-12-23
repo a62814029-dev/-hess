@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   BarChart3,
   BookOpen,
@@ -38,6 +38,12 @@ export default function App() {
   const [moreOpen, setMoreOpen] = useState(false);
   const [studyLessonLocked, setStudyLessonLocked] = useState(false);
   const { isMobile } = useIsMobileViewport();
+  const mainRef = useRef<HTMLElement | null>(null);
+
+  useLayoutEffect(() => {
+    if (mainRef.current) mainRef.current.scrollTop = 0;
+    window.scrollTo(0, 0);
+  }, [mode]);
 
   useEffect(() => {
     chessSounds.setEnabled(progress.soundEnabled);
@@ -227,7 +233,7 @@ export default function App() {
         className={
           isMobile
             ? 'flex flex-col bg-[#312E2B] text-[#FFFFFF] overflow-hidden pt-[env(safe-area-inset-top)]'
-            : `min-h-[100dvh] flex flex-col lg:flex-row bg-[#312E2B] text-[#FFFFFF] ${
+            : `min-h-[100dvh] flex flex-col lg:flex-row bg-[#312E2B] text-[#FFFFFF] overflow-x-clip ${
                 isViewportLocked ? 'lg:h-[100dvh] lg:overflow-hidden' : ''
               }`
         }
@@ -243,18 +249,12 @@ export default function App() {
             onClick={() => setMode('play')}
             className="flex items-center gap-2 px-4 py-4 text-left hover:bg-[#312E2B]/60 transition-colors cursor-pointer"
           >
-            <svg
-              viewBox="0 0 24 24"
-              className="w-6 h-6 shrink-0 text-[#81B64C]"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.9"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+            <img
+              src="./icons/icon-192.png"
+              alt=""
+              className="w-7 h-7 shrink-0 rounded-[7px] object-cover"
               aria-hidden="true"
-            >
-              <path d="M8 20h8M9 17h6M7 10l2-5 3 3 3-3 2 5-2 7H9l-2-7z" />
-            </svg>
+            />
             <span className="text-[14px] font-bold leading-tight text-[#FFFFFF]">
               Шахматный тренер
             </span>
@@ -360,12 +360,13 @@ export default function App() {
 
         {/* Main Content */}
         <main
+          ref={mainRef}
           className={
             isMobile
-              ? `flex-1 w-full min-h-0 px-2 pt-1 pb-[calc(56px+env(safe-area-inset-bottom))] ${
+              ? `flex-1 w-full min-w-0 min-h-0 px-2 pt-1 pb-[calc(56px+env(safe-area-inset-bottom))] ${
                   isViewportLocked ? 'overflow-hidden' : 'overflow-y-auto overscroll-contain'
                 }`
-              : `flex-1 w-full px-2.5 sm:px-4 pb-[68px] lg:pb-3 ${
+              : `flex-1 w-full min-w-0 px-2.5 sm:px-4 pb-[68px] lg:pb-3 ${
                   isViewportLocked
                     ? 'py-2 lg:py-2.5 min-h-0 lg:h-full lg:overflow-hidden'
                     : mode === 'study'
@@ -376,6 +377,7 @@ export default function App() {
         >
           {mode === 'study' && (
             <StudyMode
+              mainRef={mainRef}
               progress={progress}
               onStudyColorChange={handleStudyColorChange}
               onUpdateLesson={handleUpdateLesson}

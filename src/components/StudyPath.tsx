@@ -188,6 +188,15 @@ export const StudyPath: React.FC<StudyPathProps> = ({
   const [dragOffsetY, setDragOffsetY] = useState(0);
   const pathRootRef = useRef<HTMLDivElement | null>(null);
   const decorRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const sheetDescRef = useRef<HTMLDivElement | null>(null);
+  const [hasDraggedSheet, setHasDraggedSheet] = useState(false);
+
+  const closeSheet = () => {
+    setSelectedId(null);
+    setDragOffsetY(0);
+    setHasDraggedSheet(false);
+    touchStartYRef.current = null;
+  };
 
   const completedCount = useMemo(() => items.filter((i) => i.completed).length, [items]);
   const progressPct = items.length > 0 ? Math.round((completedCount / items.length) * 100) : 0;
@@ -220,7 +229,7 @@ export const StudyPath: React.FC<StudyPathProps> = ({
   useEffect(() => {
     if (!selectedId) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSelectedId(null);
+      if (e.key === 'Escape') closeSheet();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -281,10 +290,10 @@ export const StudyPath: React.FC<StudyPathProps> = ({
     setSelectedId(item.id);
   };
 
-  // Layout geometry including vertical space for section banners and reward chests
-  const nodeSize = isMobile ? 66 : 74;
-  const rowHeight = isMobile ? 132 : 142;
-  const bannerGap = isMobile ? 54 : 58;
+  // Layout geometry including vertical space for section banners, active bubble clearance, and reward chests
+  const nodeSize = isMobile ? 64 : 74;
+  const rowHeight = isMobile ? 148 : 162;
+  const bannerGap = isMobile ? 56 : 60;
   const chestGap = isMobile ? 104 : 112;
   const offsets = isMobile ? WAVE_OFFSETS_MOBILE : WAVE_OFFSETS_DESKTOP;
   const pathCenterX = isMobile ? 168 : 260;
@@ -296,7 +305,7 @@ export const StudyPath: React.FC<StudyPathProps> = ({
     const chests: Array<{ id: string; x: number; y: number; afterIdx: number; unlocked: boolean }> = [];
 
     let cursorY = 12;
-    items.forEach((_, idx) => {
+    items.forEach((item, idx) => {
       const sec = sectionByStart.get(idx);
       if (sec) {
         banners.push({
@@ -306,6 +315,9 @@ export const StudyPath: React.FC<StudyPathProps> = ({
           key: `sec-${idx}-${sec.label}`,
         });
         cursorY += bannerGap;
+      } else if (item.id === currentId && idx > 0) {
+        // Extra room so floating "Начать" bubble never overlaps the previous node's stars/title
+        cursorY += isMobile ? 42 : 44;
       }
 
       const x = pathCenterX + offsets[idx % offsets.length];
@@ -331,7 +343,7 @@ export const StudyPath: React.FC<StudyPathProps> = ({
     });
 
     return { coords, banners, chests, totalHeight: Math.max(rowHeight, cursorY + 24) };
-  }, [items, sectionByStart, bannerGap, rowHeight, chestGap, pathCenterX, offsets, isMobile, pathIdPrefix]);
+  }, [items, sectionByStart, currentId, bannerGap, rowHeight, chestGap, pathCenterX, offsets, isMobile, pathIdPrefix]);
 
   return (
     <div ref={pathRootRef} className="space-y-4 pb-6">
@@ -353,7 +365,7 @@ export const StudyPath: React.FC<StudyPathProps> = ({
 
       {/* Winding Vertical Lesson Path */}
       <div
-        className="relative mx-auto flex justify-center overflow-x-clip"
+        className="relative mx-auto w-full flex justify-center overflow-x-clip"
         style={{ maxWidth: `${svgWidth}px`, minHeight: `${layout.totalHeight}px` }}
       >
         {/* Subtle Linear Chess Decor Along Edges (opacity 0.08, parallax transform only) */}
@@ -376,12 +388,11 @@ export const StudyPath: React.FC<StudyPathProps> = ({
           ))}
         </div>
 
-        {/* Connecting curved Bezier SVG lines (stroke color changes per section) */}
+        {/* Connecting curved Bezier SVG lines (responsive width matching node percentages) */}
         <svg
-          width={svgWidth}
-          height={layout.totalHeight}
           viewBox={`0 0 ${svgWidth} ${layout.totalHeight}`}
-          className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 overflow-visible"
+          preserveAspectRatio="none"
+          className="pointer-events-none absolute top-0 left-0 w-full h-full overflow-visible"
           aria-hidden="true"
         >
           {layout.coords.slice(0, -1).map((from, idx) => {
@@ -400,6 +411,7 @@ export const StudyPath: React.FC<StudyPathProps> = ({
                 strokeLinecap="round"
                 strokeDasharray={isCompleted ? '100' : '8 10'}
                 pathLength={100}
+                vectorEffect="non-scaling-stroke"
                 className={isCompleted ? 'animate-path-draw' : undefined}
               />
             );
@@ -544,7 +556,7 @@ export const StudyPath: React.FC<StudyPathProps> = ({
 
                 {/* Title wraps cleanly onto 2+ lines — NEVER truncated with ellipsis */}
                 <span
-                  className={`mt-1.5 text-center text-[13px] font-bold leading-snug break-words max-w-[168px] ${
+                  className={`mt-1.5 text-center text-[13px] font-bold leading-snug break-words max-w-[136px] sm:max-w-[164px] ${
                     !item.unlocked ? 'text-[#8E8A84]' : 'text-[#FFFFFF]'
                   }`}
                 >
@@ -617,9 +629,11 @@ export const StudyPath: React.FC<StudyPathProps> = ({
         return (
           <div
             className={`fixed inset-0 z-50 flex bg-black/60 ${
-              isMobile ? 'items-end justify-center' : 'items-center justify-center p-4'
+              isMobile
+                ? 'items-end justify-center pb-[calc(56px+env(safe-area-inset-bottom))]'
+                : 'items-center justify-center p-4'
             }`}
-            onClick={() => setSelectedId(null)}
+            onClick={closeSheet}
           >
             <div
               role="dialog"
@@ -628,17 +642,27 @@ export const StudyPath: React.FC<StudyPathProps> = ({
               onClick={(e) => e.stopPropagation()}
               onTouchStart={(e) => {
                 if (!isMobile) return;
+                if (sheetDescRef.current && sheetDescRef.current.scrollTop > 0) {
+                  touchStartYRef.current = null;
+                  return;
+                }
                 touchStartYRef.current = e.touches[0].clientY;
               }}
               onTouchMove={(e) => {
                 if (!isMobile || touchStartYRef.current === null) return;
-                const dy = Math.max(0, e.touches[0].clientY - touchStartYRef.current);
-                setDragOffsetY(dy);
+                const dy = e.touches[0].clientY - touchStartYRef.current;
+                if (dy > 0) {
+                  if (!hasDraggedSheet) setHasDraggedSheet(true);
+                  setDragOffsetY(dy);
+                } else {
+                  setDragOffsetY(0);
+                }
               }}
               onTouchEnd={() => {
                 if (!isMobile) return;
                 if (dragOffsetY > 80) {
-                  setSelectedId(null);
+                  closeSheet();
+                  return;
                 }
                 setDragOffsetY(0);
                 touchStartYRef.current = null;
@@ -646,23 +670,23 @@ export const StudyPath: React.FC<StudyPathProps> = ({
               style={
                 isMobile
                   ? {
-                      transform: dragOffsetY > 0 ? `translateY(${dragOffsetY}px)` : undefined,
-                      minHeight: '50dvh',
-                      maxHeight: '62dvh',
+                      transform: dragOffsetY > 0 ? `translate3d(0, ${dragOffsetY}px, 0)` : undefined,
+                      transition: dragOffsetY > 0 ? 'none' : 'transform 200ms ease-out',
+                      maxHeight: 'min(70dvh, calc(var(--app-height, 100dvh) - 56px - env(safe-area-inset-bottom) - 12px))',
                     }
                   : undefined
               }
-              className={`w-full bg-[#262421] border border-[#3C3A37] shadow-[0_14px_40px_rgba(0,0,0,0.65)] animate-sheet-slide-up ${
+              className={`w-full bg-[#262421] border border-[#3C3A37] shadow-[0_14px_40px_rgba(0,0,0,0.65)] ${
                 isMobile
-                  ? 'rounded-t-[20px] px-5 pt-3 pb-[calc(24px+env(safe-area-inset-bottom))] flex flex-col'
+                  ? 'rounded-t-[20px] px-5 pt-3 pb-4 flex flex-col overflow-hidden'
                   : 'max-w-[420px] rounded-[16px] p-6 space-y-5'
-              }`}
+              } ${isMobile && hasDraggedSheet ? '' : 'animate-sheet-slide-up'}`}
             >
               {isMobile && (
-                <div className="mx-auto mb-3 h-1.5 w-12 rounded-full bg-[#4B4844]" aria-hidden="true" />
+                <div className="mx-auto mb-3 h-1.5 w-12 shrink-0 rounded-full bg-[#4B4844]" aria-hidden="true" />
               )}
 
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex shrink-0 items-start justify-between gap-3">
                 <div className="flex items-center gap-3.5 min-w-0">
                   <div
                     className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-full border-b-4 ${
@@ -697,7 +721,7 @@ export const StudyPath: React.FC<StudyPathProps> = ({
 
                 <button
                   type="button"
-                  onClick={() => setSelectedId(null)}
+                  onClick={closeSheet}
                   aria-label="Закрыть"
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#BABABA] hover:bg-[#312E2B] hover:text-[#FFFFFF] cursor-pointer"
                 >
@@ -705,7 +729,14 @@ export const StudyPath: React.FC<StudyPathProps> = ({
                 </button>
               </div>
 
-              <div className={isMobile ? 'mt-4 flex-1 space-y-4 overflow-y-auto' : 'space-y-4'}>
+              <div
+                ref={sheetDescRef}
+                className={
+                  isMobile
+                    ? 'mt-3 min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain'
+                    : 'space-y-4'
+                }
+              >
                 <p className="text-[14px] leading-relaxed text-[#E2E0DC]">
                   {selectedItem.description}
                 </p>
@@ -738,17 +769,17 @@ export const StudyPath: React.FC<StudyPathProps> = ({
                 )}
               </div>
 
-              <div className={isMobile ? 'pt-4' : 'pt-1'}>
+              <div className={isMobile ? 'shrink-0 pt-3' : 'pt-1'}>
                 <button
                   type="button"
                   disabled={!selectedItem.isInteractive}
                   onClick={() => {
                     chessSounds.uiClick();
                     const id = selectedItem.id;
-                    setSelectedId(null);
+                    closeSheet();
                     onStartLesson(id);
                   }}
-                  className="btn-chess-primary w-full min-h-[52px] flex items-center justify-center gap-2 rounded-[10px] text-[16px] font-bold cursor-pointer"
+                  className="btn-chess-primary w-full h-[52px] min-h-[52px] flex items-center justify-center gap-2 rounded-[10px] text-[16px] font-bold cursor-pointer"
                 >
                   {selectedItem.completed ? (
                     <>

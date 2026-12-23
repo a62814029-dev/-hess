@@ -407,7 +407,7 @@ export const SacrificeMiniBoard: React.FC<SacrificeMiniBoardProps> = ({
                   transform={`translate(${piece.file * 100}, ${piece.rank * 100})`}
                   opacity={isInvolved ? 1 : 0.35}
                 >
-                  <g transform="translate(50 50) scale(1.06) translate(-50 -50)">
+                  <g transform="translate(50 50) scale(1) translate(-50 -50)">
                     <PieceGlyph type={piece.type} color={piece.color} />
                   </g>
                 </g>
@@ -430,7 +430,7 @@ export const SacrificeMiniBoard: React.FC<SacrificeMiniBoardProps> = ({
                     transition: 'transform 500ms cubic-bezier(0.22, 1, 0.36, 1)',
                   }}
                 >
-                  <g transform="translate(50 50) scale(1.1) translate(-50 -50)">
+                  <g transform="translate(50 50) scale(1.02) translate(-50 -50)">
                     <PieceGlyph type={piece.type} color={piece.color} />
                   </g>
                 </g>

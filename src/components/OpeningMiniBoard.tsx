@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
+import { defaultPieces } from 'react-chessboard';
 import type { PieceColor } from '../types/chess';
 
 export type OpeningFamily = 'open' | 'closed' | 'flank';
@@ -354,100 +355,19 @@ function buildArrow(from: SquareCoords, to: SquareCoords, shortenEnd = 18): Arro
 }
 
 /**
- * Unified crisp cburnett/merida-inspired chess piece silhouettes (viewBox 0 0 100 100).
- * White pieces: bright fill with crisp dark contour.
- * Black pieces: deep charcoal fill with dark outer contour AND light inner detail lines for crisp contrast at small sizes.
+ * Classic Staunton chess pieces (cburnett via react-chessboard) rendered inside a 100x100 SVG unit box
+ * so all mini-boards match the classic look of the main board without clipping or scaling distortion.
  */
 export function PieceGlyph({ type, color }: { type: MiniPiece['type']; color: PieceColor }) {
-  const isWhite = color === 'w';
-  const fill = isWhite ? '#FFFFFF' : '#24221F';
-  const stroke = isWhite ? '#201E1B' : '#11100E';
-  const innerLine = isWhite ? '#D1CEC5' : '#D9D6CE';
+  const code = `${color}${type.toUpperCase()}`;
+  const renderPiece = defaultPieces[code];
+  if (!renderPiece) return null;
 
-  switch (type) {
-    case 'p':
-      return (
-        <g stroke={stroke} strokeWidth="5.2" strokeLinejoin="round" strokeLinecap="round">
-          <circle cx="50" cy="31" r="13.5" fill={fill} />
-          <path d="M35 55 C35 45, 65 45, 65 55 L60 72 L73 84 H27 L40 72 Z" fill={fill} />
-          <rect x="24" y="80" width="52" height="8.5" rx="4" fill={fill} />
-          {!isWhite && (
-            <>
-              <path d="M43 26 A9 9 0 0 1 56 24" fill="none" stroke={innerLine} strokeWidth="3.2" />
-              <line x1="36" y1="76" x2="64" y2="76" stroke={innerLine} strokeWidth="2.8" />
-            </>
-          )}
-        </g>
-      );
-    case 'r':
-      return (
-        <g stroke={stroke} strokeWidth="5" strokeLinejoin="round" strokeLinecap="round">
-          <path d="M24 22 H35 V31 H44 V22 H56 V31 H65 V22 H76 V41 L66 47 V72 L76 80 V88 H24 V80 L34 72 V47 L24 41 Z" fill={fill} />
-          <line x1="32" y1="45" x2="68" y2="45" stroke={innerLine} strokeWidth={isWhite ? 3.5 : 3.2} />
-          <line x1="32" y1="75" x2="68" y2="75" stroke={innerLine} strokeWidth={isWhite ? 3.5 : 3.2} />
-          {!isWhite && (
-            <line x1="27" y1="83" x2="73" y2="83" stroke={innerLine} strokeWidth="2.4" opacity="0.7" />
-          )}
-        </g>
-      );
-    case 'n':
-      return (
-        <g stroke={stroke} strokeWidth="5" strokeLinejoin="round" strokeLinecap="round">
-          <path d="M25 87 V78 L36 68 C33 56 38 47 45 43 L34 45 L25 39 C25 31 34 22 47 20 L52 13 L59 22 C71 27 75 44 71 68 L78 78 V87 Z" fill={fill} />
-          <circle cx="43" cy="31" r="2.8" fill={isWhite ? '#201E1B' : innerLine} stroke="none" />
-          {!isWhite && (
-            <path d="M55 24 C65 30 68 45 64 67" fill="none" stroke={innerLine} strokeWidth="3.2" />
-          )}
-          <line x1="29" y1="80" x2="74" y2="80" stroke={innerLine} strokeWidth={isWhite ? 3 : 2.8} />
-        </g>
-      );
-    case 'b':
-      return (
-        <g stroke={stroke} strokeWidth="5" strokeLinejoin="round" strokeLinecap="round">
-          <circle cx="50" cy="18" r="5.8" fill={fill} />
-          <path d="M50 24 C35 33 30 49 38 66 L30 76 L25 87 H75 L70 76 L62 66 C70 49 65 33 50 24 Z" fill={fill} />
-          <line x1="42" y1="44" x2="58" y2="56" stroke={isWhite ? '#201E1B' : innerLine} strokeWidth="4.2" />
-          <line x1="36" y1="68" x2="64" y2="68" stroke={innerLine} strokeWidth={isWhite ? 3.2 : 3} />
-          {!isWhite && (
-            <line x1="31" y1="80" x2="69" y2="80" stroke={innerLine} strokeWidth="2.5" opacity="0.8" />
-          )}
-        </g>
-      );
-    case 'q':
-      return (
-        <g stroke={stroke} strokeWidth="4.8" strokeLinejoin="round" strokeLinecap="round">
-          <path d="M18 32 L30 58 L39 24 L50 56 L61 24 L70 58 L82 32 L73 74 H27 Z" fill={fill} />
-          <rect x="25" y="75" width="50" height="12" rx="4" fill={fill} />
-          <circle cx="18" cy="27" r="4.6" fill={fill} />
-          <circle cx="39" cy="19" r="4.6" fill={fill} />
-          <circle cx="61" cy="19" r="4.6" fill={fill} />
-          <circle cx="82" cy="27" r="4.6" fill={fill} />
-          <line x1="30" y1="71" x2="70" y2="71" stroke={innerLine} strokeWidth={isWhite ? 3.2 : 3.2} />
-          {!isWhite && (
-            <line x1="29" y1="81" x2="71" y2="81" stroke={innerLine} strokeWidth="2.5" opacity="0.8" />
-          )}
-        </g>
-      );
-    case 'k':
-      return (
-        <g stroke={stroke} strokeWidth="5" strokeLinejoin="round" strokeLinecap="round">
-          <line x1="50" y1="11" x2="50" y2="29" stroke={stroke} strokeWidth="7" />
-          <line x1="41" y1="19" x2="59" y2="19" stroke={stroke} strokeWidth="7" />
-          {!isWhite && (
-            <>
-              <line x1="50" y1="13" x2="50" y2="26" stroke={innerLine} strokeWidth="2.8" />
-              <line x1="43" y1="19" x2="57" y2="19" stroke={innerLine} strokeWidth="2.8" />
-            </>
-          )}
-          <path d="M30 74 L22 46 C22 33 34 27 50 38 C66 27 78 33 78 46 L70 74 Z" fill={fill} />
-          <rect x="25" y="75" width="50" height="12" rx="4" fill={fill} />
-          <line x1="32" y1="69" x2="68" y2="69" stroke={innerLine} strokeWidth={isWhite ? 3.2 : 3.2} />
-          {!isWhite && (
-            <path d="M32 45 C36 37 44 37 49 44" fill="none" stroke={innerLine} strokeWidth="2.8" opacity="0.85" />
-          )}
-        </g>
-      );
-  }
+  return (
+    <svg x="0" y="0" width="100" height="100" viewBox="0 0 100 100">
+      {renderPiece({ svgStyle: { width: '100%', height: '100%', display: 'block' } })}
+    </svg>
+  );
 }
 
 function MiniSidePawn({ color }: { color: PieceColor }) {
@@ -677,7 +597,7 @@ export const OpeningMiniBoard: React.FC<OpeningMiniBoardProps> = ({
                   transform={`translate(${piece.file * 100}, ${piece.rank * 100})`}
                   opacity={isKey ? 1 : 0.35}
                 >
-                  <g transform="translate(50 50) scale(1.06) translate(-50 -50)">
+                  <g transform="translate(50 50) scale(1) translate(-50 -50)">
                     <PieceGlyph type={piece.type} color={piece.color} />
                   </g>
                 </g>
@@ -700,7 +620,7 @@ export const OpeningMiniBoard: React.FC<OpeningMiniBoardProps> = ({
                     transition: 'transform 500ms ease-in-out',
                   }}
                 >
-                  <g transform="translate(50 50) scale(1.08) translate(-50 -50)">
+                  <g transform="translate(50 50) scale(1.02) translate(-50 -50)">
                     <PieceGlyph type={piece.type} color={piece.color} />
                   </g>
                 </g>

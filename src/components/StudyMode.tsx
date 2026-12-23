@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { Arrow } from 'react-chessboard';
 import {
@@ -130,6 +130,7 @@ interface StudyModeProps {
   ) => void;
   onLessonViewportLockChange?: (locked: boolean) => void;
   onDismissOnboarding?: () => void;
+  mainRef?: React.RefObject<HTMLElement | null>;
 }
 
 type SectionTab = 'openings' | 'middlegame' | 'endgame';
@@ -307,8 +308,19 @@ export const StudyMode: React.FC<StudyModeProps> = ({
   onRecordStudyAttempt,
   onLessonViewportLockChange,
   onDismissOnboarding,
+  mainRef,
 }) => {
   const { isMobile } = useIsMobileViewport();
+  const [viewportW, setViewportW] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1280
+  );
+  useEffect(() => {
+    const onResize = () => setViewportW(window.innerWidth);
+    onResize();
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  const sidePuzzleBoardSize = viewportW > 1280 ? 224 : 186;
   const selectedColor: PieceColor = progress.preferredStudyColor;
   const [sectionTab, setSectionTab] = useState<SectionTab>('openings');
   const [openingsSubTab, setOpeningsSubTab] = useState<OpeningsSubTab>('openings');
@@ -357,6 +369,67 @@ export const StudyMode: React.FC<StudyModeProps> = ({
   } | null>(null);
   const [sacQuizArrows, setSacQuizArrows] = useState<Arrow[]>([]);
   const [detailSacrifice, setDetailSacrifice] = useState<SacrificeLesson | null>(null);
+
+  const savedScrollRef = useRef<{ main: number; win: number } | null>(null);
+  const wasLessonOpenRef = useRef(false);
+  const isLessonOpenRef = useRef(false);
+  const prevSectionTabRef = useRef<SectionTab>(sectionTab);
+  const prevOpeningsSubTabRef = useRef<OpeningsSubTab>(openingsSubTab);
+  isLessonOpenRef.current = Boolean(
+    activeMiddlegameLesson || activeEndgameLesson || activeLesson || activeSacrifice
+  );
+
+  const captureScrollBeforeLesson = useCallback(() => {
+    if (isLessonOpenRef.current) return;
+    savedScrollRef.current = {
+      main: mainRef?.current?.scrollTop ?? 0,
+      win: window.scrollY || 0,
+    };
+  }, [mainRef]);
+
+  useLayoutEffect(() => {
+    const isLessonOpen = Boolean(
+      activeMiddlegameLesson || activeEndgameLesson || activeLesson || activeSacrifice
+    );
+    const mainEl = mainRef?.current ?? null;
+
+    if (isLessonOpen) {
+      if (mainEl) mainEl.scrollTop = 0;
+      window.scrollTo(0, 0);
+      wasLessonOpenRef.current = true;
+      return;
+    }
+
+    if (wasLessonOpenRef.current) {
+      wasLessonOpenRef.current = false;
+      const saved = savedScrollRef.current;
+      savedScrollRef.current = null;
+      if (mainEl) mainEl.scrollTop = 0;
+      window.scrollTo(0, 0);
+      if (saved && (saved.main > 0 || saved.win > 0)) {
+        const restore = () => {
+          if (mainEl) mainEl.scrollTop = saved.main;
+          if (saved.win > 0) window.scrollTo(0, saved.win);
+        };
+        restore();
+        const rafId = window.requestAnimationFrame(restore);
+        return () => window.cancelAnimationFrame(rafId);
+      }
+    }
+  }, [activeMiddlegameLesson, activeEndgameLesson, activeLesson, activeSacrifice, mainRef]);
+
+  useLayoutEffect(() => {
+    if (
+      prevSectionTabRef.current !== sectionTab ||
+      prevOpeningsSubTabRef.current !== openingsSubTab
+    ) {
+      prevSectionTabRef.current = sectionTab;
+      prevOpeningsSubTabRef.current = openingsSubTab;
+      savedScrollRef.current = null;
+      if (mainRef?.current) mainRef.current.scrollTop = 0;
+      window.scrollTo(0, 0);
+    }
+  }, [sectionTab, openingsSubTab, mainRef]);
 
   useEffect(() => {
     onLessonViewportLockChange?.(Boolean(activeMiddlegameLesson || activeEndgameLesson));
@@ -511,6 +584,7 @@ export const StudyMode: React.FC<StudyModeProps> = ({
       const branch = lesson.branches[safeIdx];
       gameRef.current = new Chess();
 
+      captureScrollBeforeLesson();
       setActiveSacrifice(null);
       setActiveLesson(lesson);
       setActiveColor(color);
@@ -724,6 +798,7 @@ export const StudyMode: React.FC<StudyModeProps> = ({
   const currentSacrificeStep = activeSacrifice ? activeSacrifice.steps[sacStepIdx] : null;
 
   const startSacrifice = (sac: SacrificeLesson, mode: 'learn' | 'quiz') => {
+    captureScrollBeforeLesson();
     setActiveLesson(null);
     setDetailSacrifice(null);
     setActiveSacrifice(sac);
@@ -1490,9 +1565,9 @@ export const StudyMode: React.FC<StudyModeProps> = ({
     nextLesson: ContinueLessonInfo | null;
     onStart: (id: string) => void;
   }) => (
-    <div key={opts.keyId} className="space-y-4 animate-study-fade-up">
+    <div key={opts.keyId} className="w-full min-w-0 overflow-x-clip space-y-4 animate-study-fade-up">
       {/* Phone (< 768px): compact row with Continue + Daily Goal + "Ещё" drawer */}
-      <div className="md:hidden">
+      <div className="hidden max-[768px]:block w-full min-w-0">
         <StudyMobileSummaryBar
           nextLesson={opts.nextLesson}
           hubState={hubState}
@@ -1503,42 +1578,36 @@ export const StudyMode: React.FC<StudyModeProps> = ({
         />
       </div>
 
-      {/* Tablet (768px – 1099px): horizontal scrolling strip of all 6 side blocks */}
-      <div className="hidden md:flex min-[1100px]:hidden gap-3 overflow-x-auto pb-2 snap-x">
-        <div className="w-[260px] shrink-0 snap-start">
+      {/* Tablet (768px – 1099px): 3 balanced columns with Achievements directly beneath Daily Puzzle */}
+      <div className="hidden min-[768px]:max-[1100px]:grid w-full min-w-0 grid-cols-3 gap-3 items-start">
+        <div className="flex min-w-0 flex-col gap-3">
           <ContinueLessonCard lesson={opts.nextLesson} onStart={opts.onStart} />
-        </div>
-        <div className="w-[260px] shrink-0 snap-start">
           <DailyGoalCard completedToday={hubState.lessonsCompletedToday} />
         </div>
-        <div className="w-[260px] shrink-0 snap-start">
+        <div className="flex min-w-0 flex-col gap-3">
           <WeakTopicsCard topics={weakTopicsList} onReviewTopic={handleOpenTopicForReview} />
+          <CoachTipCard />
         </div>
-        <div className="w-[260px] shrink-0 snap-start">
+        <div className="flex min-w-0 flex-col gap-3">
           <DailyPuzzleCard
             solvedDates={hubState.solvedPuzzleDates}
             onPuzzleSolved={handleDailyPuzzleSolved}
-            boardSize={228}
+            boardSize={188}
             boardId="daily-puzzle-tablet"
           />
-        </div>
-        <div className="w-[260px] shrink-0 snap-start">
           <AchievementsCard unlockedIds={hubState.unlockedAchievements} stars={hubState.stars} />
-        </div>
-        <div className="w-[260px] shrink-0 snap-start">
-          <CoachTipCard />
         </div>
       </div>
 
-      {/* Desktop (>= 1100px): 3 columns with sticky sidebars, center path scrolls */}
-      <div className="min-[1100px]:grid min-[1100px]:grid-cols-[260px_minmax(0,1fr)_260px] min-[1100px]:gap-5 items-start">
-        <aside className="hidden min-[1100px]:flex flex-col gap-3 sticky top-[72px]">
+      {/* Desktop (>= 1100px): 3 columns (220px sidebars on 1100–1280px, 260px above 1280px) */}
+      <div className="w-full min-w-0 min-[1100px]:grid min-[1100px]:grid-cols-[220px_minmax(0,1fr)_220px] min-[1281px]:grid-cols-[260px_minmax(0,1fr)_260px] min-[1100px]:gap-3 min-[1281px]:gap-4 items-start">
+        <aside className="hidden min-[1100px]:flex min-w-0 flex-col gap-2.5 sticky top-[61px] max-h-[calc(100dvh-69px)] overflow-y-auto overscroll-contain no-scrollbar pb-2">
           <ContinueLessonCard lesson={opts.nextLesson} onStart={opts.onStart} />
           <DailyGoalCard completedToday={hubState.lessonsCompletedToday} />
           <WeakTopicsCard topics={weakTopicsList} onReviewTopic={handleOpenTopicForReview} />
         </aside>
 
-        <div className="min-w-0">
+        <div className="min-w-0 w-full">
           <StudyPath
             items={opts.pathItems}
             isMobile={isMobile}
@@ -1550,11 +1619,11 @@ export const StudyMode: React.FC<StudyModeProps> = ({
           />
         </div>
 
-        <aside className="hidden min-[1100px]:flex flex-col gap-3 sticky top-[72px]">
+        <aside className="hidden min-[1100px]:flex min-w-0 flex-col gap-2.5 sticky top-[61px] max-h-[calc(100dvh-69px)] overflow-y-auto overscroll-contain no-scrollbar pb-2">
           <DailyPuzzleCard
             solvedDates={hubState.solvedPuzzleDates}
             onPuzzleSolved={handleDailyPuzzleSolved}
-            boardSize={228}
+            boardSize={sidePuzzleBoardSize}
             boardId="daily-puzzle-desktop"
           />
           <AchievementsCard unlockedIds={hubState.unlockedAchievements} stars={hubState.stars} />
@@ -1579,7 +1648,7 @@ export const StudyMode: React.FC<StudyModeProps> = ({
   };
 
   return (
-    <div className="space-y-4 pb-20 lg:pb-8">
+    <div className="w-full min-w-0 space-y-4 pb-20 lg:pb-8">
       {/* Clean Header: 24px Title + Streak Widget + Pawn Side Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-[24px] font-bold tracking-tight text-[#FFFFFF]">Учёба</h1>
@@ -1715,6 +1784,7 @@ export const StudyMode: React.FC<StudyModeProps> = ({
           onStart: (id) => {
             const found = MIDDLEGAME_LESSONS.find((l) => l.id === id);
             if (found) {
+              captureScrollBeforeLesson();
               setMascotCheer(true);
               window.setTimeout(() => setMascotCheer(false), 1200);
               setActiveMiddlegameLesson(found);
@@ -1733,6 +1803,7 @@ export const StudyMode: React.FC<StudyModeProps> = ({
           onStart: (id) => {
             const found = ENDGAME_LESSONS.find((l) => l.id === id);
             if (found && found.isInteractive) {
+              captureScrollBeforeLesson();
               setMascotCheer(true);
               window.setTimeout(() => setMascotCheer(false), 1200);
               setActiveEndgameLesson(found);

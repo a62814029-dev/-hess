@@ -185,8 +185,8 @@ export const PlayMode: React.FC<PlayModeProps> = ({
   const [viewedPly, setViewedPly] = useState<number | null>(null); // null = live latest, 0 = start, 1..N
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
   const { isMobile } = useIsMobileViewport();
-  // Exact vertical reserve for mobile: setup=362px (48 top + 4 pt + 56 nav + 4 py + 18 gaps + 88 bars + 144 controls); playing=340px (48 top + 4 pt + 56 nav + 20 gaps + 34 ribbon + 88 bars + 40 sheet bar + 48 icons)
-  const mobileReservedPx = phase === 'setup' ? 364 : 344;
+  // Exact vertical reserve for mobile with ~18px safety margin so short phones fit with spare room
+  const mobileReservedPx = phase === 'setup' ? 380 : 356;
   const { containerRef, boardSize } = useBoardSize({
     // No desktop top header: main py (20) + top/bottom player bars (88) + MoveNavBar (40) + gap (22)
     reservedVerticalPx: 170,
