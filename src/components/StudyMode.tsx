@@ -61,7 +61,27 @@ import { EndgameLessonPlayer } from './EndgameLessonPlayer';
 import { StreakWidget } from './StreakWidget';
 import { OpeningMiniBoard } from './OpeningMiniBoard';
 import { SacrificeMiniBoard } from './SacrificeMiniBoard';
-import { StudyPath, type PathLessonItem } from './StudyPath';
+import { StudyPath, type PathLessonItem, type PathSectionSpec } from './StudyPath';
+import {
+  AchievementsCard,
+  CoachTipCard,
+  ContinueLessonCard,
+  DailyGoalCard,
+  DailyPuzzleCard,
+  StudyMobileSummaryBar,
+  WeakTopicsCard,
+  getWeakTopicsList,
+  type ContinueLessonInfo,
+} from './StudySideWidgets';
+import {
+  computeUnlockedAchievements,
+  incrementLessonsCompletedToday,
+  loadStudyHubState,
+  markChestOpened,
+  markDailyPuzzleSolved,
+  saveStudyHubState,
+  type StudyHubState,
+} from '../utils/studyHubStorage';
 import { ChessMascot } from './ChessMascot';
 import { StudyOnboarding } from './StudyOnboarding';
 import { useBoardSize } from '../hooks/useBoardSize';
@@ -70,6 +90,18 @@ import { analysisEngine } from '../engine/analysisEngine';
 import { formatEval } from '../engine/classification';
 import { callGemini } from '../utils/aiExplain';
 import { chessSounds } from '../utils/sounds';
+
+const MIDDLEGAME_SECTIONS: PathSectionSpec[] = [
+  { startIndex: 0, label: 'Основы', color: '#81B64C' },
+  { startIndex: 2, label: 'Тактика и атака', color: '#F7C631' },
+  { startIndex: 5, label: 'Мастерство', color: '#5C8BB0' },
+];
+
+const ENDGAME_SECTIONS: PathSectionSpec[] = [
+  { startIndex: 0, label: 'Базовые маты и пешки', color: '#81B64C' },
+  { startIndex: 3, label: 'Ладейный эндшпиль', color: '#F7C631' },
+  { startIndex: 6, label: 'Сложные окончания', color: '#5C8BB0' },
+];
 
 interface StudyModeProps {
   progress: UserProgressStore;
@@ -288,10 +320,22 @@ export const StudyMode: React.FC<StudyModeProps> = ({
   const [detailBranchIdx, setDetailBranchIdx] = useState(0);
   const [mascotCheer, setMascotCheer] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(() => !progress.studyOnboardingDone);
+  const [hubState, setHubState] = useState<StudyHubState>(() => loadStudyHubState(progress));
 
   useEffect(() => {
     setShowOnboarding(!progress.studyOnboardingDone);
   }, [progress.studyOnboardingDone]);
+
+  // Keep achievements and today's completed count in sync with real progress changes
+  useEffect(() => {
+    setHubState((prev) => {
+      const nextAch = computeUnlockedAchievements(progress, prev);
+      if (nextAch.length === prev.unlockedAchievements.length) return prev;
+      const next: StudyHubState = { ...prev, unlockedAchievements: nextAch };
+      saveStudyHubState(next);
+      return next;
+    });
+  }, [progress]);
 
   const [activeMiddlegameLesson, setActiveMiddlegameLesson] =
     useState<MiddlegameLessonSpec | null>(null);
@@ -781,7 +825,12 @@ export const StudyMode: React.FC<StudyModeProps> = ({
       <MiddlegameLessonPlayer
         lesson={activeMiddlegameLesson}
         onExit={() => setActiveMiddlegameLesson(null)}
-        onCompleteAttempt={(res) => onRecordStudyAttempt('middlegame', res)}
+        onCompleteAttempt={(res) => {
+          onRecordStudyAttempt('middlegame', res);
+          if (res.passed || res.accuracy >= 70) {
+            setHubState((prev) => incrementLessonsCompletedToday(prev, progress));
+          }
+        }}
       />
     );
   }
@@ -792,7 +841,12 @@ export const StudyMode: React.FC<StudyModeProps> = ({
       <EndgameLessonPlayer
         lesson={activeEndgameLesson}
         onExit={() => setActiveEndgameLesson(null)}
-        onCompleteAttempt={(res) => onRecordStudyAttempt('endgame', res)}
+        onCompleteAttempt={(res) => {
+          onRecordStudyAttempt('endgame', res);
+          if (res.passed || res.accuracy >= 70) {
+            setHubState((prev) => incrementLessonsCompletedToday(prev, progress));
+          }
+        }}
       />
     );
   }
@@ -1364,6 +1418,136 @@ export const StudyMode: React.FC<StudyModeProps> = ({
     };
   });
 
+  const weakTopicsList = getWeakTopicsList(progress);
+
+  const nextMiddlegameLesson: ContinueLessonInfo | null = (() => {
+    const nextItem =
+      middlegamePathItems.find((i) => i.unlocked && !i.completed && i.isInteractive) ??
+      middlegamePathItems[0];
+    if (!nextItem) return null;
+    const spec = MIDDLEGAME_LESSONS.find((l) => l.id === nextItem.id);
+    const fen = spec?.reinforcementPositions?.[0]?.fen ?? 'r1bq1rk1/ppp2ppp/2n1pn2/3p4/1b1P4/2NBPN2/PPP2PPP/R1BQK2R w KQ - 0 7';
+    const turn: PieceColor = fen.split(' ')[1] === 'b' ? 'b' : 'w';
+    return {
+      id: nextItem.id,
+      title: nextItem.title,
+      fen,
+      orientation: turn,
+      completedAll: middlegamePathItems.every((i) => i.completed),
+    };
+  })();
+
+  const nextEndgameLesson: ContinueLessonInfo | null = (() => {
+    const nextItem =
+      endgamePathItems.find((i) => i.unlocked && !i.completed && i.isInteractive) ??
+      endgamePathItems[0];
+    if (!nextItem) return null;
+    const spec = ENDGAME_LESSONS.find((l) => l.id === nextItem.id);
+    const step0 = spec?.ideaSteps?.[0];
+    const fen = step0?.fen ?? '8/8/4k3/8/8/3Q4/8/4K3 w - - 0 1';
+    const arr0 = step0?.arrows?.[0];
+    return {
+      id: nextItem.id,
+      title: nextItem.title,
+      fen,
+      orientation: 'w',
+      arrow: arr0 ? { from: arr0.startSquare, to: arr0.endSquare } : undefined,
+      completedAll: endgamePathItems.every((i) => i.completed),
+    };
+  })();
+
+  const handleDailyPuzzleSolved = (dateKey: string) => {
+    setHubState((prev) => markDailyPuzzleSolved(prev, dateKey));
+  };
+
+  const handleOpenRewardChest = (chestId: string) => {
+    setHubState((prev) => markChestOpened(prev, chestId));
+    setMascotCheer(true);
+    window.setTimeout(() => setMascotCheer(false), 1200);
+  };
+
+  const renderPathWithHub = (opts: {
+    keyId: string;
+    pathItems: PathLessonItem[];
+    sections: PathSectionSpec[];
+    prefix: string;
+    nextLesson: ContinueLessonInfo | null;
+    onStart: (id: string) => void;
+  }) => (
+    <div key={opts.keyId} className="space-y-4 animate-study-fade-up">
+      {/* Phone (< 768px): compact row with Continue + Daily Goal + "Ещё" drawer */}
+      <div className="md:hidden">
+        <StudyMobileSummaryBar
+          nextLesson={opts.nextLesson}
+          hubState={hubState}
+          weakTopics={weakTopicsList}
+          onStartLesson={opts.onStart}
+          onReviewTopic={handleOpenTopicForReview}
+          onPuzzleSolved={handleDailyPuzzleSolved}
+        />
+      </div>
+
+      {/* Tablet (768px – 1099px): horizontal scrolling strip of all 6 side blocks */}
+      <div className="hidden md:flex min-[1100px]:hidden gap-3 overflow-x-auto pb-2 snap-x">
+        <div className="w-[260px] shrink-0 snap-start">
+          <ContinueLessonCard lesson={opts.nextLesson} onStart={opts.onStart} />
+        </div>
+        <div className="w-[260px] shrink-0 snap-start">
+          <DailyGoalCard completedToday={hubState.lessonsCompletedToday} />
+        </div>
+        <div className="w-[260px] shrink-0 snap-start">
+          <WeakTopicsCard topics={weakTopicsList} onReviewTopic={handleOpenTopicForReview} />
+        </div>
+        <div className="w-[260px] shrink-0 snap-start">
+          <DailyPuzzleCard
+            solvedDates={hubState.solvedPuzzleDates}
+            onPuzzleSolved={handleDailyPuzzleSolved}
+            boardSize={228}
+            boardId="daily-puzzle-tablet"
+          />
+        </div>
+        <div className="w-[260px] shrink-0 snap-start">
+          <AchievementsCard unlockedIds={hubState.unlockedAchievements} stars={hubState.stars} />
+        </div>
+        <div className="w-[260px] shrink-0 snap-start">
+          <CoachTipCard />
+        </div>
+      </div>
+
+      {/* Desktop (>= 1100px): 3 columns with sticky sidebars, center path scrolls */}
+      <div className="min-[1100px]:grid min-[1100px]:grid-cols-[260px_minmax(0,1fr)_260px] min-[1100px]:gap-5 items-start">
+        <aside className="hidden min-[1100px]:flex flex-col gap-3 sticky top-[72px]">
+          <ContinueLessonCard lesson={opts.nextLesson} onStart={opts.onStart} />
+          <DailyGoalCard completedToday={hubState.lessonsCompletedToday} />
+          <WeakTopicsCard topics={weakTopicsList} onReviewTopic={handleOpenTopicForReview} />
+        </aside>
+
+        <div className="min-w-0">
+          <StudyPath
+            items={opts.pathItems}
+            isMobile={isMobile}
+            sections={opts.sections}
+            openedChests={hubState.openedChests}
+            onOpenChest={handleOpenRewardChest}
+            pathIdPrefix={opts.prefix}
+            onStartLesson={opts.onStart}
+          />
+        </div>
+
+        <aside className="hidden min-[1100px]:flex flex-col gap-3 sticky top-[72px]">
+          <DailyPuzzleCard
+            solvedDates={hubState.solvedPuzzleDates}
+            onPuzzleSolved={handleDailyPuzzleSolved}
+            boardSize={228}
+            boardId="daily-puzzle-desktop"
+          />
+          <AchievementsCard unlockedIds={hubState.unlockedAchievements} stars={hubState.stars} />
+          <CoachTipCard />
+        </aside>
+      </div>
+    </div>
+  );
+
   const mascotTip =
     sectionTab === 'openings'
       ? 'Выбери дебют и нажми «Учить»!'
@@ -1476,8 +1660,8 @@ export const StudyMode: React.FC<StudyModeProps> = ({
         </div>
       </div>
 
-      {/* Compact Weak Topics Strip */}
-      {weakTopics.length > 0 && (
+      {/* Compact Weak Topics Strip (Openings only; Middlegame/Endgame show dedicated sidebar widget) */}
+      {sectionTab === 'openings' && weakTopics.length > 0 && (
         <div className="rounded-[12px] bg-[#262421] border border-[#F7C631]/40 px-4 py-3 flex items-center justify-between gap-3 animate-study-fade-up">
           <div className="min-w-0 flex items-center gap-2 flex-wrap">
             <span className="text-[13px] font-bold text-[#F7C631]">Повторить:</span>
@@ -1505,40 +1689,40 @@ export const StudyMode: React.FC<StudyModeProps> = ({
       )}
 
       {/* ───────── SECTION 2: MIDDLEGAME PATH ───────── */}
-      {sectionTab === 'middlegame' && (
-        <div key="tab-mg" className="animate-study-fade-up">
-          <StudyPath
-            items={middlegamePathItems}
-            isMobile={isMobile}
-            onStartLesson={(id) => {
-              const found = MIDDLEGAME_LESSONS.find((l) => l.id === id);
-              if (found) {
-                setMascotCheer(true);
-                window.setTimeout(() => setMascotCheer(false), 1200);
-                setActiveMiddlegameLesson(found);
-              }
-            }}
-          />
-        </div>
-      )}
+      {sectionTab === 'middlegame' &&
+        renderPathWithHub({
+          keyId: 'tab-mg',
+          pathItems: middlegamePathItems,
+          sections: MIDDLEGAME_SECTIONS,
+          prefix: 'mg',
+          nextLesson: nextMiddlegameLesson,
+          onStart: (id) => {
+            const found = MIDDLEGAME_LESSONS.find((l) => l.id === id);
+            if (found) {
+              setMascotCheer(true);
+              window.setTimeout(() => setMascotCheer(false), 1200);
+              setActiveMiddlegameLesson(found);
+            }
+          },
+        })}
 
       {/* ───────── SECTION 3: ENDGAME PATH ───────── */}
-      {sectionTab === 'endgame' && (
-        <div key="tab-eg" className="animate-study-fade-up">
-          <StudyPath
-            items={endgamePathItems}
-            isMobile={isMobile}
-            onStartLesson={(id) => {
-              const found = ENDGAME_LESSONS.find((l) => l.id === id);
-              if (found && found.isInteractive) {
-                setMascotCheer(true);
-                window.setTimeout(() => setMascotCheer(false), 1200);
-                setActiveEndgameLesson(found);
-              }
-            }}
-          />
-        </div>
-      )}
+      {sectionTab === 'endgame' &&
+        renderPathWithHub({
+          keyId: 'tab-eg',
+          pathItems: endgamePathItems,
+          sections: ENDGAME_SECTIONS,
+          prefix: 'eg',
+          nextLesson: nextEndgameLesson,
+          onStart: (id) => {
+            const found = ENDGAME_LESSONS.find((l) => l.id === id);
+            if (found && found.isInteractive) {
+              setMascotCheer(true);
+              window.setTimeout(() => setMascotCheer(false), 1200);
+              setActiveEndgameLesson(found);
+            }
+          },
+        })}
 
       {/* ───────── SECTION 1: OPENINGS MINI-BOARD GRID & SACRIFICES ───────── */}
       {sectionTab === 'openings' && (

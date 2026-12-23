@@ -8,6 +8,38 @@ interface ChessMascotProps {
   onDismiss?: () => void;
 }
 
+/** Reusable friendly chess knight mascot SVG (zero external assets). */
+export const KnightMascotIcon: React.FC<{ className?: string }> = ({ className = 'h-10 w-10' }) => (
+  <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
+    {/* Warm mane highlight */}
+    <path
+      d="M33 10 C42 12 49 21 48 34 C47 38 45 43 44 46 L39 44 C41 36 42 26 36 18 Z"
+      fill="#81B64C"
+    />
+    {/* Friendly knight head & neck */}
+    <path
+      d="M16 54 V49 L24 41 C23 35 26 30 30 27 L20 29 C16 29 14 25 16 21 C19 15 26 11 33 11 L36 6 L40 13 C45 18 46 28 43 41 L49 49 V54 Z"
+      fill="#EBECD0"
+      stroke="#262421"
+      strokeWidth="2.5"
+      strokeLinejoin="round"
+    />
+    {/* Cute eye */}
+    <circle cx="28" cy="20" r="2.6" fill="#262421" />
+    <circle cx="28.8" cy="19.2" r="0.9" fill="#FFFFFF" />
+    {/* Gentle smile */}
+    <path
+      d="M18.5 26.2 C20.2 27.6 22.2 27.4 23.6 26.2"
+      fill="none"
+      stroke="#262421"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+    />
+    {/* Green base collar */}
+    <rect x="14" y="51" width="36" height="6" rx="3" fill="#81B64C" stroke="#262421" strokeWidth="2" />
+  </svg>
+);
+
 /** Original friendly chess knight companion (SVG, zero external assets). */
 export const ChessMascot: React.FC<ChessMascotProps> = ({ tip, cheer = false, onDismiss }) => {
   const [bubbleOpen, setBubbleOpen] = useState(true);
@@ -46,34 +78,7 @@ export const ChessMascot: React.FC<ChessMascotProps> = ({ tip, cheer = false, on
           cheer ? 'animate-mascot-cheer' : 'animate-mascot-bob'
         }`}
       >
-        <svg viewBox="0 0 64 64" className="h-10 w-10" aria-hidden="true">
-          {/* Warm mane highlight */}
-          <path
-            d="M33 10 C42 12 49 21 48 34 C47 38 45 43 44 46 L39 44 C41 36 42 26 36 18 Z"
-            fill="#81B64C"
-          />
-          {/* Friendly knight head & neck */}
-          <path
-            d="M16 54 V49 L24 41 C23 35 26 30 30 27 L20 29 C16 29 14 25 16 21 C19 15 26 11 33 11 L36 6 L40 13 C45 18 46 28 43 41 L49 49 V54 Z"
-            fill="#EBECD0"
-            stroke="#262421"
-            strokeWidth="2.5"
-            strokeLinejoin="round"
-          />
-          {/* Cute eye */}
-          <circle cx="28" cy="20" r="2.6" fill="#262421" />
-          <circle cx="28.8" cy="19.2" r="0.9" fill="#FFFFFF" />
-          {/* Gentle smile */}
-          <path
-            d="M18.5 26.2 C20.2 27.6 22.2 27.4 23.6 26.2"
-            fill="none"
-            stroke="#262421"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          />
-          {/* Green base collar */}
-          <rect x="14" y="51" width="36" height="6" rx="3" fill="#81B64C" stroke="#262421" strokeWidth="2" />
-        </svg>
+        <KnightMascotIcon className="h-10 w-10" />
       </button>
     </div>
   );

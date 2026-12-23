@@ -523,6 +523,62 @@ body {
   animation: sheetSlideUp 220ms ease-out both;
 }
 
+@keyframes goalFlash {
+  0% {
+    opacity: 0.65;
+    transform: scale(0.985);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-goal-flash {
+  animation: goalFlash 700ms ease-out both;
+}
+
+@keyframes chestReadyPulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+.animate-chest-ready {
+  animation: chestReadyPulse 1.8s ease-in-out infinite;
+}
+
+@keyframes chestOpenPop {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  28% {
+    transform: scale(1.18) rotate(-8deg);
+  }
+  56% {
+    transform: scale(1.16) rotate(8deg);
+  }
+  80% {
+    transform: scale(1.08) rotate(-2deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.animate-chest-open {
+  animation: chestOpenPop 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 .study-scroll-container {
   overflow-y: auto;
   overflow-x: hidden;
@@ -546,7 +602,10 @@ body {
   .animate-mascot-cheer,
   .animate-path-draw,
   .animate-study-shimmer,
-  .animate-sheet-slide-up {
+  .animate-sheet-slide-up,
+  .animate-goal-flash,
+  .animate-chest-ready,
+  .animate-chest-open {
     animation: none !important;
   }
 }

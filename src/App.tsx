@@ -334,7 +334,11 @@ export default function App() {
                   isViewportLocked ? 'overflow-hidden' : 'overflow-y-auto overscroll-contain'
                 }`
               : `flex-1 w-full px-2.5 sm:px-4 pb-[68px] lg:pb-3 ${
-                  isViewportLocked ? 'py-2 lg:py-2.5 min-h-0 lg:h-full lg:overflow-hidden' : 'py-4 max-w-[1060px] lg:mx-auto'
+                  isViewportLocked
+                    ? 'py-2 lg:py-2.5 min-h-0 lg:h-full lg:overflow-hidden'
+                    : mode === 'study'
+                      ? 'py-4 max-w-[1260px] lg:mx-auto'
+                      : 'py-4 max-w-[1060px] lg:mx-auto'
                 }`
           }
         >
