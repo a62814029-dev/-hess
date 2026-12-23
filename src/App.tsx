@@ -3,6 +3,7 @@ import {
   BarChart3,
   BookOpen,
   Compass,
+  Flame,
   MoreHorizontal,
   Settings,
   Swords,
@@ -297,6 +298,37 @@ export default function App() {
           </div>
         </aside>
 
+        {/* Mobile thin 48px top bar on Играть screen */}
+        {isMobile && (mode === 'play' || mode === 'home') && (
+          <header className="flex items-center justify-between px-3 h-[48px] bg-[#262421] border-b border-[#3C3A37] shrink-0">
+            <span className="text-[16px] font-bold tracking-tight text-[#FFFFFF]">
+              Шахматный тренер
+            </span>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={toggleSound}
+                aria-label={progress.soundEnabled ? 'Выключить звук' : 'Включить звук'}
+                className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-[#BABABA] hover:text-[#FFFFFF] active:bg-[#312E2B] transition-transform duration-150 active:scale-[0.95] cursor-pointer"
+              >
+                {progress.soundEnabled ? (
+                  <Volume2 className="w-5 h-5 text-[#81B64C]" strokeWidth={1.85} />
+                ) : (
+                  <VolumeX className="w-5 h-5" strokeWidth={1.85} />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                aria-label="Настройки"
+                className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-[#BABABA] hover:text-[#FFFFFF] active:bg-[#312E2B] transition-transform duration-150 active:scale-[0.95] cursor-pointer"
+              >
+                <Settings className="w-5 h-5" strokeWidth={1.85} />
+              </button>
+            </div>
+          </header>
+        )}
+
         {/* Tablet compact top bar (769..1023px only; hidden on <=768px mobile & >=1024px desktop) */}
         {!isMobile && (
           <header className="lg:hidden flex items-center justify-between px-3 h-11 bg-[#262421] border-b border-[#3C3A37] shrink-0">
@@ -330,7 +362,7 @@ export default function App() {
         <main
           className={
             isMobile
-              ? `flex-1 w-full min-h-0 px-2 pt-1 pb-[calc(60px+env(safe-area-inset-bottom))] ${
+              ? `flex-1 w-full min-h-0 px-2 pt-1 pb-[calc(56px+env(safe-area-inset-bottom))] ${
                   isViewportLocked ? 'overflow-hidden' : 'overflow-y-auto overscroll-contain'
                 }`
               : `flex-1 w-full px-2.5 sm:px-4 pb-[68px] lg:pb-3 ${
@@ -392,11 +424,11 @@ export default function App() {
                     setMoreOpen(false);
                     setMode(item.id);
                   }}
-                  className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-colors cursor-pointer ${
-                    active ? 'text-[#81B64C] bg-[#312E2B]/60' : 'text-[#BABABA]'
+                  className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-[color,transform,opacity] duration-200 active:scale-[0.97] cursor-pointer ${
+                    active ? 'text-[#81B64C] bg-[#312E2B]/55' : 'text-[#BABABA]'
                   }`}
                 >
-                  <Icon className="w-5 h-5" strokeWidth={1.75} />
+                  <Icon className="w-[22px] h-[22px]" strokeWidth={active ? 2.1 : 1.75} />
                   <span className="truncate max-w-full px-0.5">{item.label}</span>
                 </button>
               );
@@ -404,11 +436,11 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMoreOpen((v) => !v)}
-              className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-colors cursor-pointer ${
-                moreOpen ? 'text-[#81B64C] bg-[#312E2B]/60' : 'text-[#BABABA]'
+              className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-[color,transform,opacity] duration-200 active:scale-[0.97] cursor-pointer ${
+                moreOpen ? 'text-[#81B64C] bg-[#312E2B]/55' : 'text-[#BABABA]'
               }`}
             >
-              <MoreHorizontal className="w-5 h-5" strokeWidth={1.75} />
+              <MoreHorizontal className="w-[22px] h-[22px]" strokeWidth={moreOpen ? 2.1 : 1.75} />
               <span>Ещё</span>
             </button>
           </nav>
@@ -451,16 +483,65 @@ export default function App() {
               className="w-full max-w-sm rounded-[8px] bg-[#262421] border border-[#3C3A37] shadow-[0_12px_36px_rgba(0,0,0,0.6)] p-4 space-y-3 animate-fade-slide"
             >
               <div className="flex items-center justify-between pb-2 border-b border-[#3C3A37]">
-                <h2 className="text-[16px] font-bold text-[#FFFFFF]">Настройки и ещё</h2>
+                <h2 className="text-[16px] font-bold text-[#FFFFFF]">Ещё</h2>
                 <button
                   type="button"
                   onClick={() => setMoreOpen(false)}
                   aria-label="Закрыть"
-                  className="flex h-[44px] w-[44px] items-center justify-center rounded-[6px] text-[#BABABA]"
+                  className="flex h-[40px] w-[40px] items-center justify-center rounded-[6px] text-[#BABABA] active:bg-[#312E2B]"
                 >
                   <X className="w-5 h-5" strokeWidth={1.75} />
                 </button>
               </div>
+
+              {/* Real Streak & Game Statistics */}
+              {(() => {
+                const games = progress.savedGames ?? [];
+                let wins = 0;
+                let draws = 0;
+                let losses = 0;
+                for (const g of games) {
+                  if (g.result === '1/2-1/2') draws += 1;
+                  else if (
+                    (g.result === '1-0' && g.playerColor === 'w') ||
+                    (g.result === '0-1' && g.playerColor === 'b')
+                  ) {
+                    wins += 1;
+                  } else {
+                    losses += 1;
+                  }
+                }
+                const streak = progress.dailyStreak?.currentStreak ?? 0;
+                const best = Math.max(progress.dailyStreak?.bestStreak ?? 0, streak);
+                return (
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="rounded-[8px] bg-[#312E2B] border border-[#3C3A37] p-2.5">
+                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#BABABA]">
+                        <Flame className="w-3.5 h-3.5 text-[#F59E0B]" strokeWidth={2} />
+                        Серия
+                      </div>
+                      <div className="mt-1 font-mono text-[16px] font-bold text-[#FFFFFF] tabular-nums">
+                        {streak} дн.
+                      </div>
+                      <div className="text-[11px] text-[#9B9892] tabular-nums">
+                        Лучшая: {best} дн.
+                      </div>
+                    </div>
+                    <div className="rounded-[8px] bg-[#312E2B] border border-[#3C3A37] p-2.5">
+                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#BABABA]">
+                        <BarChart3 className="w-3.5 h-3.5 text-[#81B64C]" strokeWidth={2} />
+                        Статистика
+                      </div>
+                      <div className="mt-1 font-mono text-[16px] font-bold text-[#FFFFFF] tabular-nums">
+                        {games.length} игр
+                      </div>
+                      <div className="text-[11px] font-mono text-[#9B9892] tabular-nums">
+                        +{wins} / ={draws} / -{losses}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
 
               <label className="flex min-h-[44px] items-center justify-between gap-3 cursor-pointer select-none">
                 <span className="text-[14px] font-medium text-[#FFFFFF]">

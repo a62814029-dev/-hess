@@ -14,6 +14,8 @@ import {
   Circle,
   ChevronLeft,
   ChevronRight,
+  Settings,
+  Undo2,
 } from 'lucide-react';
 import type {
   AnalyzedMove,
@@ -48,6 +50,71 @@ const TIME_CONTROLS: TimeControl[] = [
   { id: '10+0', label: '10 мин', initialSeconds: 600, incrementSeconds: 0 },
   { id: '15+10', label: '15+10', initialSeconds: 900, incrementSeconds: 10 },
 ];
+
+const PLAY_PREFS_STORAGE_KEY = 'chess_trainer_play_prefs_v1';
+
+interface SavedPlayPrefs {
+  botLevel?: number;
+  colorChoice?: 'w' | 'b' | 'random';
+  timeControlId?: string;
+}
+
+function loadPlayPrefs(): SavedPlayPrefs {
+  try {
+    const raw = localStorage.getItem(PLAY_PREFS_STORAGE_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) as SavedPlayPrefs;
+  } catch {
+    return {};
+  }
+}
+
+function savePlayPrefs(prefs: SavedPlayPrefs) {
+  try {
+    localStorage.setItem(PLAY_PREFS_STORAGE_KEY, JSON.stringify(prefs));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function getMobileLevelTierLabel(level: number): string {
+  if (level >= 20) return 'Максимум';
+  if (level >= 13) return 'Сильный';
+  if (level >= 7) return 'Средний';
+  return 'Новичок';
+}
+
+function PawnIcon({ color }: { color: 'w' | 'b' }) {
+  return (
+    <svg viewBox="0 0 24 24" className="w-5 h-5 shrink-0" aria-hidden="true">
+      <circle
+        cx="12"
+        cy="6.5"
+        r="3.2"
+        fill={color === 'w' ? '#FFFFFF' : '#262421'}
+        stroke={color === 'w' ? '#262421' : '#BABABA'}
+        strokeWidth="1.6"
+      />
+      <path
+        d="M9 10.5h6l-1 4.5 3.5 4.5H6.5L10 15l-1-4.5z"
+        fill={color === 'w' ? '#FFFFFF' : '#262421'}
+        stroke={color === 'w' ? '#262421' : '#BABABA'}
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+      <rect
+        x="5.5"
+        y="19"
+        width="13"
+        height="2.6"
+        rx="1.2"
+        fill={color === 'w' ? '#FFFFFF' : '#262421'}
+        stroke={color === 'w' ? '#262421' : '#BABABA'}
+        strokeWidth="1.4"
+      />
+    </svg>
+  );
+}
 
 function formatClock(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds));
@@ -89,12 +156,27 @@ export const PlayMode: React.FC<PlayModeProps> = ({
   onSaveGame,
   onSwitchMode,
 }) => {
+  const initialPrefs = useRef<SavedPlayPrefs>(loadPlayPrefs()).current;
   const [phase, setPhase] = useState<'setup' | 'playing' | 'ended'>('setup');
-  const [botLevel, setBotLevel] = useState<number>(initialBotLevel);
-  const [colorChoice, setColorChoice] = useState<'w' | 'b' | 'random'>('w');
+  const [botLevel, setBotLevel] = useState<number>(
+    typeof initialPrefs.botLevel === 'number'
+      ? Math.max(1, Math.min(20, initialPrefs.botLevel))
+      : initialBotLevel
+  );
+  const [colorChoice, setColorChoice] = useState<'w' | 'b' | 'random'>(
+    initialPrefs.colorChoice === 'b' || initialPrefs.colorChoice === 'random'
+      ? initialPrefs.colorChoice
+      : 'w'
+  );
   const [playerColor, setPlayerColor] = useState<PieceColor>('w');
-  const [timeControl, setTimeControl] = useState<TimeControl>(TIME_CONTROLS[3]);
+  const [timeControl, setTimeControl] = useState<TimeControl>(
+    TIME_CONTROLS.find((tc) => tc.id === initialPrefs.timeControlId) ?? TIME_CONTROLS[3]
+  );
   const [orientation, setOrientation] = useState<PieceColor>('w');
+  const [quickSettingsOpen, setQuickSettingsOpen] = useState(false);
+  const [engineLoading, setEngineLoading] = useState<boolean>(
+    () => stockfishEngine.getDebugSnapshot().loading
+  );
 
   const gameRef = useRef<Chess>(new Chess());
   const startFen = useRef<string>(new Chess().fen()).current;
@@ -103,10 +185,12 @@ export const PlayMode: React.FC<PlayModeProps> = ({
   const [viewedPly, setViewedPly] = useState<number | null>(null); // null = live latest, 0 = start, 1..N
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
   const { isMobile } = useIsMobileViewport();
+  // Exact vertical reserve for mobile: setup=362px (48 top + 4 pt + 56 nav + 4 py + 18 gaps + 88 bars + 144 controls); playing=340px (48 top + 4 pt + 56 nav + 20 gaps + 34 ribbon + 88 bars + 40 sheet bar + 48 icons)
+  const mobileReservedPx = phase === 'setup' ? 364 : 344;
   const { containerRef, boardSize } = useBoardSize({
     // No desktop top header: main py (20) + top/bottom player bars (88) + MoveNavBar (40) + gap (22)
     reservedVerticalPx: 170,
-    mobileReservedVerticalPx: 296,
+    mobileReservedVerticalPx: mobileReservedPx,
     minSize: 220,
     maxSize: 780,
   });
@@ -123,6 +207,16 @@ export const PlayMode: React.FC<PlayModeProps> = ({
 
   const [whiteTime, setWhiteTime] = useState(timeControl.initialSeconds);
   const [blackTime, setBlackTime] = useState(timeControl.initialSeconds);
+
+  useEffect(() => {
+    savePlayPrefs({ botLevel, colorChoice, timeControlId: timeControl.id });
+  }, [botLevel, colorChoice, timeControl.id]);
+
+  useEffect(() => {
+    return stockfishEngine.subscribeDebug((snap) => {
+      setEngineLoading(Boolean(snap.loading));
+    });
+  }, []);
 
   const [loadingExplain, setLoadingExplain] = useState(false);
   const [explainError, setExplainError] = useState('');
@@ -534,9 +628,12 @@ export const PlayMode: React.FC<PlayModeProps> = ({
   };
 
   const handleUserMove = ({ from, to, promotion }: { from: string; to: string; promotion?: string }): boolean => {
-    if (phase !== 'playing' || botThinking) return false;
-    const g = gameRef.current;
-    if (g.turn() !== playerColor) return false;
+    // Allow live move on initial board in mobile setup phase -> starts clockless game immediately
+    const startingFromSetup = phase === 'setup' && isMobile;
+    if (!startingFromSetup && (phase !== 'playing' || botThinking)) return false;
+
+    const g = startingFromSetup ? new Chess() : gameRef.current;
+    if (!startingFromSetup && g.turn() !== playerColor) return false;
 
     const fenBefore = g.fen();
     let moved = null;
@@ -547,12 +644,36 @@ export const PlayMode: React.FC<PlayModeProps> = ({
     }
     if (!moved) return false;
 
-    if (timeControl.incrementSeconds > 0) {
+    let sessionId = gameSessionIdRef.current;
+    if (startingFromSetup) {
+      stockfishEngine.clearQueue();
+      analysisEngine.cancelAll();
+      sessionId = ++gameSessionIdRef.current;
+      savedEndRef.current = false;
+      gameRef.current = g;
+      lastLinesBeforeRef.current = [];
+      lastEvalBeforeRef.current = { cp: 20, mate: null };
+      onBotLevelChange(botLevel);
+      setPlayerColor('w');
+      setOrientation('w');
+      setTimeControl(TIME_CONTROLS[0]); // Без часов for instant board-move start
+      setWhiteTime(0);
+      setBlackTime(0);
+      setOpeningName(undefined);
+      setResultText('');
+      setResultReason('');
+      setDrawMessage('');
+      setResignConfirm(false);
+      setMateModalOpen(false);
+      setMateWinner(null);
+      setExplainError('');
+      setPhase('playing');
+      void stockfishEngine.newGame().catch(() => {});
+    } else if (timeControl.incrementSeconds > 0) {
       if (moved.color === 'w') setWhiteTime((t) => t + timeControl.incrementSeconds);
       else setBlackTime((t) => t + timeControl.incrementSeconds);
     }
 
-    const sessionId = gameSessionIdRef.current;
     const fenAfter = g.fen();
     const opening = lookupOpeningByFen(fenAfter);
     if (opening) setOpeningName(`${opening.eco}: ${opening.name}`);
@@ -595,7 +716,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
     setResignConfirm(false);
     setExplainError('');
 
-    const nextMoves = [...moves, newRecord];
+    const nextMoves = startingFromSetup ? [newRecord] : [...moves, newRecord];
     setMoves(nextMoves);
 
     if (!checkGameOver(nextMoves, newRecord.openingName)) {
@@ -894,100 +1015,239 @@ export const PlayMode: React.FC<PlayModeProps> = ({
       ? 'Ваш ход'
       : 'Ход бота';
 
+    const colorLabel =
+      colorChoice === 'w' ? 'Белые' : colorChoice === 'b' ? 'Чёрные' : 'Случайно';
+    const setupClockLabel =
+      timeControl.initialSeconds > 0 ? formatClock(timeControl.initialSeconds) : '∞';
+
     return (
       <div className="flex h-full w-full flex-col overflow-hidden">
         {phase === 'setup' ? (
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain py-1">
-            <div className="rounded-[6px] bg-[#262421] border border-[#3C3A37] p-3.5 space-y-4">
-              <div className="space-y-1">
-                <h2 className="text-[18px] font-bold text-[#FFFFFF] leading-tight">
-                  Играть со Stockfish
-                </h2>
-                <p className="text-[14px] text-[#BABABA]">
-                  Выберите уровень, цвет фигур и контроль времени.
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex items-baseline justify-between gap-2">
-                  <label htmlFor="bot-level-mobile" className="text-[14px] font-bold text-[#FFFFFF]">
-                    Уровень
-                  </label>
-                  <span className="font-mono text-[14px] font-bold tabular-nums text-[#81B64C]">
-                    {botLevel}/20 · {getBotTitle(botLevel)}
-                    {botLevel < 20 ? ` (${estimateBotElo(botLevel)})` : ''}
+          <div
+            ref={containerRef}
+            className="flex h-full w-full flex-col items-center justify-between gap-1.5 overflow-hidden py-0.5"
+          >
+            {/* Opponent bar above live board */}
+            <div
+              style={{ width: `${boardSize}px` }}
+              className="flex h-[44px] shrink-0 items-center justify-between gap-2 px-0.5"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[#262421] border border-[#3C3A37] text-[#BABABA]">
+                  <Bot className="w-4 h-4" strokeWidth={1.8} />
+                </div>
+                <div className="min-w-0 flex items-baseline gap-1.5">
+                  <span className="text-[14px] font-bold text-[#FFFFFF] truncate">
+                    Stockfish · {botLevel}
+                  </span>
+                  <span className="font-mono text-[12px] text-[#BABABA] tabular-nums shrink-0">
+                    {botLevel >= 20 ? 'макс.' : estimateBotElo(botLevel)}
                   </span>
                 </div>
-                <input
-                  id="bot-level-mobile"
-                  type="range"
-                  min={1}
-                  max={20}
-                  value={botLevel}
-                  onChange={(e) => setBotLevel(Number(e.target.value))}
-                  className="w-full accent-[#81B64C] cursor-pointer h-3 bg-[#312E2B] rounded-[4px]"
-                />
-                <div className="flex justify-between text-[12px] font-mono tabular-nums text-[#BABABA]">
-                  <span>1 · 800</span>
-                  <span>10 · 1800</span>
-                  <span>20 · макс.</span>
-                </div>
               </div>
-
-              <div className="space-y-1.5">
-                <span className="block text-[14px] font-bold text-[#FFFFFF]">Цвет</span>
-                <div className="grid grid-cols-3 gap-2">
-                  {([
-                    { id: 'w', label: 'Белые', icon: <Circle className="w-3.5 h-3.5 fill-[#FFFFFF] text-[#FFFFFF]" strokeWidth={1.75} /> },
-                    { id: 'random', label: 'Случ.', icon: <Shuffle className="w-3.5 h-3.5" strokeWidth={1.75} /> },
-                    { id: 'b', label: 'Чёрные', icon: <Circle className="w-3.5 h-3.5 fill-[#262421] text-[#BABABA]" strokeWidth={1.75} /> },
-                  ] as const).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setColorChoice(opt.id)}
-                      className={`flex min-h-[44px] items-center justify-center gap-1.5 px-2 rounded-[6px] text-[14px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                        colorChoice === opt.id
-                          ? 'bg-[#3C3A37] text-[#FFFFFF] ring-2 ring-inset ring-[#81B64C]'
-                          : 'btn-chess-secondary text-[#BABABA]'
-                      }`}
-                    >
-                      {opt.icon}
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
+              <div className="flex items-center gap-1.5 rounded-[6px] bg-[#262421] border border-[#3C3A37] px-2.5 py-1 font-mono text-[14px] font-bold text-[#BABABA] tabular-nums shrink-0">
+                <Clock className="w-3.5 h-3.5 opacity-70" strokeWidth={1.75} />
+                {setupClockLabel}
               </div>
+            </div>
 
-              <div className="space-y-1.5">
-                <span className="block text-[14px] font-bold text-[#FFFFFF]">Контроль времени</span>
-                <div className="grid grid-cols-3 gap-2">
-                  {TIME_CONTROLS.map((tc) => (
+            {/* Live square board (touching & moving a White piece starts a clockless game) */}
+            <InteractiveBoard
+              boardId="play-board-setup"
+              fen={startFen}
+              orientation="w"
+              size={boardSize}
+              lastMove={null}
+              canMoveColor="w"
+              onUserMove={handleUserMove}
+            />
+
+            {/* Player bar below live board */}
+            <div
+              style={{ width: `${boardSize}px` }}
+              className="flex h-[44px] shrink-0 items-center justify-between gap-2 px-0.5"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-[#81B64C]/20 border border-[#81B64C] text-[#81B64C]">
+                  <User className="w-4 h-4" strokeWidth={1.8} />
+                </div>
+                <span className="text-[14px] font-bold text-[#FFFFFF]">Вы</span>
+              </div>
+              <span className="text-[12px] font-semibold text-[#9B9892]">
+                {colorLabel}
+              </span>
+            </div>
+
+            {/* Compact quick-select panel directly below board */}
+            <div style={{ width: `${boardSize}px` }} className="shrink-0 space-y-2">
+              {/* Time control horizontal chips */}
+              <div className="flex gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+                {TIME_CONTROLS.map((tc) => {
+                  const selected = timeControl.id === tc.id;
+                  return (
                     <button
                       key={tc.id}
                       type="button"
-                      onClick={() => setTimeControl(tc)}
-                      className={`min-h-[44px] px-2 rounded-[6px] text-[14px] font-bold font-mono tabular-nums transition-colors whitespace-nowrap cursor-pointer ${
-                        timeControl.id === tc.id
-                          ? 'bg-[#3C3A37] text-[#FFFFFF] ring-2 ring-inset ring-[#81B64C]'
-                          : 'btn-chess-secondary text-[#BABABA]'
+                      onClick={() => {
+                        chessSounds.uiClick();
+                        setTimeControl(tc);
+                      }}
+                      className={`h-[36px] shrink-0 rounded-[8px] px-3 text-[13px] font-bold font-mono tabular-nums whitespace-nowrap transition-[background-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${
+                        selected
+                          ? 'bg-[#81B64C] text-[#FFFFFF] border-b-2 border-[#45753C]'
+                          : 'bg-[#262421] text-[#BABABA] border border-[#3C3A37]'
                       }`}
                     >
                       {tc.label}
                     </button>
-                  ))}
+                  );
+                })}
+              </div>
+
+              {/* Big tactile green "Играть" button (56px, non-blocking spinner while engine loads) */}
+              <button
+                type="button"
+                onClick={startGame}
+                className="btn-chess-primary flex h-[56px] w-full items-center justify-center gap-2 rounded-[10px] border-b-[4px] border-[#45753C] text-[18px] font-bold transition-[transform,opacity] duration-150 active:scale-[0.97] cursor-pointer"
+              >
+                {engineLoading ? (
+                  <span
+                    aria-label="Загрузка движка"
+                    className="h-4 w-4 rounded-full border-2 border-white/40 border-t-white animate-spin"
+                  />
+                ) : (
+                  <Play className="w-5 h-5 fill-current" strokeWidth={1.75} />
+                )}
+                Играть
+              </button>
+
+              {/* Single link line opening 60% quick settings bottom sheet */}
+              <button
+                type="button"
+                onClick={() => {
+                  chessSounds.uiClick();
+                  setQuickSettingsOpen(true);
+                }}
+                className="flex h-[34px] w-full items-center justify-center gap-1.5 text-[14px] font-semibold text-[#BABABA] active:text-[#FFFFFF] transition-[color,transform] duration-150 active:scale-[0.97] cursor-pointer"
+              >
+                <Settings className="w-4 h-4" strokeWidth={1.8} />
+                <span>
+                  Уровень {botLevel} · {colorLabel}
+                </span>
+              </button>
+            </div>
+
+            {/* 60% height quick settings bottom sheet (swipe down to close) */}
+            <MobileBottomSheet
+              open={quickSettingsOpen}
+              onOpenChange={setQuickSettingsOpen}
+              hideCollapsedBar
+              title="Параметры партии"
+            >
+              {/* Block 1: Level slider */}
+              <div className="space-y-2 rounded-[10px] bg-[#312E2B] border border-[#3C3A37] p-3">
+                <div className="flex items-baseline justify-between gap-2">
+                  <label htmlFor="bot-level-sheet" className="text-[14px] font-bold text-[#FFFFFF]">
+                    Уровень
+                  </label>
+                  <span className="font-mono text-[14px] font-bold tabular-nums text-[#81B64C]">
+                    {botLevel} · {getMobileLevelTierLabel(botLevel)}
+                    {botLevel < 20 ? ` (${estimateBotElo(botLevel)})` : ''}
+                  </span>
+                </div>
+                <input
+                  id="bot-level-sheet"
+                  type="range"
+                  min={1}
+                  max={20}
+                  value={botLevel}
+                  onChange={(e) => {
+                    const next = Number(e.target.value);
+                    setBotLevel(next);
+                    onBotLevelChange(next);
+                  }}
+                  className="w-full accent-[#81B64C] cursor-pointer h-3 bg-[#262421] rounded-[4px]"
+                />
+                <div className="flex justify-between text-[11px] font-semibold text-[#9B9892]">
+                  <span>Новичок</span>
+                  <span>Средний</span>
+                  <span>Сильный</span>
+                  <span>Максимум</span>
+                </div>
+              </div>
+
+              {/* Block 2: Color choice with pawn icons */}
+              <div className="space-y-2">
+                <span className="block text-[14px] font-bold text-[#FFFFFF]">Цвет фигур</span>
+                <div className="grid grid-cols-3 gap-2">
+                  {([
+                    { id: 'w', label: 'Белые', icon: <PawnIcon color="w" /> },
+                    { id: 'random', label: 'Случайно', icon: <Shuffle className="w-5 h-5" strokeWidth={1.8} /> },
+                    { id: 'b', label: 'Чёрные', icon: <PawnIcon color="b" /> },
+                  ] as const).map((opt) => {
+                    const active = colorChoice === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          chessSounds.uiClick();
+                          setColorChoice(opt.id);
+                        }}
+                        className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-[10px] text-[13px] font-bold transition-[background-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${
+                          active
+                            ? 'bg-[#3C3A37] text-[#FFFFFF] ring-2 ring-inset ring-[#81B64C]'
+                            : 'bg-[#312E2B] text-[#BABABA] border border-[#3C3A37]'
+                        }`}
+                      >
+                        {opt.icon}
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Block 3: Time control */}
+              <div className="space-y-2">
+                <span className="block text-[14px] font-bold text-[#FFFFFF]">Контроль времени</span>
+                <div className="grid grid-cols-3 gap-2">
+                  {TIME_CONTROLS.map((tc) => {
+                    const active = timeControl.id === tc.id;
+                    return (
+                      <button
+                        key={tc.id}
+                        type="button"
+                        onClick={() => {
+                          chessSounds.uiClick();
+                          setTimeControl(tc);
+                        }}
+                        className={`min-h-[44px] rounded-[8px] px-2 text-[13px] font-bold font-mono tabular-nums transition-[background-color,color,transform] duration-150 active:scale-[0.97] cursor-pointer ${
+                          active
+                            ? 'bg-[#81B64C] text-[#FFFFFF]'
+                            : 'bg-[#312E2B] text-[#BABABA] border border-[#3C3A37]'
+                        }`}
+                      >
+                        {tc.label}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
               <button
                 type="button"
-                onClick={startGame}
-                className="btn-chess-primary flex min-h-[48px] items-center justify-center gap-2 w-full rounded-[6px] font-bold text-[18px] py-3 cursor-pointer"
+                onClick={() => {
+                  chessSounds.uiClick();
+                  savePlayPrefs({ botLevel, colorChoice, timeControlId: timeControl.id });
+                  onBotLevelChange(botLevel);
+                  setQuickSettingsOpen(false);
+                }}
+                className="btn-chess-primary min-h-[48px] w-full rounded-[10px] border-b-[3px] border-[#45753C] text-[16px] font-bold transition-transform duration-150 active:scale-[0.97] cursor-pointer"
               >
-                <Play className="w-5 h-5 fill-current" strokeWidth={1.75} />
-                Играть
+                Готово
               </button>
-            </div>
+            </MobileBottomSheet>
           </div>
         ) : (
           <div ref={containerRef} className="flex h-full w-full flex-col items-center justify-between gap-1 overflow-hidden">
@@ -1002,7 +1262,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
             {/* 2. Opponent bar */}
             {renderMobilePlayerBar(topColor)}
 
-            {/* 3. Fixed square board */}
+            {/* 3. Fixed square board (zero resize when opening Analysis sheet) */}
             <InteractiveBoard
               boardId="play-board"
               fen={displayedFen}
@@ -1020,206 +1280,224 @@ export const PlayMode: React.FC<PlayModeProps> = ({
             {/* 4. Player bar */}
             {renderMobilePlayerBar(bottomColor)}
 
-            {/* 5. Action row: назад, вперёд, переворот, сдаться/новая */}
-            <div style={{ width: `${boardSize}px` }} className="grid grid-cols-4 gap-1.5 shrink-0">
+            {/* 5. Single line with last move + eval / Analysis drawer trigger */}
+            <div style={{ width: `${boardSize}px` }} className="shrink-0">
+              <MobileBottomSheet
+                open={mobileSheetOpen}
+                onOpenChange={setMobileSheetOpen}
+                title={openingName || 'Анализ партии'}
+                collapsedContent={
+                  activeViewedMove ? (
+                    <>
+                      <ClassificationBadge classification={activeViewedMove.classification} size="xs" />
+                      <span className="font-bold text-[#FFFFFF] truncate">
+                        {activeViewedMove.moveNumber}
+                        {activeViewedMove.color === 'b' ? '…' : '.'} {activeViewedMove.san}
+                      </span>
+                      <span className="font-mono text-[13px] text-[#BABABA] tabular-nums shrink-0">
+                        {formatEval(activeViewedMove.evalAfter)}
+                      </span>
+                      <span className="ml-auto text-[13px] font-bold text-[#81B64C] shrink-0">
+                        Анализ
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="font-bold text-[#FFFFFF] truncate">
+                        {phase === 'ended' ? resultText : mobileStatusText}
+                      </span>
+                      <span className="ml-auto text-[13px] font-bold text-[#81B64C] shrink-0">
+                        Анализ
+                      </span>
+                    </>
+                  )
+                }
+              >
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#3C3A37]">
+                  <div className="min-w-0">
+                    <div className="text-[14px] font-bold text-[#FFFFFF] truncate">
+                      {openingName || 'Партия со Stockfish'}
+                    </div>
+                    <div className="text-[13px] text-[#BABABA]">{mobileStatusText}</div>
+                  </div>
+                  {!isViewingLatest && (
+                    <button
+                      type="button"
+                      onClick={() => setViewedPly(null)}
+                      className="btn-chess-primary min-h-[40px] px-3 rounded-[8px] text-[13px] font-bold shrink-0 cursor-pointer"
+                    >
+                      В партию
+                    </button>
+                  )}
+                </div>
+
+                {phase === 'ended' && (
+                  <div className="rounded-[8px] bg-[#312E2B] border border-[#81B64C]/70 p-3 text-center space-y-2.5">
+                    <div className="font-mono text-xl font-bold text-[#FFFFFF] tabular-nums">
+                      {resultText}
+                    </div>
+                    <p className="text-[14px] text-[#BABABA]">{resultReason}</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileSheetOpen(false);
+                          onOpenReview({
+                            moves,
+                            pgn: gameRef.current.pgn(),
+                            playerColor,
+                            botLevel,
+                            result: resultText,
+                            resultReason,
+                            openingName,
+                          });
+                        }}
+                        className="btn-chess-primary flex min-h-[48px] items-center justify-center gap-1.5 rounded-[8px] font-bold text-[14px] px-3 cursor-pointer"
+                      >
+                        <BarChart3 className="w-4 h-4" strokeWidth={1.75} />
+                        Разбор
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMobileSheetOpen(false);
+                          setPhase('setup');
+                        }}
+                        className="btn-chess-secondary flex min-h-[48px] items-center justify-center gap-1.5 rounded-[8px] font-bold text-[14px] px-3 cursor-pointer"
+                      >
+                        Новая партия
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {activeViewedMove && (
+                  <ClassificationCard
+                    moveSan={activeViewedMove.san}
+                    classification={activeViewedMove.classification}
+                    moverColor={activeViewedMove.color}
+                    winProbBefore={activeViewedMove.winProbBefore}
+                    winProbAfter={activeViewedMove.winProbAfter}
+                    winProbLoss={activeViewedMove.winProbLoss}
+                    bestMoveSan={activeViewedMove.bestMoveSan}
+                    explanation={activeViewedMove.explanation}
+                    loadingExplanation={loadingExplain}
+                    explanationError={explainError}
+                    onExplainClick={handleExplainViewedMove}
+                  />
+                )}
+
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleJumpToPly(effectivePly - 1)}
+                    disabled={effectivePly <= 0}
+                    className="btn-chess-secondary flex min-h-[42px] items-center justify-center gap-1 rounded-[8px] px-2 text-[13px] font-bold disabled:opacity-40 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-4 h-4" strokeWidth={2} />
+                    Ход
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}
+                    className="btn-chess-secondary flex min-h-[42px] items-center justify-center gap-1 rounded-[8px] px-2 text-[13px] font-bold cursor-pointer"
+                  >
+                    <RefreshCw className="w-4 h-4" strokeWidth={1.8} />
+                    Поворот
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleJumpToPly(effectivePly + 1)}
+                    disabled={effectivePly >= moves.length}
+                    className="btn-chess-secondary flex min-h-[42px] items-center justify-center gap-1 rounded-[8px] px-2 text-[13px] font-bold disabled:opacity-40 cursor-pointer"
+                  >
+                    Ход
+                    <ChevronRight className="w-4 h-4" strokeWidth={2} />
+                  </button>
+                </div>
+
+                {drawMessage && (
+                  <p className="text-[13px] text-[#FFFFFF] bg-[#312E2B] border border-[#3C3A37] rounded-[6px] px-3 py-2">
+                    {drawMessage}
+                  </p>
+                )}
+
+                <div className="rounded-[6px] bg-[#312E2B] border border-[#3C3A37] p-1 flex flex-col h-[184px] min-h-0 overflow-hidden">
+                  <MoveList
+                    moves={moves}
+                    activePly={effectivePly}
+                    onSelectPly={(p) => {
+                      handleJumpToPly(p);
+                      setMobileSheetOpen(false);
+                    }}
+                  />
+                </div>
+              </MobileBottomSheet>
+            </div>
+
+            {/* 6. Four large icon action buttons (>= 48px touch targets): Назад (отмена), Вперёд, Ничья, Сдаться */}
+            <div style={{ width: `${boardSize}px` }} className="grid grid-cols-4 gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => handleJumpToPly(effectivePly - 1)}
-                disabled={effectivePly <= 0}
-                aria-label="Предыдущий ход"
-                className="btn-chess-secondary flex h-[44px] items-center justify-center gap-1 rounded-[6px] px-1.5 text-[14px] font-bold disabled:opacity-40 cursor-pointer"
+                onClick={() => {
+                  if (phase === 'playing' && isViewingLatest && moves.length > 0 && !botThinking) {
+                    handleUndo();
+                  } else {
+                    handleJumpToPly(effectivePly - 1);
+                  }
+                }}
+                disabled={
+                  phase === 'playing' && isViewingLatest
+                    ? botThinking || moves.length === 0
+                    : effectivePly <= 0
+                }
+                aria-label="Назад (отменить ход)"
+                className="btn-chess-secondary flex h-[48px] items-center justify-center rounded-[8px] disabled:opacity-40 transition-transform duration-150 active:scale-[0.97] cursor-pointer"
               >
-                <ChevronLeft className="w-4 h-4 shrink-0" strokeWidth={2} />
-                <span className="truncate">Назад</span>
+                {phase === 'playing' && isViewingLatest ? (
+                  <Undo2 className="w-6 h-6" strokeWidth={1.9} />
+                ) : (
+                  <ChevronLeft className="w-6 h-6" strokeWidth={2.2} />
+                )}
               </button>
               <button
                 type="button"
                 onClick={() => handleJumpToPly(effectivePly + 1)}
                 disabled={effectivePly >= moves.length}
-                aria-label="Следующий ход"
-                className="btn-chess-secondary flex h-[44px] items-center justify-center gap-1 rounded-[6px] px-1.5 text-[14px] font-bold disabled:opacity-40 cursor-pointer"
+                aria-label="Вперёд"
+                className="btn-chess-secondary flex h-[48px] items-center justify-center rounded-[8px] disabled:opacity-40 transition-transform duration-150 active:scale-[0.97] cursor-pointer"
               >
-                <span className="truncate">Вперёд</span>
-                <ChevronRight className="w-4 h-4 shrink-0" strokeWidth={2} />
+                <ChevronRight className="w-6 h-6" strokeWidth={2.2} />
               </button>
               <button
                 type="button"
-                onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}
-                aria-label="Перевернуть доску"
-                className="btn-chess-secondary flex h-[44px] items-center justify-center gap-1 rounded-[6px] px-1.5 text-[14px] font-bold cursor-pointer"
+                onClick={handleOfferDraw}
+                disabled={phase !== 'playing' || botThinking}
+                aria-label="Предложить ничью"
+                className="btn-chess-secondary flex h-[48px] items-center justify-center rounded-[8px] disabled:opacity-40 transition-transform duration-150 active:scale-[0.97] cursor-pointer"
               >
-                <RefreshCw className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-                <span className="truncate">Доска</span>
+                <Handshake className="w-6 h-6" strokeWidth={1.85} />
               </button>
               {phase === 'playing' ? (
                 <button
                   type="button"
                   onClick={() => setResignConfirm(true)}
                   aria-label="Сдаться"
-                  className="btn-chess-secondary flex h-[44px] items-center justify-center gap-1 rounded-[6px] px-1.5 text-[14px] font-bold cursor-pointer"
+                  className="btn-chess-secondary flex h-[48px] items-center justify-center rounded-[8px] transition-transform duration-150 active:scale-[0.97] cursor-pointer"
                 >
-                  <Flag className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-                  <span className="truncate">Сдаться</span>
+                  <Flag className="w-5 h-5" strokeWidth={1.9} />
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => setPhase('setup')}
                   aria-label="Новая партия"
-                  className="btn-chess-primary flex h-[44px] items-center justify-center gap-1 rounded-[6px] px-1.5 text-[14px] font-bold cursor-pointer"
+                  className="btn-chess-primary flex h-[48px] items-center justify-center rounded-[8px] border-b-[3px] border-[#45753C] transition-transform duration-150 active:scale-[0.97] cursor-pointer"
                 >
-                  <Play className="w-4 h-4 shrink-0 fill-current" strokeWidth={1.75} />
-                  <span className="truncate">Новая</span>
+                  <Play className="w-5 h-5 fill-current" strokeWidth={1.9} />
                 </button>
               )}
             </div>
-
-            {/* 6. Bottom sheet peek + drawer */}
-            <MobileBottomSheet
-              open={mobileSheetOpen}
-              onOpenChange={setMobileSheetOpen}
-              title={openingName || 'Партия со Stockfish'}
-              collapsedContent={
-                activeViewedMove ? (
-                  <>
-                    <ClassificationBadge classification={activeViewedMove.classification} size="xs" />
-                    <span className="font-bold text-[#FFFFFF] truncate">
-                      {activeViewedMove.moveNumber}
-                      {activeViewedMove.color === 'b' ? '…' : '.'} {activeViewedMove.san}
-                    </span>
-                    <span className="font-mono text-[14px] text-[#BABABA] tabular-nums shrink-0">
-                      {formatEval(activeViewedMove.evalAfter)}
-                    </span>
-                    <span className="ml-auto text-[14px] text-[#BABABA] truncate">
-                      {mobileStatusText}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span className="font-bold text-[#FFFFFF] truncate">
-                      {phase === 'ended' ? resultText : mobileStatusText}
-                    </span>
-                    <span className="ml-auto text-[14px] text-[#BABABA] truncate">
-                      Детали и ходы
-                    </span>
-                  </>
-                )
-              }
-            >
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#3C3A37]">
-                <div className="min-w-0">
-                  <div className="text-[14px] font-bold text-[#FFFFFF] truncate">
-                    {openingName || 'Партия со Stockfish'}
-                  </div>
-                  <div className="text-[14px] text-[#BABABA]">{mobileStatusText}</div>
-                </div>
-                {!isViewingLatest && (
-                  <button
-                    type="button"
-                    onClick={() => setViewedPly(null)}
-                    className="btn-chess-primary min-h-[44px] px-3 rounded-[6px] text-[14px] font-bold shrink-0 cursor-pointer"
-                  >
-                    В партию
-                  </button>
-                )}
-              </div>
-
-              {phase === 'ended' && (
-                <div className="rounded-[6px] bg-[#312E2B] border border-[#81B64C]/70 p-3 text-center space-y-2.5">
-                  <div className="font-mono text-xl font-bold text-[#FFFFFF] tabular-nums">
-                    {resultText}
-                  </div>
-                  <p className="text-[14px] text-[#BABABA]">{resultReason}</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMobileSheetOpen(false);
-                        onOpenReview({
-                          moves,
-                          pgn: gameRef.current.pgn(),
-                          playerColor,
-                          botLevel,
-                          result: resultText,
-                          resultReason,
-                          openingName,
-                        });
-                      }}
-                      className="btn-chess-primary flex min-h-[48px] items-center justify-center gap-1.5 rounded-[6px] font-bold text-[14px] px-3 cursor-pointer"
-                    >
-                      <BarChart3 className="w-4 h-4" strokeWidth={1.75} />
-                      Разбор
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMobileSheetOpen(false);
-                        setPhase('setup');
-                      }}
-                      className="btn-chess-secondary flex min-h-[48px] items-center justify-center gap-1.5 rounded-[6px] font-bold text-[14px] px-3 cursor-pointer"
-                    >
-                      Новая партия
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {activeViewedMove && (
-                <ClassificationCard
-                  moveSan={activeViewedMove.san}
-                  classification={activeViewedMove.classification}
-                  moverColor={activeViewedMove.color}
-                  winProbBefore={activeViewedMove.winProbBefore}
-                  winProbAfter={activeViewedMove.winProbAfter}
-                  winProbLoss={activeViewedMove.winProbLoss}
-                  bestMoveSan={activeViewedMove.bestMoveSan}
-                  explanation={activeViewedMove.explanation}
-                  loadingExplanation={loadingExplain}
-                  explanationError={explainError}
-                  onExplainClick={handleExplainViewedMove}
-                />
-              )}
-
-              {phase === 'playing' && (
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={handleUndo}
-                    disabled={botThinking || moves.length === 0}
-                    className="btn-chess-secondary flex min-h-[44px] items-center justify-center gap-1.5 rounded-[6px] px-3 text-[14px] font-bold disabled:opacity-40 cursor-pointer"
-                  >
-                    <RotateCcw className="w-4 h-4" strokeWidth={1.75} />
-                    Отменить ход
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleOfferDraw}
-                    disabled={botThinking}
-                    className="btn-chess-secondary flex min-h-[44px] items-center justify-center gap-1.5 rounded-[6px] px-3 text-[14px] font-bold disabled:opacity-40 cursor-pointer"
-                  >
-                    <Handshake className="w-4 h-4" strokeWidth={1.75} />
-                    Ничья
-                  </button>
-                </div>
-              )}
-
-              {drawMessage && (
-                <p className="text-[14px] text-[#FFFFFF] bg-[#312E2B] border border-[#3C3A37] rounded-[5px] px-3 py-2">
-                  {drawMessage}
-                </p>
-              )}
-
-              <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-1 flex flex-col h-[196px] min-h-0 overflow-hidden">
-                <MoveList
-                  moves={moves}
-                  activePly={effectivePly}
-                  onSelectPly={(p) => {
-                    handleJumpToPly(p);
-                    setMobileSheetOpen(false);
-                  }}
-                />
-              </div>
-            </MobileBottomSheet>
           </div>
         )}
 

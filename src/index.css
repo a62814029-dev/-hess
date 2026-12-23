@@ -520,7 +520,16 @@ body {
 }
 
 .animate-sheet-slide-up {
-  animation: sheetSlideUp 220ms ease-out both;
+  animation: sheetSlideUp 200ms ease-out;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 @keyframes goalFlash {
