@@ -1,12 +1,6 @@
 import type { DifficultyLevel } from '../types/chess';
 import type { TrainerMode } from '../engine/trainerHelpers';
 
-export interface ThinkingChecklistItem {
-  id: string;
-  question: string;
-  tip: string;
-}
-
 export interface ReinforcementPositionSpec {
   id: string;
   gameId: string;
@@ -45,34 +39,6 @@ export interface MiddlegameLessonSpec {
   reinforcementPositions: ReinforcementPositionSpec[];
 }
 
-export const THINKING_CHECKLIST: ThinkingChecklistItem[] = [
-  {
-    id: 'opponent-threat',
-    question: '1. Что задумал соперник?',
-    tip: 'Проверь последний ход соперника: на что он напал, какую клетку контролирует и что хочет сделать следующим ходом.',
-  },
-  {
-    id: 'king-safety',
-    question: '2. Насколько безопасны короли?',
-    tip: 'Оцени пешечное прикрытие, открытые линии к королю и наличие защитников рядом с ним.',
-  },
-  {
-    id: 'worst-piece',
-    question: '3. Какая фигура работает хуже всех?',
-    tip: 'Найди самую пассивную фигуру и проверь, можно ли перевести её на активную стоянку или вскрыть для неё линию.',
-  },
-  {
-    id: 'pawn-structure',
-    question: '4. Где пешечные слабости и прорывы?',
-    tip: 'Ищи отсталые, сдвоенные и изолированные пешки, а также поля, которые больше нельзя защитить пешкой.',
-  },
-  {
-    id: 'tactics-check',
-    question: '5. Есть ли шахи, взятия и нападения?',
-    tip: 'Перед окончательным выбором хода обязательно проверь форсированные ходы — как свои, так и ответные у соперника.',
-  },
-];
-
 export const MIDDLEGAME_LESSONS: MiddlegameLessonSpec[] = [
   {
     id: 'mg-1-eval-30s',
@@ -86,7 +52,7 @@ export const MIDDLEGAME_LESSONS: MiddlegameLessonSpec[] = [
     estimatedMinutes: 8,
     isInteractive: true,
     goalSummary:
-      'Научись быстро разбирать любую позицию миттельшпиля по чек-листу и находить сильнейшее продолжение.',
+      'Научись быстро разбирать любую позицию миттельшпиля и находить сильнейшее продолжение.',
     gameIds: ['FNTKKslA', 'ctr3HYrh'],
     reinforcementPositions: [
       {

@@ -958,21 +958,23 @@ export const LESSONS_CATALOG: LessonDefinition[] = [
 ];
 
 // ══════════════════════════════════════════════
-// ЖЕРТВЫ ФИГУР: ЗА БЕЛЫХ (4) И ЗА ЧЁРНЫХ (3)
+// ЖЕРТВЫ ФИГУР: ЗА БЕЛЫХ (8) И ЗА ЧЁРНЫХ (3)
 // ══════════════════════════════════════════════
 export const SACRIFICE_LESSONS: SacrificeLesson[] = [
   {
     id: 'sac-development',
     categoryLabel: 'Ради развития',
+    shortTitle: 'Жертва пешки b4',
     title: 'Гамбит Эванса: темп важнее пешки',
     subtitle: 'Жертва фланговой пешки для молниеносной мобилизации',
     summary:
-      'В дебюте один-два лишних темпа часто важнее пешки. Отдавая пешку b4, белые отвлекают слона и выстраивают мощный центр.',
+      'В дебюте один-два лишних темпа часто важнее пешки. Отдавая пешку b4, белые отвлекают слона и выстраивают мощный центр с темпами c3 и d4.',
     playerColor: 'w',
-    checklistNotes: [
-      'Мы отстаём или опережаем в развитии? Здесь белые сильно впереди.',
-      'Линии открываются против нерокированного короля соперника.',
-    ],
+    theme: 'tempo',
+    costLabel: '-1 пешка',
+    goalType: 'tempo',
+    difficulty: 'Новичок',
+    ideaArrow: { startSquare: 'd2', endSquare: 'd4' },
     steps: [
       {
         fen: 'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4',
@@ -985,8 +987,8 @@ export const SACRIFICE_LESSONS: SacrificeLesson[] = [
         whatWeGet: 'Отвлечение чёрного слона от защиты центра и открытую линию для будущей атаки.',
         whyGood: 'Если чёрные берут пешку, белые захватывают центр с темпами c3 и d4.',
         arrows: [
-          { startSquare: 'b2', endSquare: 'b4', color: 'rgba(38, 194, 163, 0.85)' },
-          { startSquare: 'c5', endSquare: 'b4', color: 'rgba(229, 143, 42, 0.7)' },
+          { startSquare: 'b2', endSquare: 'b4', color: 'rgba(229, 77, 66, 0.85)' },
+          { startSquare: 'd2', endSquare: 'd4', color: 'rgba(129, 182, 76, 0.8)' },
         ],
       },
       {
@@ -1024,15 +1026,17 @@ export const SACRIFICE_LESSONS: SacrificeLesson[] = [
   {
     id: 'sac-open-lines',
     categoryLabel: 'Ради открытых линий',
+    shortTitle: 'Датский гамбит',
     title: 'Датский гамбит: вскрытие всех диагоналей',
     subtitle: 'Двойная жертва пешек за разрушительную пару слонов',
     summary:
-      'Иногда выгоднее отдать две пешки, чтобы превратить своих слонов в лазерные лучи, нацеленные прямо в лагерь соперника.',
+      'Иногда выгоднее отдать две пешки, чтобы превратить обоих слонов в лазерные лучи, нацеленные прямо на королевский фланг нерокированного соперника.',
     playerColor: 'w',
-    checklistNotes: [
-      'Свободны ли диагонали и вертикали для наших фигур?',
-      'Успеет ли соперник закончить развитие и рокировать?',
-    ],
+    theme: 'lines',
+    costLabel: '-2 пешки',
+    goalType: 'lines',
+    difficulty: 'Новичок',
+    ideaArrow: { startSquare: 'f1', endSquare: 'c4' },
     steps: [
       {
         fen: 'rnbqkbnr/pppp1ppp/8/8/3pP3/8/PPP2PPP/RNBQKBNR w KQkq - 0 3',
@@ -1044,7 +1048,10 @@ export const SACRIFICE_LESSONS: SacrificeLesson[] = [
         whatWeGive: 'Пешку c3.',
         whatWeGet: 'Темп на развитие и вскрытие диагонали слона.',
         whyGood: 'Чем больше чёрные бьют пешек, тем сильнее отстают в развитии.',
-        arrows: [{ startSquare: 'c2', endSquare: 'c3', color: 'rgba(38, 194, 163, 0.85)' }],
+        arrows: [
+          { startSquare: 'c2', endSquare: 'c3', color: 'rgba(229, 77, 66, 0.85)' },
+          { startSquare: 'f1', endSquare: 'c4', color: 'rgba(129, 182, 76, 0.8)' },
+        ],
       },
       {
         fen: 'rnbqkbnr/pppp1ppp/8/8/4P3/2p5/PP3PPP/RNBQKBNR w KQkq - 0 4',
@@ -1081,16 +1088,17 @@ export const SACRIFICE_LESSONS: SacrificeLesson[] = [
   {
     id: 'sac-king-attack',
     categoryLabel: 'Ради атаки на короля',
+    shortTitle: 'Греческий дар',
     title: 'Классический «Греческий дар» (Bxh7+)',
     subtitle: 'Разрушение пешечного щита рокировки',
     summary:
-      'Самая известная жертва фигуры в шахматах: слон уничтожает защитника короля на h7, после чего конь и ферзь ставят мат.',
+      'Самая известная жертва фигуры в шахматах: слон уничтожает защитника короля на h7, после чего конь прыгает на g5 с шахом, а ферзь ставит матовые угрозы с h5.',
     playerColor: 'w',
-    checklistNotes: [
-      'Может ли конь сразу дать шах на g5?',
-      'Свободен ли путь ферзя на h5?',
-      'Нет ли у чёрных защитников (коня на f6)?',
-    ],
+    theme: 'king',
+    costLabel: '-3 фигура',
+    goalType: 'king',
+    difficulty: 'Средний',
+    ideaArrow: { startSquare: 'f3', endSquare: 'g5' },
     steps: [
       {
         fen: 'r1bq1rk1/pppn1ppp/4p3/3pP3/1b1P4/2NB1N2/PPP2PPP/R1BQK2R w KQ - 1 7',
@@ -1102,7 +1110,10 @@ export const SACRIFICE_LESSONS: SacrificeLesson[] = [
         whatWeGive: 'Слона d3 (3 единицы).',
         whatWeGet: 'Голого чёрного короля на h7 и темп для входа коня и ферзя.',
         whyGood: 'Если король примет жертву (Kxh7), он попадает под конвейер атак Ng5+ и Qh5.',
-        arrows: [{ startSquare: 'd3', endSquare: 'h7', color: 'rgba(38, 194, 163, 0.9)' }],
+        arrows: [
+          { startSquare: 'd3', endSquare: 'h7', color: 'rgba(229, 77, 66, 0.9)' },
+          { startSquare: 'f3', endSquare: 'g5', color: 'rgba(129, 182, 76, 0.85)' },
+        ],
       },
       {
         fen: 'r1bq1r2/pppn1ppk/4p3/3pP3/1b1P4/2N2N2/PPP2PPP/R1BQK2R w KQ - 0 8',
@@ -1139,15 +1150,17 @@ export const SACRIFICE_LESSONS: SacrificeLesson[] = [
   {
     id: 'sac-tempo',
     categoryLabel: 'Ради выигрыша темпа',
+    shortTitle: 'Темп против центра',
     title: 'Королевский гамбит: темп против центра',
     subtitle: 'Временная отдача пешки ради контроля ключевых полей',
     summary:
-      'Темп — это одно выигранное время для развития фигуры. Жертва f4 в Королевском гамбите отнимает у чёрных право на спокойную игру.',
+      'Темп — это выигранное время для развития фигуры. Жертва f4 в Королевском гамбите уводит чёрную пешку из центра и открывает линию f для атаки после рокировки.',
     playerColor: 'w',
-    checklistNotes: [
-      'Приводит ли жертва к созданию прямой угрозы?',
-      'Останется ли наша позиция крепкой, если соперник вернёт материал?',
-    ],
+    theme: 'tempo',
+    costLabel: '-1 пешка',
+    goalType: 'tempo',
+    difficulty: 'Продвинутый',
+    ideaArrow: { startSquare: 'd2', endSquare: 'd4' },
     steps: [
       {
         fen: 'rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2',
@@ -1160,8 +1173,8 @@ export const SACRIFICE_LESSONS: SacrificeLesson[] = [
         whatWeGet: 'Полный центр d4+e4 и открытую линию «f» для ладьи после рокировки.',
         whyGood: 'Если чёрные принимают жертву, они уводят пешку из центра на край доски.',
         arrows: [
-          { startSquare: 'f2', endSquare: 'f4', color: 'rgba(38, 194, 163, 0.9)' },
-          { startSquare: 'e5', endSquare: 'f4', color: 'rgba(229, 143, 42, 0.7)' },
+          { startSquare: 'f2', endSquare: 'f4', color: 'rgba(229, 77, 66, 0.9)' },
+          { startSquare: 'd2', endSquare: 'd4', color: 'rgba(129, 182, 76, 0.8)' },
         ],
       },
       {
@@ -1196,20 +1209,255 @@ export const SACRIFICE_LESSONS: SacrificeLesson[] = [
       },
     ],
   },
+  {
+    id: 'sac-white-f7',
+    categoryLabel: 'Жертва на f7',
+    shortTitle: 'Жертва на f7',
+    title: 'Атака на f7: удар Nxf7 (Жареная печень)',
+    subtitle: 'Классическая жертва коня, выманивающая чёрного короля в центр',
+    summary:
+      'Пункт f7 в начале партии защищён только королём. Жертвуя коня на f7, белые вытаскивают короля под перекрёстный огонь ферзя f3, слона c4 и коня c3.',
+    playerColor: 'w',
+    theme: 'king',
+    costLabel: '-3 фигура',
+    goalType: 'king',
+    difficulty: 'Средний',
+    ideaArrow: { startSquare: 'd1', endSquare: 'f3' },
+    steps: [
+      {
+        fen: 'r1bqkb1r/ppp2ppp/2n5/3np1N1/2B5/8/PPPP1PPP/RNBQK2R w KQkq - 0 6',
+        moveSan: 'Nxf7',
+        from: 'g5',
+        to: 'f7',
+        title: 'Шаг 1: Удар коня по f7',
+        description: 'Пункт f7 атакован сразу конём и слоном! Белые жертвуют коня, делая вилку на ферзя и ладью.',
+        whatWeGive: 'Коня g5 (3 единицы).',
+        whatWeGet: 'Голого чёрного короля в центре и мощнейший темп Qf3+ с двойным ударом.',
+        whyGood: 'Если чёрные берут ...Kxf7, после Qf3+ королю приходится идти в открытый центр под связку.',
+        arrows: [
+          { startSquare: 'g5', endSquare: 'f7', color: 'rgba(229, 77, 66, 0.9)' },
+          { startSquare: 'd1', endSquare: 'f3', color: 'rgba(129, 182, 76, 0.85)' },
+        ],
+      },
+      {
+        fen: 'r1bq1b1r/ppp2kpp/2n5/3np3/2B5/8/PPPP1PPP/RNBQK2R w KQ - 0 7',
+        moveSan: 'Qf3+',
+        from: 'd1',
+        to: 'f3',
+        title: 'Шаг 2: Шах и атака на коня d5',
+        description: 'Ферзь врывается на f3 с шахом и одновременно нападает на связанного коня d5.',
+        whatWeGive: 'По-прежнему без коня.',
+        whatWeGet: 'Вынужденный выход короля на e6 ради защиты коня d5.',
+        whyGood: 'После ...Ke6 чёрный король становится главной мишенью для всех белых фигур.',
+        arrows: [
+          { startSquare: 'd1', endSquare: 'f3', color: 'rgba(129, 182, 76, 0.9)' },
+          { startSquare: 'f3', endSquare: 'd5', color: 'rgba(202, 52, 49, 0.85)' },
+        ],
+      },
+      {
+        fen: 'r1bq1b1r/ppp3pp/2n1k3/3np3/2B5/5Q2/PPPP1PPP/RNB1K2R w KQ - 2 8',
+        moveSan: 'Nc3',
+        from: 'b1',
+        to: 'c3',
+        title: 'Шаг 3: Подключаем резервы на d5',
+        description: 'Белые вводят в бой коня с третьей атакой на связанного коня d5.',
+        whatWeGive: 'Лёгкую фигуру.',
+        whatWeGet: 'Подавляющий перевес в атаке и скорый отыгрыш материала с королём в центре.',
+        whyGood: 'Чёрные не успевают защитить d5 и одновременно спасти короля от прорыва d4.',
+        arrows: [
+          { startSquare: 'b1', endSquare: 'c3', color: 'rgba(129, 182, 76, 0.9)' },
+          { startSquare: 'c3', endSquare: 'd5', color: 'rgba(247, 198, 49, 0.85)' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'sac-white-h7-lasker',
+    categoryLabel: 'Жертва на h7',
+    shortTitle: 'Двойной удар на h7',
+    title: 'Двойная жертва слонов (Ласкер — Бауэр, 1889)',
+    subtitle: 'Знаменитый штурм рокировки через h7 и g7',
+    summary:
+      'Одна из величайших комбинаций в истории шахмат. Сначала белые уничтожают щит на h7, а после выхода ферзя с шахом жертвуют и второго слона на g7, полностью оголяя короля.',
+    playerColor: 'w',
+    theme: 'king',
+    costLabel: '-3 фигура',
+    goalType: 'king',
+    difficulty: 'Продвинутый',
+    ideaArrow: { startSquare: 'e2', endSquare: 'h5' },
+    steps: [
+      {
+        fen: 'r4rk1/1b2bppp/ppq1p3/2ppB2n/5P2/1P1BP3/P1PPQ1PP/R4RK1 w - - 0 15',
+        moveSan: 'Bxh7+',
+        from: 'd3',
+        to: 'h7',
+        title: 'Шаг 1: Первый слон бьёт на h7',
+        description: 'Оба белых слона нацелены на короткую рокировку. Первый удар полностью срывает пешку h7.',
+        whatWeGive: 'Слона d3 (3 единицы).',
+        whatWeGet: 'Открытого короля и темповый шах ферзём с выигрышем коня h5.',
+        whyGood: 'После ...Kxh7 белые играют Qxh5+ и сохраняют атакующий тандем со слоном e5.',
+        arrows: [
+          { startSquare: 'd3', endSquare: 'h7', color: 'rgba(229, 77, 66, 0.9)' },
+          { startSquare: 'e2', endSquare: 'h5', color: 'rgba(129, 182, 76, 0.85)' },
+        ],
+      },
+      {
+        fen: 'r4r2/1b2bppk/ppq1p3/2ppB2n/5P2/1P2P3/P1PPQ1PP/R4RK1 w - - 0 16',
+        moveSan: 'Qxh5+',
+        from: 'e2',
+        to: 'h5',
+        title: 'Шаг 2: Ферзь с шахом забирает коня',
+        description: 'Ферзь мгновенно врывается на королевский фланг, отыгрывая коня с шахом.',
+        whatWeGive: 'Пока всё ещё без слона, но уже забрали пешку и коня.',
+        whatWeGet: 'Страшную угрозу вскрытия диагонали e5–g7.',
+        whyGood: 'После ...Kg8 чёрный король попадает под исторический второй удар слоном.',
+        arrows: [
+          { startSquare: 'e2', endSquare: 'h5', color: 'rgba(129, 182, 76, 0.9)' },
+          { startSquare: 'e5', endSquare: 'g7', color: 'rgba(202, 52, 49, 0.85)' },
+        ],
+      },
+      {
+        fen: 'r4rk1/1b2bpp1/ppq1p3/2ppB2Q/5P2/1P2P3/P1PP2PP/R4RK1 w - - 1 17',
+        moveSan: 'Bxg7',
+        from: 'e5',
+        to: 'g7',
+        title: 'Шаг 3: Второй слон сметает защиту',
+        description: 'Классическая кульминация: белые уничтожают последнюю преграду перед чёрным королём.',
+        whatWeGive: 'Второго слона за вторую пешку и разрушенный лагерь.',
+        whatWeGet: 'Ладья Rf3–g3/h3 выходит с решающим матовым штурмом.',
+        whyGood: 'Два вырезанных пешечных поля превращают короля чёрных в беззащитную цель.',
+        arrows: [
+          { startSquare: 'e5', endSquare: 'g7', color: 'rgba(229, 77, 66, 0.9)' },
+          { startSquare: 'f1', endSquare: 'f3', color: 'rgba(247, 198, 49, 0.85)' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'sac-white-rook-h',
+    categoryLabel: 'Жертва ладьи на h-линии',
+    shortTitle: 'Ладья на h-линии',
+    title: 'Жертва ладьи на h7: мат Анастасии',
+    subtitle: 'Классическая матовая конструкция коня и открытой вертикали h',
+    summary:
+      'Конь на e7 отбирает у короля оба поля отступления на вертикали g. Это позволяет белой ладье бесстрашно взорвать пешку h7 — после взятия королём ферзь ставит мгновенный мат.',
+    playerColor: 'w',
+    theme: 'king',
+    costLabel: '-5 ладья',
+    goalType: 'king',
+    difficulty: 'Новичок',
+    ideaArrow: { startSquare: 'd1', endSquare: 'h5' },
+    steps: [
+      {
+        fen: 'r2q1r1k/ppp1Nppp/2np4/4p3/4P3/2P1B2R/PP3PPP/R2Q2K1 w - - 0 1',
+        moveSan: 'Rxh7+',
+        from: 'h3',
+        to: 'h7',
+        title: 'Шаг 1: Взрыв на h7',
+        description: 'Конь e7 держит поля g8 и g6. Ладья с грохотом бьёт пешку h7 с шахом.',
+        whatWeGive: 'Целую ладью h3 (5 единиц).',
+        whatWeGet: 'Форсированный мат в один ход после единственного ответа ...Kxh7.',
+        whyGood: 'У чёрного короля нет выбора: поле g8 перекрыто ладьёй и конём, остаётся только бить.',
+        arrows: [
+          { startSquare: 'h3', endSquare: 'h7', color: 'rgba(229, 77, 66, 0.9)' },
+          { startSquare: 'd1', endSquare: 'h5', color: 'rgba(129, 182, 76, 0.85)' },
+        ],
+      },
+      {
+        fen: 'r2q1r2/ppp1Nppk/2np4/4p3/4P3/2P1B3/PP3PPP/R2Q2K1 w - - 0 2',
+        moveSan: 'Qh5#',
+        from: 'd1',
+        to: 'h5',
+        title: 'Шаг 2: Неотвратимый мат',
+        description: 'Ферзь встаёт на h5 — король зажат между своими пешками и конём e7.',
+        whatWeGive: 'Ладья уже сделала свою работу.',
+        whatWeGet: 'Немедленный мат — главная цель шахматной партии.',
+        whyGood: 'Классический приём, который важно узнавать за секунду в своих партиях.',
+        arrows: [
+          { startSquare: 'd1', endSquare: 'h5', color: 'rgba(129, 182, 76, 0.95)' },
+          { startSquare: 'h5', endSquare: 'h7', color: 'rgba(247, 198, 49, 0.85)' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'sac-white-exchange-pos',
+    categoryLabel: 'Жертва качества',
+    shortTitle: 'Качество за позицию',
+    title: 'Жертва качества на f6: устранение защитника',
+    subtitle: 'Отдаём ладью за ключевого коня, руша всю оборону короля',
+    summary:
+      'Иногда конь соперника на f6 удерживает всю позицию на своих плечах. Забирая его ладьёй, белые либо мгновенно ставят мат по диагонали b1–h7, либо получают разрушенную структуру и подавляющий перевес.',
+    playerColor: 'w',
+    theme: 'positional',
+    costLabel: '-2 качество',
+    goalType: 'position',
+    difficulty: 'Средний',
+    ideaArrow: { startSquare: 'h3', endSquare: 'h7' },
+    steps: [
+      {
+        fen: 'r2q1rk1/pp2bppp/2n1pn2/3p4/3P4/2NB1R1Q/PPP2PPP/R1B3K1 w - - 0 1',
+        moveSan: 'Rxf6',
+        from: 'f3',
+        to: 'f6',
+        title: 'Шаг 1: Устраняем коня f6',
+        description: 'Чёрный конь f6 — единственная фигура, защищающая пункт h7. Белые отдают качество ударом Rxf6.',
+        whatWeGive: 'Ладью за коня (разница в 2 пешки).',
+        whatWeGet: 'Полный распад королевского фланга и неотвратимую угрозу Qxh7#.',
+        whyGood: 'И на ...gxf6, и на ...Bxf6 мгновенно следует мат Qxh7#!',
+        arrows: [
+          { startSquare: 'f3', endSquare: 'f6', color: 'rgba(229, 77, 66, 0.9)' },
+          { startSquare: 'h3', endSquare: 'h7', color: 'rgba(129, 182, 76, 0.85)' },
+        ],
+      },
+      {
+        fen: 'r2q1rk1/pp2bp1p/2n1pp2/3p4/3P4/2NB3Q/PPP2PPP/R1B3K1 w - - 0 2',
+        moveSan: 'Qxh7#',
+        from: 'h3',
+        to: 'h7',
+        title: 'Шаг 2: Если жертву приняли — мат',
+        description: 'После принятия жертвы (...gxf6 или ...Bxf6) слон d3 и ферзь h3 ставят чистый мат на h7.',
+        whatWeGive: 'Качество больше не имеет значения.',
+        whatWeGet: 'Победный мат в один ход.',
+        whyGood: 'Защитник ушёл — оборона рухнула мгновенно.',
+        arrows: [
+          { startSquare: 'h3', endSquare: 'h7', color: 'rgba(129, 182, 76, 0.95)' },
+          { startSquare: 'd3', endSquare: 'h7', color: 'rgba(247, 198, 49, 0.8)' },
+        ],
+      },
+      {
+        fen: 'r2q1rk1/pp2bp1p/2n1pRp1/3p4/3P4/2NB3Q/PPP2PPP/R1B3K1 w - - 0 2',
+        moveSan: 'Rf4',
+        from: 'f6',
+        to: 'f4',
+        title: 'Шаг 3: Если отказались (...g6) — лишняя фигура',
+        description: 'Даже если чёрные спасаются ходом ...g6, белые спокойно отводят ладью и остаются с лишним конём.',
+        whatWeGive: 'Ничего — жертва принесла чистый материальный перевес.',
+        whatWeGet: 'Лишнего коня и ослабленные чёрные поля вокруг короля g8.',
+        whyGood: 'Сильная жертва хороша тем, что работает при любом ответе соперника.',
+        arrows: [
+          { startSquare: 'f6', endSquare: 'f4', color: 'rgba(129, 182, 76, 0.9)' },
+          { startSquare: 'h3', endSquare: 'h6', color: 'rgba(92, 139, 176, 0.8)' },
+        ],
+      },
+    ],
+  },
 
   // ── ЖЕРТВЫ ЗА ЧЁРНЫХ ──
   {
     id: 'sac-black-sicilian-rxc3',
     categoryLabel: 'Жертва качества',
+    shortTitle: 'Удар ...Rxc3',
     title: 'Сицилианская защита: удар ...Rxc3',
     subtitle: 'Типичная жертва ладьи за коня ради атаки на короля и пешки e4',
     summary:
-      'Визитная карточка Сицилианки: когда белый король ушёл в длинную рокировку, чёрная ладья разрушает его щит на c3.',
+      'Визитная карточка Сицилианки: когда белый король ушёл в длинную рокировку, чёрная ладья разрушает его щит на c3, открывая линии для ферзя Qa5 и второй ладьи.',
     playerColor: 'b',
-    checklistNotes: [
-      'Король белых стоит на c1 под открытой линией c?',
-      'Усилена ли диагональ g7–a1 и есть ли давление на e4?',
-    ],
+    theme: 'positional',
+    costLabel: '-2 качество',
+    goalType: 'position',
+    difficulty: 'Средний',
+    ideaArrow: { startSquare: 'd8', endSquare: 'a5' },
     steps: [
       {
         fen: '2rq1rk1/pp2ppbp/3p1np1/8/3NP3/2N1BP2/PPPQ2PP/2KR3R b - - 2 11',
@@ -1222,8 +1470,8 @@ export const SACRIFICE_LESSONS: SacrificeLesson[] = [
         whatWeGet: 'Разрушенный пешечный щит белого короля и потерю защиты пункта e4.',
         whyGood: 'Если белые бьют bxc3, их король остаётся голым на линии c, а пешки развалены.',
         arrows: [
-          { startSquare: 'c8', endSquare: 'c3', color: 'rgba(38, 194, 163, 0.9)' },
-          { startSquare: 'g7', endSquare: 'c3', color: 'rgba(202, 52, 49, 0.7)' },
+          { startSquare: 'c8', endSquare: 'c3', color: 'rgba(229, 77, 66, 0.9)' },
+          { startSquare: 'd8', endSquare: 'a5', color: 'rgba(129, 182, 76, 0.85)' },
         ],
       },
       {
@@ -1261,15 +1509,17 @@ export const SACRIFICE_LESSONS: SacrificeLesson[] = [
   {
     id: 'sac-black-greek-gift',
     categoryLabel: 'Ради атаки на короля',
+    shortTitle: 'Чёрный ...Bxh2+',
     title: 'Чёрный «Греческий дар» (...Bxh2+)',
     subtitle: 'Вскрытие короткой рокировки белых за одну лёгкую фигуру',
     summary:
-      'Та же мощная идея работает и за чёрных: если у белых нет коня на f3, слон с d6 разрушает прикрытие короля.',
+      'Та же мощная идея работает и за чёрных: если у белых нет коня на f3, слон с d6 разрушает прикрытие короля, открывая дорогу коню ...Ng4+ и ферзю ...Qh4.',
     playerColor: 'b',
-    checklistNotes: [
-      'Отсутствует ли защитник поля h2 (белый конь f3)?',
-      'Есть ли у нас шах конём на g4 и быстрый выход ферзя на h4?',
-    ],
+    theme: 'king',
+    costLabel: '-3 фигура',
+    goalType: 'king',
+    difficulty: 'Средний',
+    ideaArrow: { startSquare: 'f6', endSquare: 'g4' },
     steps: [
       {
         fen: 'r1bq1rk1/pppn1ppp/3bpn2/3p4/3P4/2NBP3/PPPN1PPP/R2Q1RK1 b - - 4 7',
@@ -1281,7 +1531,10 @@ export const SACRIFICE_LESSONS: SacrificeLesson[] = [
         whatWeGive: 'Слона d6 (3 единицы).',
         whatWeGet: 'Обнажённого белого короля на h2 и свободный вход коня и ферзя.',
         whyGood: 'После Kxh2 следует темповый шах ...Ng4+ и решающий выход ...Qh4.',
-        arrows: [{ startSquare: 'd6', endSquare: 'h2', color: 'rgba(38, 194, 163, 0.9)' }],
+        arrows: [
+          { startSquare: 'd6', endSquare: 'h2', color: 'rgba(229, 77, 66, 0.9)' },
+          { startSquare: 'f6', endSquare: 'g4', color: 'rgba(129, 182, 76, 0.85)' },
+        ],
       },
       {
         fen: 'r1bq1rk1/pppn1ppp/4pn2/3p4/3P4/2N1P3/PPPN1PPK/R2Q1R2 b - - 0 8',
@@ -1318,15 +1571,17 @@ export const SACRIFICE_LESSONS: SacrificeLesson[] = [
   {
     id: 'sac-black-sicilian-d5',
     categoryLabel: 'Ради открытых линий',
+    shortTitle: 'Прорыв ...d5',
     title: 'Сицилианская защита: прорыв ...d5',
     subtitle: 'Освобождающая жертва пешки в центре против застоявшегося короля',
     summary:
-      'Часто в Сицилианке чёрные отдают пешку d5, чтобы открыть все линии и перехватить инициативу до рокировки белых.',
+      'В Сицилианке чёрные часто отдают пешку d5, чтобы вскрыть вертикаль e против застрявшего в центре белого короля и быстро перехватить инициативу.',
     playerColor: 'b',
-    checklistNotes: [
-      'Король белых ещё в центре?',
-      'Выйдут ли наши фигуры (слон, ферзь, ладья) с темпами после размена?',
-    ],
+    theme: 'lines',
+    costLabel: '-1 пешка',
+    goalType: 'lines',
+    difficulty: 'Продвинутый',
+    ideaArrow: { startSquare: 'f8', endSquare: 'b4' },
     steps: [
       {
         fen: 'r1bqkb1r/pp3ppp/2nppn2/8/3NP3/2N1B3/PPP2PPP/R2QKB1R b KQkq - 1 6',
@@ -1339,8 +1594,8 @@ export const SACRIFICE_LESSONS: SacrificeLesson[] = [
         whatWeGet: 'Открытые линии для обеих ладей и слонов и мгновенную контратаку.',
         whyGood: 'Если белые забирают exd5, чёрные получают активную фигуру и свободную игру.',
         arrows: [
-          { startSquare: 'd6', endSquare: 'd5', color: 'rgba(38, 194, 163, 0.9)' },
-          { startSquare: 'f8', endSquare: 'b4', color: 'rgba(129, 182, 76, 0.75)' },
+          { startSquare: 'd6', endSquare: 'd5', color: 'rgba(229, 77, 66, 0.9)' },
+          { startSquare: 'f8', endSquare: 'b4', color: 'rgba(129, 182, 76, 0.8)' },
         ],
       },
       {
@@ -1377,35 +1632,3 @@ export const SACRIFICE_LESSONS: SacrificeLesson[] = [
   },
 ];
 
-export const SACRIFICE_CHECKLIST: Array<{ id: string; title: string; detail: string }> = [
-  {
-    id: 'king',
-    title: 'Король соперника открыт или застрял в центре',
-    detail: 'Без рокировки или с разрушенным пешечным щитом защита почти невозможна.',
-  },
-  {
-    id: 'dev',
-    title: 'У нас перевес в развитии',
-    detail: 'Больше наших фигур уже участвует в атаке, чем у соперника в защите.',
-  },
-  {
-    id: 'lines',
-    title: 'Открываются линии и диагонали',
-    detail: 'Ладьи, ферзь и слоны получают прямые пути к цели после жертвы.',
-  },
-  {
-    id: 'tempo',
-    title: 'Каждый следующий ход идёт с темпом',
-    detail: 'Шахи, нападения и матовые угрозы не дают сопернику времени на защиту.',
-  },
-  {
-    id: 'calc',
-    title: 'Просчитан главный ответ соперника',
-    detail: 'Что делать, если соперник откажется брать жертву или вернёт материал?',
-  },
-  {
-    id: 'comp',
-    title: 'Есть понятная компенсация',
-    detail: 'Если прямого мата нет, позиция должна сохранять устойчивое давление и инициативу.',
-  },
-];

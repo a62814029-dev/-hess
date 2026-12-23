@@ -45,7 +45,6 @@ import type {
 } from '../types/chess';
 import {
   LESSONS_CATALOG,
-  SACRIFICE_CHECKLIST,
   SACRIFICE_LESSONS,
 } from '../data/lessonsData';
 import {
@@ -61,6 +60,7 @@ import { MiddlegameLessonPlayer } from './MiddlegameLessonPlayer';
 import { EndgameLessonPlayer } from './EndgameLessonPlayer';
 import { StreakWidget } from './StreakWidget';
 import { OpeningMiniBoard } from './OpeningMiniBoard';
+import { SacrificeMiniBoard } from './SacrificeMiniBoard';
 import { StudyPath, type PathLessonItem } from './StudyPath';
 import { ChessMascot } from './ChessMascot';
 import { StudyOnboarding } from './StudyOnboarding';
@@ -108,6 +108,44 @@ function openingDiffDots(difficulty: LessonDefinition['difficulty']): { filled: 
   if (difficulty === 'Новичок') return { filled: 1, color: '#81B64C' };
   if (difficulty === 'Средний') return { filled: 2, color: '#F7C631' };
   return { filled: 3, color: '#E58F2A' };
+}
+
+function SacrificeGoalIcon({ goalType, className }: { goalType: SacrificeLesson['goalType']; className?: string }) {
+  switch (goalType) {
+    case 'king':
+      return <Crown className={className} strokeWidth={1.9} />;
+    case 'lines':
+      return <ArrowUpRight className={className} strokeWidth={2} />;
+    case 'tempo':
+      return <Zap className={className} strokeWidth={1.9} />;
+    case 'position':
+      return <Shield className={className} strokeWidth={1.9} />;
+  }
+}
+
+function sacrificeGoalLabel(goalType: SacrificeLesson['goalType']): string {
+  switch (goalType) {
+    case 'king':
+      return 'Атака на короля';
+    case 'lines':
+      return 'Открытые линии';
+    case 'tempo':
+      return 'Темп и развитие';
+    case 'position':
+      return 'Позиция';
+  }
+}
+
+function sacrificeCostStyle(theme: SacrificeLesson['theme']): string {
+  switch (theme) {
+    case 'king':
+      return 'bg-[#6D4339]/55 text-[#F6B7A9] border-[#8F584A]/60';
+    case 'tempo':
+    case 'lines':
+      return 'bg-[#4F6C48]/50 text-[#CFE5B8] border-[#698E5F]/55';
+    case 'positional':
+      return 'bg-[#4F6270]/55 text-[#C7D9E7] border-[#698294]/60';
+  }
 }
 
 function PawnGlyph({ color }: { color: PieceColor }) {
@@ -268,7 +306,13 @@ export const StudyMode: React.FC<StudyModeProps> = ({
 
   const [activeSacrifice, setActiveSacrifice] = useState<SacrificeLesson | null>(null);
   const [sacStepIdx, setSacStepIdx] = useState(0);
-  const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
+  const [sacMode, setSacMode] = useState<'learn' | 'quiz'>('learn');
+  const [sacQuizFeedback, setSacQuizFeedback] = useState<{
+    type: 'prompt' | 'correct' | 'mistake';
+    text: string;
+  } | null>(null);
+  const [sacQuizArrows, setSacQuizArrows] = useState<Arrow[]>([]);
+  const [detailSacrifice, setDetailSacrifice] = useState<SacrificeLesson | null>(null);
 
   useEffect(() => {
     onLessonViewportLockChange?.(Boolean(activeMiddlegameLesson || activeEndgameLesson));
@@ -631,6 +675,78 @@ export const StudyMode: React.FC<StudyModeProps> = ({
 
   const currentSacrificeStep = activeSacrifice ? activeSacrifice.steps[sacStepIdx] : null;
 
+  const startSacrifice = (sac: SacrificeLesson, mode: 'learn' | 'quiz') => {
+    setActiveLesson(null);
+    setDetailSacrifice(null);
+    setActiveSacrifice(sac);
+    setSacStepIdx(0);
+    setSacMode(mode);
+    setAiExplanation('');
+    setAiError('');
+    setSacQuizArrows([]);
+    setSacQuizFeedback(
+      mode === 'quiz'
+        ? { type: 'prompt', text: 'Найдите сильнейший ход жертвы на доске.' }
+        : null
+    );
+  };
+
+  const handleSacrificeQuizMove = ({
+    from,
+    to,
+    promotion,
+  }: {
+    from: string;
+    to: string;
+    promotion?: string;
+  }): boolean => {
+    if (!activeSacrifice || !currentSacrificeStep || !currentSacrificeStep.moveSan) {
+      return false;
+    }
+    const test = new Chess(currentSacrificeStep.fen);
+    let attempted = null;
+    try {
+      attempted = test.move({ from, to, promotion: promotion ?? 'q' });
+    } catch {
+      return false;
+    }
+    if (!attempted) return false;
+
+    if (attempted.san === currentSacrificeStep.moveSan) {
+      if (attempted.san.includes('+') || attempted.san.includes('#')) chessSounds.check();
+      else if (attempted.captured) chessSounds.capture();
+      else chessSounds.move();
+
+      setSacQuizArrows([
+        { startSquare: from, endSquare: to, color: 'rgba(129, 182, 76, 0.92)' },
+      ]);
+      setSacQuizFeedback({
+        type: 'correct',
+        text: `Верно! ${attempted.san}. ${currentSacrificeStep.whyGood ?? ''}`.trim(),
+      });
+      return true;
+    }
+
+    chessSounds.error();
+    const expectedMove = new Chess(currentSacrificeStep.fen);
+    try {
+      const exp = expectedMove.move(currentSacrificeStep.moveSan);
+      if (exp) {
+        setSacQuizArrows([
+          { startSquare: from, endSquare: to, color: 'rgba(202, 52, 49, 0.82)' },
+          { startSquare: exp.from, endSquare: exp.to, color: 'rgba(129, 182, 76, 0.9)' },
+        ]);
+      }
+    } catch {
+      setSacQuizArrows([]);
+    }
+    setSacQuizFeedback({
+      type: 'mistake',
+      text: `Попробуйте иначе (не ${attempted.san}). Подсказка показана зелёной стрелкой.`,
+    });
+    return false;
+  };
+
   const handleExplainSacrifice = async () => {
     if (!activeSacrifice || !currentSacrificeStep) return;
     setAiLoading(true);
@@ -932,35 +1048,81 @@ export const StudyMode: React.FC<StudyModeProps> = ({
   // ───────── VIEW: ACTIVE SACRIFICE LESSON ─────────
   if (activeSacrifice && currentSacrificeStep) {
     const isLast = sacStepIdx === activeSacrifice.steps.length - 1;
+    const isQuizStepSolved = sacMode === 'quiz' && sacQuizFeedback?.type === 'correct';
+    const boardFenToShow =
+      isQuizStepSolved && currentSacrificeStep.moveSan
+        ? (() => {
+            try {
+              const g = new Chess(currentSacrificeStep.fen);
+              g.move(currentSacrificeStep.moveSan);
+              return g.fen();
+            } catch {
+              return currentSacrificeStep.fen;
+            }
+          })()
+        : currentSacrificeStep.fen;
+
     return (
       <div className="space-y-3">
-        <button
-          type="button"
-          onClick={() => {
-            setActiveSacrifice(null);
-            setAiExplanation('');
-            setAiError('');
-          }}
-          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#BABABA] hover:text-[#FFFFFF] transition-colors cursor-pointer"
-        >
-          <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
-          К жертвам фигур
-        </button>
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveSacrifice(null);
+              setAiExplanation('');
+              setAiError('');
+              setSacQuizFeedback(null);
+              setSacQuizArrows([]);
+            }}
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#BABABA] hover:text-[#FFFFFF] transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
+            К жертвам фигур
+          </button>
+
+          <div className="flex items-center gap-1 p-0.5 rounded-[6px] bg-[#262421] border border-[#3C3A37]">
+            <button
+              type="button"
+              onClick={() => startSacrifice(activeSacrifice, 'learn')}
+              className={`px-2.5 py-1 rounded-[4px] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                sacMode === 'learn' ? 'bg-[#81B64C] text-[#FFFFFF]' : 'text-[#BABABA] hover:text-[#FFFFFF]'
+              }`}
+            >
+              Обучение
+            </button>
+            <button
+              type="button"
+              onClick={() => startSacrifice(activeSacrifice, 'quiz')}
+              className={`px-2.5 py-1 rounded-[4px] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                sacMode === 'quiz' ? 'bg-[#81B64C] text-[#FFFFFF]' : 'text-[#BABABA] hover:text-[#FFFFFF]'
+              }`}
+            >
+              Тест
+            </button>
+          </div>
+        </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-4 items-start">
           <div ref={containerRef} className="flex justify-center w-full">
             <InteractiveBoard
               boardId="sacrifice-board"
-              fen={currentSacrificeStep.fen}
+              fen={boardFenToShow}
               orientation={activeSacrifice.playerColor}
               size={boardSize}
               lastMove={
-                currentSacrificeStep.from && currentSacrificeStep.to
-                  ? { from: currentSacrificeStep.from, to: currentSacrificeStep.to }
+                sacMode === 'learn' || isQuizStepSolved
+                  ? currentSacrificeStep.from && currentSacrificeStep.to
+                    ? { from: currentSacrificeStep.from, to: currentSacrificeStep.to }
+                    : null
                   : null
               }
-              arrows={currentSacrificeStep.arrows ?? []}
-              canMoveColor="none"
+              arrows={sacMode === 'quiz' ? sacQuizArrows : currentSacrificeStep.arrows ?? []}
+              canMoveColor={
+                sacMode === 'quiz' && !isQuizStepSolved && currentSacrificeStep.moveSan
+                  ? activeSacrifice.playerColor
+                  : 'none'
+              }
+              onUserMove={sacMode === 'quiz' ? handleSacrificeQuizMove : undefined}
             />
           </div>
 
@@ -976,39 +1138,57 @@ export const StudyMode: React.FC<StudyModeProps> = ({
               <h2 className="mt-1 text-[18px] font-bold text-[#FFFFFF]">{activeSacrifice.title}</h2>
             </div>
 
+            {sacMode === 'quiz' && sacQuizFeedback && (
+              <div
+                className={`rounded-[6px] p-2.5 border text-xs leading-relaxed ${
+                  sacQuizFeedback.type === 'correct'
+                    ? 'bg-[#81B64C]/15 border-[#81B64C]/55 text-[#FFFFFF]'
+                    : sacQuizFeedback.type === 'mistake'
+                      ? 'bg-[#CA3431]/15 border-[#CA3431]/55 text-[#FFFFFF]'
+                      : 'bg-[#312E2B] border-[#3C3A37] text-[#E2E0DC]'
+                }`}
+              >
+                {sacQuizFeedback.text}
+              </div>
+            )}
+
             <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-3 space-y-2.5">
               <div className="flex items-baseline justify-between gap-2">
                 <h3 className="text-sm font-bold text-[#FFFFFF]">{currentSacrificeStep.title}</h3>
-                {currentSacrificeStep.moveSan && (
+                {currentSacrificeStep.moveSan && (sacMode === 'learn' || isQuizStepSolved) && (
                   <span className="font-mono text-sm font-bold text-[#26C2A3]">
                     {currentSacrificeStep.moveSan}
                   </span>
                 )}
               </div>
               <p className="text-xs leading-relaxed text-[#FFFFFF]/90">
-                {currentSacrificeStep.description}
+                {sacMode === 'quiz' && !isQuizStepSolved
+                  ? 'Сделайте правильный ход жертвы прямо на доске.'
+                  : currentSacrificeStep.description}
               </p>
 
-              <div className="space-y-1.5 pt-2 border-t border-[#3C3A37] text-xs">
-                {currentSacrificeStep.whatWeGive && (
-                  <div>
-                    <span className="font-bold text-[#FF7769]">Что отдаём: </span>
-                    <span className="text-[#FFFFFF]/85">{currentSacrificeStep.whatWeGive}</span>
-                  </div>
-                )}
-                {currentSacrificeStep.whatWeGet && (
-                  <div>
-                    <span className="font-bold text-[#81B64C]">Что получаем взамен: </span>
-                    <span className="text-[#FFFFFF]/85">{currentSacrificeStep.whatWeGet}</span>
-                  </div>
-                )}
-                {currentSacrificeStep.whyGood && (
-                  <div>
-                    <span className="font-bold text-[#F7C631]">Почему выгодно: </span>
-                    <span className="text-[#FFFFFF]/85">{currentSacrificeStep.whyGood}</span>
-                  </div>
-                )}
-              </div>
+              {(sacMode === 'learn' || isQuizStepSolved) && (
+                <div className="space-y-1.5 pt-2 border-t border-[#3C3A37] text-xs">
+                  {currentSacrificeStep.whatWeGive && (
+                    <div>
+                      <span className="font-bold text-[#FF7769]">Что отдаём: </span>
+                      <span className="text-[#FFFFFF]/85">{currentSacrificeStep.whatWeGive}</span>
+                    </div>
+                  )}
+                  {currentSacrificeStep.whatWeGet && (
+                    <div>
+                      <span className="font-bold text-[#81B64C]">Что получаем взамен: </span>
+                      <span className="text-[#FFFFFF]/85">{currentSacrificeStep.whatWeGet}</span>
+                    </div>
+                  )}
+                  {currentSacrificeStep.whyGood && (
+                    <div>
+                      <span className="font-bold text-[#F7C631]">Почему выгодно: </span>
+                      <span className="text-[#FFFFFF]/85">{currentSacrificeStep.whyGood}</span>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {aiExplanation && (
@@ -1018,15 +1198,17 @@ export const StudyMode: React.FC<StudyModeProps> = ({
             )}
             {aiError && <p className="text-[11px] text-[#F7C631]">{aiError}</p>}
 
-            <button
-              type="button"
-              onClick={handleExplainSacrifice}
-              disabled={aiLoading}
-              className="btn-chess-secondary flex items-center justify-center gap-1.5 w-full rounded-[6px] py-2 text-xs font-bold disabled:opacity-50 cursor-pointer"
-            >
-              <HelpCircle className="w-3.5 h-3.5 text-[#BABABA]" strokeWidth={1.75} />
-              {aiLoading ? 'Готовлю пояснение…' : aiError ? 'Повторить через ИИ' : 'Спросить подробнее'}
-            </button>
+            {sacMode === 'learn' && (
+              <button
+                type="button"
+                onClick={handleExplainSacrifice}
+                disabled={aiLoading}
+                className="btn-chess-secondary flex items-center justify-center gap-1.5 w-full rounded-[6px] py-2 text-xs font-bold disabled:opacity-50 cursor-pointer"
+              >
+                <HelpCircle className="w-3.5 h-3.5 text-[#BABABA]" strokeWidth={1.75} />
+                {aiLoading ? 'Готовлю пояснение…' : aiError ? 'Повторить через ИИ' : 'Спросить подробнее'}
+              </button>
+            )}
 
             <div className="flex items-center justify-between gap-2 pt-1">
               <button
@@ -1035,6 +1217,12 @@ export const StudyMode: React.FC<StudyModeProps> = ({
                   setSacStepIdx((i) => Math.max(0, i - 1));
                   setAiExplanation('');
                   setAiError('');
+                  setSacQuizArrows([]);
+                  setSacQuizFeedback(
+                    sacMode === 'quiz'
+                      ? { type: 'prompt', text: 'Найдите сильнейший ход жертвы на доске.' }
+                      : null
+                  );
                 }}
                 disabled={sacStepIdx === 0}
                 className="btn-chess-secondary flex items-center gap-1 rounded-[6px] py-2 px-3 text-xs font-bold disabled:opacity-40 cursor-pointer"
@@ -1050,6 +1238,8 @@ export const StudyMode: React.FC<StudyModeProps> = ({
                     onCompleteSacrifice(activeSacrifice.id);
                     chessSounds.success();
                     setActiveSacrifice(null);
+                    setSacQuizFeedback(null);
+                    setSacQuizArrows([]);
                   }}
                   className="btn-chess-primary flex items-center gap-1.5 rounded-[6px] py-2 px-3.5 text-xs font-bold cursor-pointer"
                 >
@@ -1063,6 +1253,12 @@ export const StudyMode: React.FC<StudyModeProps> = ({
                     setSacStepIdx((i) => Math.min(activeSacrifice.steps.length - 1, i + 1));
                     setAiExplanation('');
                     setAiError('');
+                    setSacQuizArrows([]);
+                    setSacQuizFeedback(
+                      sacMode === 'quiz'
+                        ? { type: 'prompt', text: 'Найдите следующий ход комбинации.' }
+                        : null
+                    );
                   }}
                   className="btn-chess-primary flex items-center gap-1 rounded-[6px] py-2 px-3.5 text-xs font-bold cursor-pointer"
                 >
@@ -1093,7 +1289,6 @@ export const StudyMode: React.FC<StudyModeProps> = ({
   });
 
   const sacrificesForColor = SACRIFICE_LESSONS.filter((s) => s.playerColor === selectedColor);
-  const checkedCount = Object.values(checkedItems).filter(Boolean).length;
 
   const weakTopics = Object.values(progress.topicStats ?? {})
     .map((t) => ({
@@ -1456,82 +1651,92 @@ export const StudyMode: React.FC<StudyModeProps> = ({
           )}
 
           {openingsSubTab === 'sacrifices' ? (
-            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_310px] gap-4 items-start">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {sacrificesForColor.map((sac, idx) => {
-                  const done = Boolean(progress.sacrificesCompleted[sac.id]);
-                  return (
-                    <button
-                      key={sac.id}
-                      type="button"
-                      onClick={() => {
+            /* Sacrifices Mini-Board Grid: 3 full-width cols desktop, 2 cols mobile */
+            <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+              {sacrificesForColor.map((sac, idx) => {
+                const done = Boolean(progress.sacrificesCompleted[sac.id]);
+                const pct = done ? 100 : 0;
+                const diff = openingDiffDots(sac.difficulty);
+
+                return (
+                  <article
+                    key={sac.id}
+                    onClick={() => {
+                      chessSounds.uiClick();
+                      setDetailSacrifice(sac);
+                    }}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
                         chessSounds.uiClick();
-                        setActiveSacrifice(sac);
-                        setSacStepIdx(0);
-                        setAiExplanation('');
-                        setAiError('');
-                      }}
-                      style={{ animationDelay: `${Math.min(idx, 8) * 40}ms` }}
-                      className="text-left rounded-[14px] bg-[#262421] hover:bg-[#2F2D29] border border-[#3C3A37] p-4 transition-[transform,background-color] duration-150 hover:-translate-y-0.5 active:scale-[0.98] flex flex-col gap-3 cursor-pointer animate-study-fade-up"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex h-12 w-12 items-center justify-center rounded-[12px] bg-[#312E2B] text-[#26C2A3]">
-                          <Target className="w-6 h-6" strokeWidth={1.9} />
+                        setDetailSacrifice(sac);
+                      }
+                    }}
+                    style={{ animationDelay: `${Math.min(idx, 9) * 40}ms` }}
+                    className="group flex flex-col rounded-[14px] bg-[#262421] border border-[#3C3A37] p-2.5 sm:p-3 transition-[transform,border-color] duration-150 ease-out hover:-translate-y-0.5 hover:border-[#5E5A55] cursor-pointer animate-study-fade-up"
+                  >
+                    {/* Top: Cropped Sacrifice SVG Mini-Board (no overlaid progress badge) */}
+                    <SacrificeMiniBoard lesson={sac} />
+
+                    {/* Short title + circular progress ring beside title */}
+                    <div className="mt-2.5 flex-1 flex flex-col gap-2">
+                      <div className="flex items-start justify-between gap-1.5">
+                        <h3 className="min-w-0 text-[14px] sm:text-[16px] font-bold text-[#FFFFFF] leading-tight line-clamp-2">
+                          {sac.shortTitle}
+                        </h3>
+                        <div className="shrink-0">
+                          <CircularProgressRing pct={pct} />
                         </div>
-                        {done && (
-                          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#81B64C] text-[#FFFFFF]">
-                            <CheckCircle2 className="w-4 h-4" strokeWidth={2.2} />
+                      </div>
+
+                      {/* Compact tags: cost badge, goal icon, 1–3 difficulty dots */}
+                      <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span
+                            className={`inline-flex items-center rounded-[5px] border px-1.5 py-0.5 font-mono text-[10px] sm:text-[11px] font-bold leading-none whitespace-nowrap ${sacrificeCostStyle(sac.theme)}`}
+                          >
+                            {sac.costLabel}
                           </span>
-                        )}
-                      </div>
-                      <h3 className="text-[16px] font-bold text-[#FFFFFF] leading-snug">
-                        {sac.title}
-                      </h3>
-                      <div className="mt-auto flex items-center justify-between text-[13px] font-bold text-[#81B64C]">
-                        <span>Учить</span>
-                        <ChevronRight className="w-4 h-4" strokeWidth={2} />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+                          <span
+                            className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] bg-[#312E2B] text-[#E2E0DC]"
+                            title={sacrificeGoalLabel(sac.goalType)}
+                            aria-label={sacrificeGoalLabel(sac.goalType)}
+                          >
+                            <SacrificeGoalIcon goalType={sac.goalType} className="w-3 h-3" />
+                          </span>
+                        </div>
 
-              {/* Checklist */}
-              <aside className="rounded-[14px] bg-[#262421] border border-[#3C3A37] p-4 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-[#FFFFFF]">
-                    <ShieldCheck className="w-5 h-5 text-[#81B64C]" strokeWidth={1.9} />
-                    <h3 className="text-[15px] font-bold">Чек-лист</h3>
-                  </div>
-                  <span className="font-mono text-[13px] font-bold text-[#BABABA] tabular-nums">
-                    {checkedCount}/{SACRIFICE_CHECKLIST.length}
-                  </span>
-                </div>
+                        <div className="flex items-center gap-1 shrink-0" title={sac.difficulty}>
+                          {[1, 2, 3].map((dot) => (
+                            <span
+                              key={dot}
+                              className="h-2 w-2 rounded-full"
+                              style={{
+                                backgroundColor: dot <= diff.filled ? diff.color : '#3C3A37',
+                              }}
+                            />
+                          ))}
+                        </div>
+                      </div>
 
-                <div className="space-y-1.5">
-                  {SACRIFICE_CHECKLIST.map((item) => {
-                    const checked = Boolean(checkedItems[item.id]);
-                    return (
-                      <label
-                        key={item.id}
-                        className="flex min-h-[44px] items-center gap-2.5 rounded-[8px] bg-[#312E2B] px-3 py-2 cursor-pointer"
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          chessSounds.uiClick();
+                          startSacrifice(sac, 'learn');
+                        }}
+                        className="btn-chess-primary mt-auto w-full min-h-[44px] sm:min-h-[48px] flex items-center justify-center gap-1.5 rounded-[8px] text-[14px] font-bold cursor-pointer"
                       >
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() =>
-                            setCheckedItems((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
-                          }
-                          className="h-4 w-4 accent-[#81B64C] rounded-[2px] shrink-0"
-                        />
-                        <span className="text-[13px] font-semibold text-[#FFFFFF]">
-                          {item.title}
-                        </span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </aside>
+                        <Play className="w-4 h-4 fill-current" strokeWidth={1.75} />
+                        Учить
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           ) : filteredOpenings.length === 0 ? (
             <div className="rounded-[14px] bg-[#262421] border border-[#3C3A37] p-8 text-center space-y-3">
@@ -1573,24 +1778,25 @@ export const StudyMode: React.FC<StudyModeProps> = ({
                     style={{ animationDelay: `${Math.min(idx, 9) * 40}ms` }}
                     className="group flex flex-col rounded-[14px] bg-[#262421] border border-[#3C3A37] p-2.5 sm:p-3 transition-[transform,border-color] duration-150 ease-out hover:-translate-y-0.5 hover:border-[#5E5A55] cursor-pointer animate-study-fade-up"
                   >
-                    {/* Top: Cached Lazy Mini-Board + Circular Progress in corner */}
-                    <div className="relative">
-                      <OpeningMiniBoard
-                        lessonId={lesson.id}
-                        movesSan={previewMoves}
-                        orientation={boardOrientation}
-                      />
-                      <div className="absolute top-1.5 right-1.5">
-                        <CircularProgressRing pct={pct} />
-                      </div>
-                    </div>
+                    {/* Top: Cached Lazy Cropped Mini-Board (no overlaid progress badge) */}
+                    <OpeningMiniBoard
+                      lessonId={lesson.id}
+                      movesSan={previewMoves}
+                      orientation={boardOrientation}
+                      eco={lesson.eco}
+                    />
 
-                    {/* Title + Difficulty Dots (max 2 text sizes) */}
+                    {/* Title + Circular Progress Ring beside title + Difficulty Dots */}
                     <div className="mt-2.5 flex-1 flex flex-col gap-2">
                       <div className="min-w-0">
-                        <h3 className="text-[14px] sm:text-[17px] font-bold text-[#FFFFFF] leading-tight line-clamp-2">
-                          {lesson.title}
-                        </h3>
+                        <div className="flex items-start justify-between gap-1.5">
+                          <h3 className="min-w-0 text-[14px] sm:text-[17px] font-bold text-[#FFFFFF] leading-tight line-clamp-2">
+                            {lesson.title}
+                          </h3>
+                          <div className="shrink-0">
+                            <CircularProgressRing pct={pct} />
+                          </div>
+                        </div>
                         <div className="mt-1.5 flex items-center gap-1" title={lesson.difficulty}>
                           {[1, 2, 3].map((dot) => (
                             <span
@@ -1650,11 +1856,13 @@ export const StudyMode: React.FC<StudyModeProps> = ({
 
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-20 shrink-0">
+                <div className="w-28 shrink-0">
                   <OpeningMiniBoard
                     lessonId={detailOpening.id}
                     movesSan={detailOpening.branches[detailBranchIdx]?.movesSan ?? detailOpening.branches[0]?.movesSan ?? []}
                     orientation={detailOpeningColor}
+                    eco={detailOpening.eco}
+                    showBadge={false}
                   />
                 </div>
                 <div className="min-w-0 space-y-1">
@@ -1775,8 +1983,103 @@ export const StudyMode: React.FC<StudyModeProps> = ({
         </div>
       )}
 
+      {/* Sacrifice Detail Sheet / Modal */}
+      {detailSacrifice && (
+        <div
+          className={`fixed inset-0 z-50 flex bg-black/60 ${
+            isMobile ? 'items-end justify-center' : 'items-center justify-center p-4'
+          }`}
+          onClick={() => setDetailSacrifice(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={detailSacrifice.title}
+            onClick={(e) => e.stopPropagation()}
+            className={`w-full bg-[#262421] border border-[#3C3A37] shadow-[0_14px_40px_rgba(0,0,0,0.65)] animate-sheet-slide-up ${
+              isMobile
+                ? 'rounded-t-[20px] px-5 pt-3 pb-[calc(24px+env(safe-area-inset-bottom))] max-h-[85dvh] overflow-y-auto space-y-4'
+                : 'max-w-[440px] rounded-[16px] p-5 space-y-4'
+            }`}
+          >
+            {isMobile && (
+              <div className="mx-auto h-1.5 w-12 rounded-full bg-[#4B4844]" aria-hidden="true" />
+            )}
+
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <h2 className="text-[19px] font-bold text-[#FFFFFF] leading-tight">
+                  {detailSacrifice.title}
+                </h2>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span
+                    className={`inline-flex items-center rounded-[5px] border px-2 py-0.5 font-mono text-[11px] font-bold leading-none ${sacrificeCostStyle(detailSacrifice.theme)}`}
+                  >
+                    {detailSacrifice.costLabel}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[12px] text-[#BABABA]">
+                    <SacrificeGoalIcon goalType={detailSacrifice.goalType} className="w-3.5 h-3.5 text-[#E2E0DC]" />
+                    {sacrificeGoalLabel(detailSacrifice.goalType)}
+                  </span>
+                  <span className="inline-flex items-center gap-1" title={detailSacrifice.difficulty}>
+                    {[1, 2, 3].map((dot) => {
+                      const d = openingDiffDots(detailSacrifice.difficulty);
+                      return (
+                        <span
+                          key={dot}
+                          className="h-2 w-2 rounded-full"
+                          style={{ backgroundColor: dot <= d.filled ? d.color : '#3C3A37' }}
+                        />
+                      );
+                    })}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailSacrifice(null)}
+                aria-label="Закрыть"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#BABABA] hover:bg-[#312E2B] hover:text-[#FFFFFF] cursor-pointer"
+              >
+                <X className="w-5 h-5" strokeWidth={1.75} />
+              </button>
+            </div>
+
+            <SacrificeMiniBoard lesson={detailSacrifice} className="max-w-[300px] mx-auto" />
+
+            <p className="text-[14px] leading-relaxed text-[#E2E0DC]">
+              {detailSacrifice.summary}
+            </p>
+
+            <div className="grid grid-cols-[1fr_auto] gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  chessSounds.uiClick();
+                  startSacrifice(detailSacrifice, 'learn');
+                }}
+                className="btn-chess-primary min-h-[52px] flex items-center justify-center gap-2 rounded-[10px] text-[16px] font-bold cursor-pointer"
+              >
+                <Play className="w-5 h-5 fill-current" strokeWidth={1.75} />
+                Учить
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  chessSounds.uiClick();
+                  startSacrifice(detailSacrifice, 'quiz');
+                }}
+                className="btn-chess-secondary min-h-[52px] flex items-center justify-center px-5 rounded-[10px] text-[15px] font-bold cursor-pointer"
+              >
+                Тест
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Friendly Knight Mascot */}
-      {progress.mascotEnabled !== false && !detailOpening && !showOnboarding && (
+      {progress.mascotEnabled !== false && !detailOpening && !detailSacrifice && !showOnboarding && (
         <ChessMascot tip={mascotTip} cheer={mascotCheer} />
       )}
 

@@ -297,7 +297,7 @@ export function buildStockfishFallbackExplanation(payload: ExplainPayload): stri
     } catch {
       // fall through
     }
-    return `Оцени позицию по чек-листу (${payload.lessonTitle || 'миттельшпиль'}): где самый уязвимый король, какая твоя фигура стоит пассивно и какие угрозы готовит соперник?`;
+    return `Оцени позицию (${payload.lessonTitle || 'миттельшпиль'}): где самый уязвимый король, какая твоя фигура стоит пассивно и какие угрозы готовит соперник?`;
   }
 
   if (payload.mode === 'middlegame_hint_idea') {

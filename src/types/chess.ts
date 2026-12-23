@@ -151,12 +151,17 @@ export interface SacrificeStep {
 export interface SacrificeLesson {
   id: string;
   categoryLabel: string;
+  shortTitle: string;
   title: string;
   subtitle: string;
   summary: string;
   playerColor: PieceColor;
+  theme: 'king' | 'tempo' | 'lines' | 'positional';
+  costLabel: string;
+  goalType: 'king' | 'lines' | 'tempo' | 'position';
+  difficulty: 'Новичок' | 'Средний' | 'Продвинутый';
+  ideaArrow: { startSquare: string; endSquare: string };
   steps: SacrificeStep[];
-  checklistNotes: string[];
 }
 
 export interface LessonProgress {

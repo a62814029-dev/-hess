@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   CheckCircle2,
   ChevronRight,
-  ClipboardList,
   FastForward,
   HelpCircle,
   Lightbulb,
@@ -29,7 +28,6 @@ import {
   type ValidatedGamePly,
 } from '../data/masterGames';
 import {
-  THINKING_CHECKLIST,
   type MiddlegameLessonSpec,
   type ReinforcementPositionSpec,
 } from '../data/middlegameData';
@@ -130,14 +128,12 @@ export const MiddlegameLessonPlayer: React.FC<MiddlegameLessonPlayerProps> = ({
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
   const [orientation, setOrientation] = useState<'w' | 'b'>('w');
 
-  // Hints & Checklist
+  // Hints
   const [hintLevel, setHintLevel] = useState<0 | 1 | 2>(0);
   const [hintLoading, setHintLoading] = useState(false);
   const [hintQuestionText, setHintQuestionText] = useState('');
   const [hintIdeaText, setHintIdeaText] = useState('');
   const [hintError, setHintError] = useState('');
-  const [checklistOpen, setChecklistOpen] = useState(false);
-  const [checkedChecklist, setCheckedChecklist] = useState<Record<string, boolean>>({});
 
   // Move Verdict & Stockfish/Gemini idea explanation
   const [verdict, setVerdict] = useState<GuessMoveVerdict | null>(null);
@@ -965,72 +961,6 @@ export const MiddlegameLessonPlayer: React.FC<MiddlegameLessonPlayerProps> = ({
     );
   }
 
-  // Shared Checklist Modal
-  const checklistModal = checklistOpen && (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3"
-      onClick={() => setChecklistOpen(false)}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Чек-лист оценки позиции"
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-[8px] bg-[#262421] border border-[#3C3A37] shadow-[0_12px_36px_rgba(0,0,0,0.65)] p-4 space-y-3 animate-fade-slide"
-      >
-        <div className="flex items-center justify-between pb-2 border-b border-[#3C3A37]">
-          <div className="flex items-center gap-2">
-            <ClipboardList className="w-4 h-4 text-[#81B64C]" strokeWidth={1.75} />
-            <h3 className="text-[15px] font-bold text-[#FFFFFF]">
-              Чек-лист оценки за 30 секунд
-            </h3>
-          </div>
-          <button
-            type="button"
-            onClick={() => setChecklistOpen(false)}
-            aria-label="Закрыть"
-            className="flex h-8 w-8 items-center justify-center rounded-[5px] text-[#BABABA] hover:text-[#FFFFFF] cursor-pointer"
-          >
-            <X className="w-4 h-4" strokeWidth={1.75} />
-          </button>
-        </div>
-
-        <div className="space-y-1.5 max-h-[60dvh] overflow-y-auto overscroll-contain">
-          {THINKING_CHECKLIST.map((item) => {
-            const checked = Boolean(checkedChecklist[item.id]);
-            return (
-              <label
-                key={item.id}
-                className="flex items-start gap-2.5 rounded-[6px] bg-[#312E2B] border border-[#3C3A37] p-2.5 cursor-pointer"
-              >
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() =>
-                    setCheckedChecklist((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
-                  }
-                  className="mt-0.5 h-4 w-4 accent-[#81B64C] rounded-[2px] shrink-0"
-                />
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-[#FFFFFF]">{item.question}</div>
-                  <div className="mt-0.5 text-[11px] leading-snug text-[#BABABA]">{item.tip}</div>
-                </div>
-              </label>
-            );
-          })}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setChecklistOpen(false)}
-          className="btn-chess-primary w-full rounded-[6px] py-2 text-xs font-bold cursor-pointer"
-        >
-          Понятно, к позиции
-        </button>
-      </div>
-    </div>
-  );
-
   // Detail content reused inside Desktop Sidebar & MobileBottomSheet
   const lessonAnalysisPanel = (
     <div className="space-y-2.5">
@@ -1316,14 +1246,7 @@ export const MiddlegameLessonPlayer: React.FC<MiddlegameLessonPlayerProps> = ({
             Учёба
           </button>
           <span className="truncate text-xs font-bold text-[#FFFFFF]">{headerLabel}</span>
-          <button
-            type="button"
-            onClick={() => setChecklistOpen(true)}
-            className="inline-flex h-[32px] items-center gap-1 rounded-[5px] bg-[#262421] border border-[#3C3A37] px-2 text-[11px] font-bold text-[#FFFFFF] cursor-pointer"
-          >
-            <ClipboardList className="w-3.5 h-3.5 text-[#81B64C]" strokeWidth={1.75} />
-            Чек-лист
-          </button>
+          <span className="w-[52px] shrink-0" aria-hidden="true" />
         </div>
 
         {/* Reserved height 34px status banner */}
@@ -1363,8 +1286,8 @@ export const MiddlegameLessonPlayer: React.FC<MiddlegameLessonPlayerProps> = ({
           />
         </div>
 
-        {/* 4-button Action Bar (44px) */}
-        <div className="h-[44px] shrink-0 grid grid-cols-4 gap-1.5">
+        {/* 3-button Action Bar (44px) */}
+        <div className="h-[44px] shrink-0 grid grid-cols-3 gap-1.5">
           <button
             type="button"
             onClick={() => void handleHintClick()}
@@ -1373,15 +1296,6 @@ export const MiddlegameLessonPlayer: React.FC<MiddlegameLessonPlayerProps> = ({
           >
             <Lightbulb className="w-3.5 h-3.5 text-[#F7C631]" strokeWidth={1.75} />
             <span>{hintLevel === 0 ? 'Подсказка' : `Идея ${hintLevel}/2`}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setChecklistOpen(true)}
-            className="btn-chess-secondary flex items-center justify-center gap-1 rounded-[6px] text-xs font-bold cursor-pointer"
-          >
-            <ClipboardList className="w-3.5 h-3.5 text-[#81B64C]" strokeWidth={1.75} />
-            <span>Чек-лист</span>
           </button>
 
           {phase === 'playing_to_key' ? (
@@ -1466,8 +1380,6 @@ export const MiddlegameLessonPlayer: React.FC<MiddlegameLessonPlayerProps> = ({
           )}
           {lessonAnalysisPanel}
         </MobileBottomSheet>
-
-        {checklistModal}
       </div>
     );
   }
@@ -1498,15 +1410,6 @@ export const MiddlegameLessonPlayer: React.FC<MiddlegameLessonPlayerProps> = ({
               ? `Закрепление ${reinforceIdx + 1}/${lesson.reinforcementPositions.length}`
               : `Партия ${gameIdx + 1}/${games.length} · Позиция ${Math.min(keyIdx + 1, Math.max(1, keyPositions.length))}/${Math.max(1, keyPositions.length)}`}
           </span>
-
-          <button
-            type="button"
-            onClick={() => setChecklistOpen(true)}
-            className="btn-chess-secondary inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1.5 text-xs font-bold cursor-pointer"
-          >
-            <ClipboardList className="w-3.5 h-3.5 text-[#81B64C]" strokeWidth={1.75} />
-            Чек-лист
-          </button>
         </div>
       </div>
 
@@ -1617,8 +1520,6 @@ export const MiddlegameLessonPlayer: React.FC<MiddlegameLessonPlayerProps> = ({
           )}
         </aside>
       </div>
-
-      {checklistModal}
     </div>
   );
 };
