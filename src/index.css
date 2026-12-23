@@ -595,6 +595,97 @@ body {
   -webkit-overflow-scrolling: touch;
 }
 
+@keyframes knightlyKnightIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.86);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes knightlyWordmarkSweep {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes knightlyWordmarkFade {
+  0% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.animate-knightly-knight {
+  transform-box: view-box;
+  transform-origin: 103px 132px;
+  animation: knightlyKnightIn 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-knightly-reveal-rect {
+  transform-box: view-box;
+  transform-origin: 256px 0px;
+  animation: knightlyWordmarkSweep 660ms cubic-bezier(0.22, 1, 0.36, 1) 240ms both;
+}
+
+.animate-knightly-wordmark {
+  animation: knightlyWordmarkFade 660ms ease-out 240ms both;
+}
+
+.knightly-knight-hover {
+  transform-box: view-box;
+  transform-origin: 103px 215px;
+}
+
+@keyframes knightlyKnightTilt {
+  0% {
+    transform: rotate(0deg) translateY(0px);
+  }
+  42% {
+    transform: rotate(-5.5deg) translateY(-3px);
+  }
+  100% {
+    transform: rotate(0deg) translateY(0px);
+  }
+}
+
+@keyframes knightlyGreenSheen {
+  0% {
+    filter: drop-shadow(0 0 0 rgba(129, 182, 76, 0));
+  }
+  42% {
+    filter: drop-shadow(0 0 9px rgba(129, 182, 76, 0.36));
+  }
+  100% {
+    filter: drop-shadow(0 0 0 rgba(129, 182, 76, 0));
+  }
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .knightly-logo:hover .knightly-knight-hover,
+  button:hover .knightly-logo .knightly-knight-hover,
+  button:focus-visible .knightly-logo .knightly-knight-hover {
+    animation: knightlyKnightTilt 560ms cubic-bezier(0.37, 0, 0.63, 1);
+  }
+
+  .knightly-logo:hover,
+  button:hover .knightly-logo,
+  button:focus-visible .knightly-logo {
+    animation: knightlyGreenSheen 560ms ease-out;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-study-fade-up,
   .animate-flame-flicker,
@@ -614,7 +705,15 @@ body {
   .animate-sheet-slide-up,
   .animate-goal-flash,
   .animate-chest-ready,
-  .animate-chest-open {
+  .animate-chest-open,
+  .animate-knightly-knight,
+  .animate-knightly-reveal-rect,
+  .animate-knightly-wordmark,
+  .knightly-knight-hover,
+  .knightly-logo {
     animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
   }
 }

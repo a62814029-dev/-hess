@@ -1,4 +1,4 @@
-const CACHE_NAME = 'chess-trainer-v4';
+const CACHE_NAME = 'chess-trainer-v6';
 
 const SHELL_PATHS = [
   './',

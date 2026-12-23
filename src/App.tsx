@@ -24,6 +24,7 @@ import { chessSounds } from './utils/sounds';
 import { PlayMode } from './components/PlayMode';
 import { StudyMode } from './components/StudyMode';
 import { CoachMode } from './components/CoachMode';
+import { KnightlyLogo } from './components/KnightlyLogo';
 import { GameReviewMode, type ReviewSessionInput } from './components/GameReviewMode';
 import { DebugPanel } from './components/DebugPanel';
 import { BoardSettingsProvider } from './contexts/BoardSettingsContext';
@@ -241,23 +242,16 @@ export default function App() {
         {/* Desktop left vertical sidebar (200px) */}
         <aside
           aria-label="Навигация"
-          className="hidden lg:flex lg:w-[200px] lg:shrink-0 lg:flex-col bg-[#262421] border-r border-[#3C3A37] shadow-[2px_0_12px_rgba(0,0,0,0.3)] z-30"
+          className="hidden lg:flex lg:sticky lg:top-0 lg:h-[100dvh] lg:self-start lg:w-[200px] lg:shrink-0 lg:flex-col lg:overflow-y-auto bg-[#262421] border-r border-[#3C3A37] shadow-[2px_0_12px_rgba(0,0,0,0.3)] z-30"
         >
           {/* App title (no chess.com branding/logo) */}
           <button
             type="button"
             onClick={() => setMode('play')}
-            className="flex items-center gap-2 px-4 py-4 text-left hover:bg-[#312E2B]/60 transition-colors cursor-pointer"
+            className="flex items-center px-4 py-4 text-left hover:bg-[#312E2B]/60 transition-colors cursor-pointer"
+            aria-label="Knightly"
           >
-            <img
-              src="./icons/icon-192.png"
-              alt=""
-              className="w-7 h-7 shrink-0 rounded-[7px] object-cover"
-              aria-hidden="true"
-            />
-            <span className="text-[14px] font-bold leading-tight text-[#FFFFFF]">
-              Шахматный тренер
-            </span>
+            <KnightlyLogo className="w-full max-w-[162px] h-auto" />
           </button>
 
           <nav className="flex flex-col gap-0.5 px-2 pt-1 flex-1">
@@ -301,9 +295,7 @@ export default function App() {
         {/* Mobile thin 48px top bar on Играть screen */}
         {isMobile && (mode === 'play' || mode === 'home') && (
           <header className="flex items-center justify-between px-3 h-[48px] bg-[#262421] border-b border-[#3C3A37] shrink-0">
-            <span className="text-[16px] font-bold tracking-tight text-[#FFFFFF]">
-              Шахматный тренер
-            </span>
+            <KnightlyLogo className="h-[26px] w-auto" />
             <div className="flex items-center gap-1">
               <button
                 type="button"
@@ -332,7 +324,7 @@ export default function App() {
         {/* Tablet compact top bar (769..1023px only; hidden on <=768px mobile & >=1024px desktop) */}
         {!isMobile && (
           <header className="lg:hidden flex items-center justify-between px-3 h-11 bg-[#262421] border-b border-[#3C3A37] shrink-0">
-            <span className="text-[14px] font-bold text-[#FFFFFF]">Шахматный тренер</span>
+            <KnightlyLogo className="h-[24px] w-auto" />
             <div className="flex items-center gap-1">
               <button
                 type="button"
