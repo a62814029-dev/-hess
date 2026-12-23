@@ -36,7 +36,29 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [studyLessonLocked, setStudyLessonLocked] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<any | null>(null);
   const { isMobile } = useIsMobileViewport();
+
+  useEffect(() => {
+    const handleBeforeInstall = (e: any) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
+    return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
+  }, []);
+
+  const handleInstallClick = async () => {
+    if (installPrompt) {
+      installPrompt.prompt();
+      const result = await installPrompt.userChoice;
+      if (result.outcome === 'accepted') {
+        setInstallPrompt(null);
+      }
+    } else {
+      alert('Чтобы установить приложение на iPhone:\n1. Нажмите кнопку «Поделиться» (квадрат со стрелкой) внизу экрана браузера.\n2. Прокрутите меню и выберите «На экран Домой».');
+    }
+  };
 
   useEffect(() => {
     chessSounds.setEnabled(progress.soundEnabled);
@@ -587,6 +609,17 @@ export default function App() {
                 type="button"
                 onClick={() => {
                   setMoreOpen(false);
+                  void handleInstallClick();
+                }}
+                className="btn-chess-primary min-h-[48px] w-full rounded-[6px] text-[14px] font-bold cursor-pointer"
+              >
+                Установить приложение
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false);
                   window.dispatchEvent(new Event('toggle-chess-debug'));
                 }}
                 className="btn-chess-secondary min-h-[48px] w-full rounded-[6px] text-[14px] font-bold cursor-pointer"
@@ -753,6 +786,19 @@ export default function App() {
                 className="btn-chess-secondary w-full rounded-[6px] py-2 text-xs font-bold cursor-pointer"
               >
                 Показать подсказки учёбы снова
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSettingsOpen(false);
+                  void handleInstallClick();
+                }}
+                className={`btn-chess-primary w-full rounded-[6px] font-bold cursor-pointer ${
+                  isMobile ? 'min-h-[48px] text-[14px]' : 'py-2 text-xs'
+                }`}
+              >
+                Установить приложение
               </button>
 
               <button

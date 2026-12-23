@@ -22,6 +22,7 @@
     "react": "^19.0.1",
     "react-chessboard": "^5.12.4",
     "react-dom": "^19.0.1",
+    "sharp": "^0.35.6",
     "stockfish": "^19.0.2",
     "vite": "^8.3.0"
   },
