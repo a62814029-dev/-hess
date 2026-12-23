@@ -61,11 +61,16 @@ async function run() {
     .png()
     .toFile(path.join(outDir, 'apple-touch-icon.png'));
 
-  // 5. favicon-32.png (32x32)
+  // 5. favicon-32.png (32x32) in both public/ and public/icons/
   await sharp(srcPath)
     .resize(32, 32, { fit: 'contain', background: '#262421' })
     .png()
     .toFile(path.join(outDir, 'favicon-32.png'));
+
+  await sharp(srcPath)
+    .resize(32, 32, { fit: 'contain', background: '#262421' })
+    .png()
+    .toFile(path.resolve('public/favicon-32.png'));
 
   console.log('All icons generated successfully!');
 }

@@ -57,10 +57,32 @@ export const DebugPanel: React.FC = () => {
   const [assetSnap, setAssetSnap] = useState<AssetLoadMetrics>(() => getAssetMetrics());
   const [boardSize, setBoardSize] = useState<number>(() => getReportedBoardSize());
   const [geminiSnap, setGeminiSnap] = useState<GeminiDebugSnapshot>(() => getGeminiDebugSnapshot());
+  const [assetStatuses, setAssetStatuses] = useState<Record<string, string | number>>({});
   const [viewportMetrics, setViewportMetrics] = useState(() => ({
     scrollY: typeof window !== 'undefined' ? Math.round(window.scrollY) : 0,
     vvHeight: getVisualViewportHeight(),
   }));
+
+  useEffect(() => {
+    if (!open) return;
+    const urls = [
+      './manifest.json',
+      './favicon-32.png',
+      './icons/icon-192.png',
+      './icons/icon-512.png',
+      './icons/icon-maskable-512.png',
+      './icons/apple-touch-icon.png',
+    ];
+    for (const url of urls) {
+      fetch(url, { method: 'HEAD' })
+        .then((res) => {
+          setAssetStatuses((prev) => ({ ...prev, [url]: res.status }));
+        })
+        .catch(() => {
+          setAssetStatuses((prev) => ({ ...prev, [url]: 'ERR' }));
+        });
+    }
+  }, [open]);
 
   useEffect(() => {
     const unsubBot = stockfishEngine.subscribeDebug(setSnap);
@@ -251,6 +273,22 @@ export const DebugPanel: React.FC = () => {
         <dt className="text-[#BABABA] pt-1 border-t border-[#3C3A37]">Экран</dt>
         <dd className="pt-1 border-t border-[#3C3A37] break-words">
           scrollY: {viewportMetrics.scrollY} / размер доски: {boardSize} / visualViewport.height: {viewportMetrics.vvHeight}
+        </dd>
+
+        <dt className="text-[#BABABA] pt-1 border-t border-[#3C3A37]">Иконки и манифест</dt>
+        <dd className="pt-1 border-t border-[#3C3A37] space-y-0.5">
+          {Object.keys(assetStatuses).length === 0 ? (
+            <span className="text-[#BABABA]">Проверка…</span>
+          ) : (
+            Object.entries(assetStatuses).map(([u, status]) => (
+              <div key={u} className="flex justify-between gap-1">
+                <span className="truncate max-w-[170px]" title={u}>{u}</span>
+                <span className={status === 200 ? 'text-[#81B64C] font-bold' : 'text-[#FF7769] font-bold'}>
+                  {status}
+                </span>
+              </div>
+            ))
+          )}
         </dd>
       </dl>
     </div>
