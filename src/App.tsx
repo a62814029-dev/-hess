@@ -11,7 +11,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import type { AppMode, PieceColor, UserProgressStore } from './types/chess';
+import type { AppMode, BoardThemeId, PieceColor, UserProgressStore } from './types/chess';
 import {
   addSavedGame,
   loadProgressStore,
@@ -27,6 +27,8 @@ import { CoachMode } from './components/CoachMode';
 import { KnightlyLogo } from './components/KnightlyLogo';
 import { GameReviewMode, type ReviewSessionInput } from './components/GameReviewMode';
 import { DebugPanel } from './components/DebugPanel';
+import { SettingsModal } from './components/SettingsModal';
+import { KnSwitch } from './components/ui/Primitives';
 import { BoardSettingsProvider } from './contexts/BoardSettingsContext';
 import { useIsMobileViewport } from './hooks/useIsMobileViewport';
 
@@ -73,6 +75,30 @@ export default function App() {
   const setHighlightLastMove = useCallback((enabled: boolean) => {
     setProgress((prev) => {
       const next = { ...prev, highlightLastMove: enabled };
+      saveProgressStore(next);
+      return next;
+    });
+  }, []);
+
+  const setShowCoordinates = useCallback((enabled: boolean) => {
+    setProgress((prev) => {
+      const next = { ...prev, showCoordinates: enabled };
+      saveProgressStore(next);
+      return next;
+    });
+  }, []);
+
+  const setBoardTheme = useCallback((theme: BoardThemeId) => {
+    setProgress((prev) => {
+      const next = { ...prev, boardTheme: theme };
+      saveProgressStore(next);
+      return next;
+    });
+  }, []);
+
+  const setPlayerDisplayName = useCallback((name: string) => {
+    setProgress((prev) => {
+      const next = { ...prev, playerDisplayName: name.slice(0, 28) };
       saveProgressStore(next);
       return next;
     });
@@ -227,6 +253,11 @@ export default function App() {
       value={{
         highlightLastMove: progress.highlightLastMove,
         setHighlightLastMove,
+        boardTheme: progress.boardTheme ?? 'knightly',
+        setBoardTheme,
+        showCoordinates: progress.showCoordinates !== false,
+        setShowCoordinates,
+        playerDisplayName: progress.playerDisplayName ?? '',
       }}
     >
       <div
@@ -239,39 +270,40 @@ export default function App() {
               }`
         }
       >
-        {/* Desktop left vertical sidebar (200px) */}
+        {/* Desktop left vertical sidebar */}
         <aside
           aria-label="Навигация"
-          className="hidden lg:flex lg:sticky lg:top-0 lg:h-[100dvh] lg:self-start lg:w-[200px] lg:shrink-0 lg:flex-col lg:overflow-y-auto bg-[#262421] border-r border-[#3C3A37] shadow-[2px_0_12px_rgba(0,0,0,0.3)] z-30"
+          className="hidden lg:flex lg:sticky lg:top-0 lg:h-[100dvh] lg:self-start lg:w-[212px] lg:shrink-0 lg:flex-col lg:overflow-y-auto bg-[#262421] border-r border-[#3C3A37] z-30"
         >
-          {/* App title (no chess.com branding/logo) */}
           <button
             type="button"
             onClick={() => setMode('play')}
-            className="flex items-center px-4 py-4 text-left hover:bg-[#312E2B]/60 transition-colors cursor-pointer"
+            className="flex items-center px-4 py-4 text-left hover:bg-[#312E2B]/50 transition-colors cursor-pointer"
             aria-label="Knightly"
           >
-            <KnightlyLogo className="w-full max-w-[162px] h-auto" />
+            <KnightlyLogo className="w-full max-w-[164px] h-auto" />
           </button>
 
-          <nav className="flex flex-col gap-0.5 px-2 pt-1 flex-1">
+          <nav className="flex flex-col gap-1 px-2.5 pt-2 flex-1">
             {sidebarItems.map((item) => {
               const Icon = item.icon;
-              const active = mode === item.id;
+              const active = mode === item.id || (item.id === 'play' && mode === 'home');
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => setMode(item.id)}
-                  className={`flex items-center gap-3 w-full rounded-[6px] px-3 py-2.5 text-[14px] font-bold text-left transition-colors cursor-pointer ${
+                  className={`flex items-center gap-3 w-full h-[42px] rounded-[8px] px-3 text-[14px] font-semibold text-left transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#3C3A37] text-[#FFFFFF]'
-                      : 'text-[#BABABA] hover:bg-[#312E2B] hover:text-[#FFFFFF]'
+                      ? 'bg-[#363430] text-[#FFFFFF]'
+                      : 'text-[#BABABA] hover:bg-[#312E2B]/70 hover:text-[#FFFFFF]'
                   }`}
                 >
                   <Icon
-                    className={`w-5 h-5 shrink-0 ${active ? 'text-[#81B64C]' : 'text-[#BABABA]'}`}
-                    strokeWidth={1.75}
+                    className={`w-[19px] h-[19px] shrink-0 transition-colors ${
+                      active ? 'text-[#81B64C]' : 'text-[#9B9892]'
+                    }`}
+                    strokeWidth={active ? 2 : 1.75}
                   />
                   <span>{item.label}</span>
                 </button>
@@ -280,13 +312,13 @@ export default function App() {
           </nav>
 
           {/* Bottom Settings item */}
-          <div className="p-2 border-t border-[#3C3A37] space-y-0.5">
+          <div className="p-2.5 border-t border-[#3C3A37]">
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              className="flex items-center gap-3 w-full rounded-[6px] px-3 py-2.5 text-[14px] font-bold text-[#BABABA] hover:bg-[#312E2B] hover:text-[#FFFFFF] transition-colors cursor-pointer"
+              className="flex items-center gap-3 w-full h-[42px] rounded-[8px] px-3 text-[14px] font-semibold text-[#BABABA] hover:bg-[#312E2B]/70 hover:text-[#FFFFFF] transition-colors cursor-pointer"
             >
-              <Settings className="w-5 h-5 shrink-0" strokeWidth={1.75} />
+              <Settings className="w-[19px] h-[19px] shrink-0 text-[#9B9892]" strokeWidth={1.75} />
               <span>Настройки</span>
             </button>
           </div>
@@ -367,38 +399,43 @@ export default function App() {
                 }`
           }
         >
-          {mode === 'study' && (
-            <StudyMode
-              mainRef={mainRef}
-              progress={progress}
-              onStudyColorChange={handleStudyColorChange}
-              onUpdateLesson={handleUpdateLesson}
-              onCompleteSacrifice={handleCompleteSacrifice}
-              onRecordStudyAttempt={handleRecordStudyAttempt}
-              onLessonViewportLockChange={setStudyLessonLocked}
-              onDismissOnboarding={() => setStudyOnboardingDone(true)}
-            />
-          )}
+          <div
+            key={mode === 'home' ? 'play' : mode}
+            className={`animate-view-enter ${isViewportLocked ? 'h-full min-h-0' : ''}`}
+          >
+            {mode === 'study' && (
+              <StudyMode
+                mainRef={mainRef}
+                progress={progress}
+                onStudyColorChange={handleStudyColorChange}
+                onUpdateLesson={handleUpdateLesson}
+                onCompleteSacrifice={handleCompleteSacrifice}
+                onRecordStudyAttempt={handleRecordStudyAttempt}
+                onLessonViewportLockChange={setStudyLessonLocked}
+                onDismissOnboarding={() => setStudyOnboardingDone(true)}
+              />
+            )}
 
-          {(mode === 'play' || mode === 'home') && (
-            <PlayMode
-              initialBotLevel={progress.preferredBotLevel}
-              ponderEnabled={progress.ponderEnabled}
-              onBotLevelChange={handleBotLevelChange}
-              onOpenReview={handleOpenReview}
-              onSaveGame={handleSaveGame}
-              onSwitchMode={handleSwitchMode}
-            />
-          )}
+            {(mode === 'play' || mode === 'home') && (
+              <PlayMode
+                initialBotLevel={progress.preferredBotLevel}
+                ponderEnabled={progress.ponderEnabled}
+                onBotLevelChange={handleBotLevelChange}
+                onOpenReview={handleOpenReview}
+                onSaveGame={handleSaveGame}
+                onSwitchMode={handleSwitchMode}
+              />
+            )}
 
-          {mode === 'coach' && <CoachMode onSwitchMode={handleSwitchMode} />}
+            {mode === 'coach' && <CoachMode onSwitchMode={handleSwitchMode} />}
 
-          {mode === 'review' && (
-            <GameReviewMode
-              initialSession={reviewSession}
-              savedGames={progress.savedGames}
-            />
-          )}
+            {mode === 'review' && (
+              <GameReviewMode
+                initialSession={reviewSession}
+                savedGames={progress.savedGames}
+              />
+            )}
+          </div>
         </main>
 
         {/* Bottom navigation bar: 5 tabs on mobile (<=768px), 4 tabs on tablet (769..1023px) */}
@@ -537,319 +574,79 @@ export default function App() {
                 );
               })()}
 
-              <label className="flex min-h-[44px] items-center justify-between gap-3 cursor-pointer select-none">
-                <span className="text-[14px] font-medium text-[#FFFFFF]">
-                  Подсвечивать последний ход
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={progress.highlightLastMove}
-                  onClick={() => setHighlightLastMove(!progress.highlightLastMove)}
-                  className={`relative inline-flex h-6 w-11 shrink-0 rounded-[5px] border transition-colors cursor-pointer ${
-                    progress.highlightLastMove
-                      ? 'bg-[#81B64C] border-[#81B64C]'
-                      : 'bg-[#312E2B] border-[#3C3A37]'
-                  }`}
-                >
-                  <span
-                    className={`pointer-events-none inline-block h-4 w-4 my-[3px] rounded-[3px] bg-[#FFFFFF] transition-transform ${
-                      progress.highlightLastMove ? 'translate-x-[22px]' : 'translate-x-[3px]'
-                    }`}
-                  />
-                </button>
-              </label>
-
-              <label className="flex min-h-[44px] items-center justify-between gap-3 cursor-pointer select-none pt-2 border-t border-[#3C3A37]">
-                <span className="text-[14px] font-medium text-[#FFFFFF]">Звук ходов</span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={progress.soundEnabled}
-                  onClick={toggleSound}
-                  className={`relative inline-flex h-6 w-11 shrink-0 rounded-[5px] border transition-colors cursor-pointer ${
-                    progress.soundEnabled
-                      ? 'bg-[#81B64C] border-[#81B64C]'
-                      : 'bg-[#312E2B] border-[#3C3A37]'
-                  }`}
-                >
-                  <span
-                    className={`pointer-events-none inline-block h-4 w-4 my-[3px] rounded-[3px] bg-[#FFFFFF] transition-transform ${
-                      progress.soundEnabled ? 'translate-x-[22px]' : 'translate-x-[3px]'
-                    }`}
-                  />
-                </button>
-              </label>
-
-              <label className="flex min-h-[44px] items-center justify-between gap-3 cursor-pointer select-none pt-2 border-t border-[#3C3A37]">
-                <span className="text-[14px] font-medium text-[#FFFFFF] leading-snug">
-                  Думать во время хода соперника (Ponder)
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={progress.ponderEnabled}
-                  onClick={() => setPonderEnabled(!progress.ponderEnabled)}
-                  className={`relative inline-flex h-6 w-11 shrink-0 rounded-[5px] border transition-colors cursor-pointer ${
-                    progress.ponderEnabled
-                      ? 'bg-[#81B64C] border-[#81B64C]'
-                      : 'bg-[#312E2B] border-[#3C3A37]'
-                  }`}
-                >
-                  <span
-                    className={`pointer-events-none inline-block h-4 w-4 my-[3px] rounded-[3px] bg-[#FFFFFF] transition-transform ${
-                      progress.ponderEnabled ? 'translate-x-[22px]' : 'translate-x-[3px]'
-                    }`}
-                  />
-                </button>
-              </label>
-
-              <label className="flex min-h-[44px] items-center justify-between gap-3 cursor-pointer select-none pt-2 border-t border-[#3C3A37]">
-                <span className="text-[14px] font-medium text-[#FFFFFF] leading-snug">
-                  Открыть все уроки (для проверки)
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={Boolean(progress.unlockAllLessons)}
-                  onClick={() => setUnlockAllLessons(!progress.unlockAllLessons)}
-                  className={`relative inline-flex h-6 w-11 shrink-0 rounded-[5px] border transition-colors cursor-pointer ${
-                    progress.unlockAllLessons
-                      ? 'bg-[#81B64C] border-[#81B64C]'
-                      : 'bg-[#312E2B] border-[#3C3A37]'
-                  }`}
-                >
-                  <span
-                    className={`pointer-events-none inline-block h-4 w-4 my-[3px] rounded-[3px] bg-[#FFFFFF] transition-transform ${
-                      progress.unlockAllLessons ? 'translate-x-[22px]' : 'translate-x-[3px]'
-                    }`}
-                  />
-                </button>
-              </label>
-
-              <label className="flex min-h-[44px] items-center justify-between gap-3 cursor-pointer select-none pt-2 border-t border-[#3C3A37]">
-                <span className="text-[14px] font-medium text-[#FFFFFF] leading-snug">
-                  Конь-помощник в учёбе
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={progress.mascotEnabled !== false}
-                  onClick={() => setMascotEnabled(progress.mascotEnabled === false)}
-                  className={`relative inline-flex h-6 w-11 shrink-0 rounded-[5px] border transition-colors cursor-pointer ${
-                    progress.mascotEnabled !== false
-                      ? 'bg-[#81B64C] border-[#81B64C]'
-                      : 'bg-[#312E2B] border-[#3C3A37]'
-                  }`}
-                >
-                  <span
-                    className={`pointer-events-none inline-block h-4 w-4 my-[3px] rounded-[3px] bg-[#FFFFFF] transition-transform ${
-                      progress.mascotEnabled !== false ? 'translate-x-[22px]' : 'translate-x-[3px]'
-                    }`}
-                  />
-                </button>
-              </label>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setStudyOnboardingDone(false);
-                  setMoreOpen(false);
-                  setMode('study');
-                }}
-                className="btn-chess-secondary min-h-[48px] w-full rounded-[6px] text-[14px] font-bold cursor-pointer"
-              >
-                Показать подсказки учёбы снова
-              </button>
-
-
-
-              <button
-                type="button"
-                onClick={() => {
-                  setMoreOpen(false);
-                  window.dispatchEvent(new Event('toggle-chess-debug'));
-                }}
-                className="btn-chess-secondary min-h-[48px] w-full rounded-[6px] text-[14px] font-bold cursor-pointer"
-              >
-                Отладка движка и экрана
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setMoreOpen(false)}
-                className="btn-chess-primary min-h-[48px] w-full rounded-[6px] text-[14px] font-bold cursor-pointer"
-              >
-                Готово
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Settings modal */}
-        {settingsOpen && (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-            onClick={() => setSettingsOpen(false)}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Настройки"
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-xs rounded-[6px] bg-[#262421] border border-[#3C3A37] shadow-[0_8px_32px_rgba(0,0,0,0.55)] p-4 space-y-3 animate-fade-slide"
-            >
-              <div className="flex items-center justify-between pb-2 border-b border-[#3C3A37]">
-                <h2 className="text-[16px] font-bold text-[#FFFFFF]">Настройки</h2>
-                <button
-                  type="button"
-                  onClick={() => setSettingsOpen(false)}
-                  aria-label="Закрыть настройки"
-                  className="text-[#BABABA] hover:text-[#FFFFFF] p-0.5 cursor-pointer"
-                >
-                  <X className="w-4 h-4" strokeWidth={1.75} />
-                </button>
+              <div className="divide-y divide-[#3C3A37]">
+                <KnSwitch
+                  checked={progress.highlightLastMove}
+                  onChange={setHighlightLastMove}
+                  label="Подсвечивать последний ход"
+                />
+                <KnSwitch
+                  checked={progress.showCoordinates !== false}
+                  onChange={setShowCoordinates}
+                  label="Координаты доски (a–h, 1–8)"
+                />
+                <KnSwitch
+                  checked={progress.soundEnabled}
+                  onChange={toggleSound}
+                  label="Звук ходов"
+                />
+                <KnSwitch
+                  checked={progress.ponderEnabled}
+                  onChange={setPonderEnabled}
+                  label="Думать во время хода соперника"
+                />
+                <KnSwitch
+                  checked={progress.mascotEnabled !== false}
+                  onChange={setMascotEnabled}
+                  label="Конь-помощник в учёбе"
+                />
               </div>
 
-              <label className="flex items-center justify-between gap-3 cursor-pointer select-none">
-                <span className="text-[13px] font-medium text-[#FFFFFF]">
-                  Подсвечивать последний ход
-                </span>
+              <div className="grid grid-cols-1 gap-2 pt-1">
                 <button
                   type="button"
-                  role="switch"
-                  aria-checked={progress.highlightLastMove}
-                  onClick={() => setHighlightLastMove(!progress.highlightLastMove)}
-                  className={`relative inline-flex h-5 w-9 shrink-0 rounded-[5px] border transition-colors cursor-pointer ${
-                    progress.highlightLastMove
-                      ? 'bg-[#81B64C] border-[#81B64C]'
-                      : 'bg-[#312E2B] border-[#3C3A37]'
-                  }`}
+                  onClick={() => {
+                    setMoreOpen(false);
+                    setSettingsOpen(true);
+                  }}
+                  className="btn-chess-secondary flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[8px] text-[14px] font-semibold cursor-pointer"
                 >
-                  <span
-                    className={`pointer-events-none inline-block h-3.5 w-3.5 my-[2px] rounded-[3px] bg-[#FFFFFF] transition-transform ${
-                      progress.highlightLastMove ? 'translate-x-[17px]' : 'translate-x-[2px]'
-                    }`}
-                  />
+                  <Settings className="w-4 h-4 text-[#BABABA]" strokeWidth={1.75} />
+                  Все настройки
                 </button>
-              </label>
-
-              <label className="flex items-center justify-between gap-3 cursor-pointer select-none pt-2.5 border-t border-[#3C3A37]">
-                <span className="text-[13px] font-medium text-[#FFFFFF]">Звук ходов</span>
                 <button
                   type="button"
-                  role="switch"
-                  aria-checked={progress.soundEnabled}
-                  onClick={toggleSound}
-                  className={`relative inline-flex h-5 w-9 shrink-0 rounded-[5px] border transition-colors cursor-pointer ${
-                    progress.soundEnabled
-                      ? 'bg-[#81B64C] border-[#81B64C]'
-                      : 'bg-[#312E2B] border-[#3C3A37]'
-                  }`}
+                  onClick={() => setMoreOpen(false)}
+                  className="btn-chess-primary min-h-[46px] w-full rounded-[8px] text-[14px] font-bold cursor-pointer"
                 >
-                  <span
-                    className={`pointer-events-none inline-block h-3.5 w-3.5 my-[2px] rounded-[3px] bg-[#FFFFFF] transition-transform ${
-                      progress.soundEnabled ? 'translate-x-[17px]' : 'translate-x-[2px]'
-                    }`}
-                  />
+                  Готово
                 </button>
-              </label>
-
-              <label className="flex items-center justify-between gap-3 cursor-pointer select-none pt-2.5 border-t border-[#3C3A37]">
-                <span className="text-[13px] font-medium text-[#FFFFFF] leading-snug">
-                  Думать во время хода соперника (Ponder)
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={progress.ponderEnabled}
-                  onClick={() => setPonderEnabled(!progress.ponderEnabled)}
-                  className={`relative inline-flex h-5 w-9 shrink-0 rounded-[5px] border transition-colors cursor-pointer ${
-                    progress.ponderEnabled
-                      ? 'bg-[#81B64C] border-[#81B64C]'
-                      : 'bg-[#312E2B] border-[#3C3A37]'
-                  }`}
-                >
-                  <span
-                    className={`pointer-events-none inline-block h-3.5 w-3.5 my-[2px] rounded-[3px] bg-[#FFFFFF] transition-transform ${
-                      progress.ponderEnabled ? 'translate-x-[17px]' : 'translate-x-[2px]'
-                    }`}
-                  />
-                </button>
-              </label>
-
-              <label className="flex items-center justify-between gap-3 cursor-pointer select-none pt-2.5 border-t border-[#3C3A37]">
-                <span className="text-[13px] font-medium text-[#FFFFFF] leading-snug">
-                  Открыть все уроки (для проверки)
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={Boolean(progress.unlockAllLessons)}
-                  onClick={() => setUnlockAllLessons(!progress.unlockAllLessons)}
-                  className={`relative inline-flex h-5 w-9 shrink-0 rounded-[5px] border transition-colors cursor-pointer ${
-                    progress.unlockAllLessons
-                      ? 'bg-[#81B64C] border-[#81B64C]'
-                      : 'bg-[#312E2B] border-[#3C3A37]'
-                  }`}
-                >
-                  <span
-                    className={`pointer-events-none inline-block h-3.5 w-3.5 my-[2px] rounded-[3px] bg-[#FFFFFF] transition-transform ${
-                      progress.unlockAllLessons ? 'translate-x-[17px]' : 'translate-x-[2px]'
-                    }`}
-                  />
-                </button>
-              </label>
-
-              <label className="flex items-center justify-between gap-3 cursor-pointer select-none pt-2.5 border-t border-[#3C3A37]">
-                <span className="text-[13px] font-medium text-[#FFFFFF] leading-snug">
-                  Конь-помощник в учёбе
-                </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={progress.mascotEnabled !== false}
-                  onClick={() => setMascotEnabled(progress.mascotEnabled === false)}
-                  className={`relative inline-flex h-5 w-9 shrink-0 rounded-[5px] border transition-colors cursor-pointer ${
-                    progress.mascotEnabled !== false
-                      ? 'bg-[#81B64C] border-[#81B64C]'
-                      : 'bg-[#312E2B] border-[#3C3A37]'
-                  }`}
-                >
-                  <span
-                    className={`pointer-events-none inline-block h-3.5 w-3.5 my-[2px] rounded-[3px] bg-[#FFFFFF] transition-transform ${
-                      progress.mascotEnabled !== false ? 'translate-x-[17px]' : 'translate-x-[2px]'
-                    }`}
-                  />
-                </button>
-              </label>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setStudyOnboardingDone(false);
-                  setSettingsOpen(false);
-                  setMode('study');
-                }}
-                className="btn-chess-secondary w-full rounded-[6px] py-2 text-xs font-bold cursor-pointer"
-              >
-                Показать подсказки учёбы снова
-              </button>
-
-
-
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(false)}
-                className={`btn-chess-secondary w-full rounded-[6px] font-bold mt-1 cursor-pointer ${
-                  isMobile ? 'min-h-[48px] text-[14px]' : 'py-2 text-xs'
-                }`}
-              >
-                Готово
-              </button>
+              </div>
             </div>
           </div>
         )}
+
+        {/* Categorized Settings Modal */}
+        <SettingsModal
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          progress={progress}
+          isMobile={isMobile}
+          onSetHighlightLastMove={setHighlightLastMove}
+          onSetShowCoordinates={setShowCoordinates}
+          onSetBoardTheme={setBoardTheme}
+          onToggleSound={toggleSound}
+          onSetPonderEnabled={setPonderEnabled}
+          onSetPreferredBotLevel={handleBotLevelChange}
+          onSetUnlockAllLessons={setUnlockAllLessons}
+          onSetMascotEnabled={setMascotEnabled}
+          onSetPlayerDisplayName={setPlayerDisplayName}
+          onResetStudyOnboarding={() => {
+            setStudyOnboardingDone(false);
+            setSettingsOpen(false);
+            setMode('study');
+          }}
+        />
 
         <DebugPanel />
       </div>

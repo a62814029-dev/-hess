@@ -42,6 +42,7 @@ import { analysisEngine } from '../engine/analysisEngine';
 import { lookupOpeningByFen } from '../data/ecoBook';
 import { chessSounds } from '../utils/sounds';
 import { callGemini } from '../utils/aiExplain';
+import { useBoardSettings } from '../contexts/BoardSettingsContext';
 
 const TIME_CONTROLS: TimeControl[] = [
   { id: 'none', label: 'Без часов', initialSeconds: 0, incrementSeconds: 0 },
@@ -154,8 +155,10 @@ export const PlayMode: React.FC<PlayModeProps> = ({
   onBotLevelChange,
   onOpenReview,
   onSaveGame,
-  onSwitchMode,
+  onSwitchMode: _onSwitchMode,
 }) => {
+  const { playerDisplayName } = useBoardSettings();
+  const displayName = playerDisplayName?.trim() || 'Вы';
   const initialPrefs = useRef<SavedPlayPrefs>(loadPlayPrefs()).current;
   const [phase, setPhase] = useState<'setup' | 'playing' | 'ended'>('setup');
   const [botLevel, setBotLevel] = useState<number>(
@@ -896,9 +899,9 @@ export const PlayMode: React.FC<PlayModeProps> = ({
               {isBot ? <Bot className="w-4 h-4" strokeWidth={1.75} /> : <User className="w-4 h-4" strokeWidth={1.75} />}
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-[13px] font-bold text-[#FFFFFF] leading-tight">
+              <div className="flex items-center gap-1.5 text-[13.5px] font-semibold text-[#FFFFFF] leading-tight">
                 <span className="truncate">
-                  {isBot ? `Stockfish · ${botLevel}` : 'Вы'}
+                  {isBot ? `Stockfish · ${botLevel}` : displayName}
                 </span>
                 {isBot && (
                   <span className="font-mono text-[11px] font-normal tabular-nums text-[#BABABA]">
@@ -963,8 +966,8 @@ export const PlayMode: React.FC<PlayModeProps> = ({
             {isBot ? <Bot className="w-4 h-4" strokeWidth={1.75} /> : <User className="w-4 h-4" strokeWidth={1.75} />}
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 text-[14px] font-bold text-[#FFFFFF] leading-tight">
-              <span className="truncate">{isBot ? `Stockfish · ${botLevel}` : 'Вы'}</span>
+            <div className="flex items-center gap-1.5 text-[14px] font-semibold text-[#FFFFFF] leading-tight">
+              <span className="truncate">{isBot ? `Stockfish · ${botLevel}` : displayName}</span>
               {isBot && botThinking && (
                 <span className="text-[12px] font-medium text-[#81B64C] shrink-0">думает…</span>
               )}
@@ -1646,73 +1649,60 @@ export const PlayMode: React.FC<PlayModeProps> = ({
         </div>
       </div>
 
-      {/* Right: Tabbed panel (Играть / Учёба / Подсказки) */}
-      <aside className="rounded-[6px] bg-[#262421] border border-[#3C3A37] flex flex-col lg:h-full lg:max-h-full lg:overflow-hidden min-h-0">
-        {/* Top tabs inside right panel */}
-        {onSwitchMode && (
-          <div className="grid grid-cols-3 border-b border-[#3C3A37] shrink-0">
-            {([
-              { id: 'play', label: 'Играть' },
-              { id: 'study', label: 'Учёба' },
-              { id: 'coach', label: 'Подсказки' },
-            ] as const).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => onSwitchMode(t.id)}
-                className={`py-2.5 text-[13px] font-bold transition-colors cursor-pointer ${
-                  t.id === 'play'
-                    ? 'bg-[#312E2B] text-[#FFFFFF] shadow-[inset_0_-2px_0_#81B64C]'
-                    : 'text-[#BABABA] hover:text-[#FFFFFF] hover:bg-[#2C2A27]'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="p-3 flex flex-col gap-3 flex-1 min-h-0 overflow-hidden">
+      {/* Right panel */}
+      <aside className="kn-panel flex flex-col lg:h-full lg:max-h-full lg:overflow-hidden min-h-0">
+        <div className="p-4 flex flex-col gap-4 flex-1 min-h-0 overflow-hidden">
           {phase === 'setup' ? (
             <>
-              <div className="space-y-0.5">
-                <h2 className="text-[18px] font-bold text-[#FFFFFF] leading-tight">
-                  Играть со Stockfish
+              <div className="pb-3 border-b border-[#3C3A37] space-y-1">
+                <h2 className="text-[19px] font-bold tracking-tight text-[#FFFFFF] leading-tight">
+                  Новая партия
                 </h2>
-                <p className="text-xs text-[#BABABA]">
-                  Выберите уровень, цвет фигур и контроль времени.
+                <p className="text-[12.5px] text-[#BABABA]">
+                  Игра со Stockfish — настройте уровень, цвет и время.
                 </p>
               </div>
 
               {/* Skill level 1–20 */}
-              <div className="space-y-1.5">
-                <div className="flex items-baseline justify-between gap-2">
-                  <label htmlFor="bot-level" className="text-xs font-bold text-[#FFFFFF]">
-                    Уровень
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="bot-level" className="text-[13px] font-semibold text-[#FFFFFF]">
+                    Уровень соперника
                   </label>
-                  <span className="font-mono text-xs font-bold tabular-nums text-[#81B64C]">
-                    {botLevel}/20 · {getBotTitle(botLevel)}{botLevel < 20 ? ` (${estimateBotElo(botLevel)})` : ''}
+                  <span className="font-mono text-[12px] font-bold tabular-nums text-[#81B64C]">
+                    {botLevel}/20 · {botLevel < 20 ? estimateBotElo(botLevel) : 'макс.'}
                   </span>
                 </div>
-                <input
-                  id="bot-level"
-                  type="range"
-                  min={1}
-                  max={20}
-                  value={botLevel}
-                  onChange={(e) => setBotLevel(Number(e.target.value))}
-                  className="w-full accent-[#81B64C] cursor-pointer h-1.5 bg-[#312E2B] rounded-[3px]"
-                />
-                <div className="flex justify-between text-[10px] font-mono tabular-nums text-[#BABABA]">
-                  <span>1 · 800</span>
-                  <span>10 · 1800</span>
-                  <span>20 · макс.</span>
+                <div className="kn-subcard px-3 py-2.5 space-y-2">
+                  <div className="flex items-center justify-between text-[12.5px]">
+                    <span className="flex items-center gap-2 font-semibold text-[#FFFFFF]">
+                      <Bot className="w-4 h-4 text-[#81B64C]" strokeWidth={1.75} />
+                      {getBotTitle(botLevel)}
+                    </span>
+                    <span className="font-mono text-[11px] text-[#9A9690] tabular-nums">
+                      ур. {botLevel}
+                    </span>
+                  </div>
+                  <input
+                    id="bot-level"
+                    type="range"
+                    min={1}
+                    max={20}
+                    value={botLevel}
+                    onChange={(e) => setBotLevel(Number(e.target.value))}
+                    className="w-full accent-[#81B64C] cursor-pointer h-1.5 bg-[#262421] rounded-[3px]"
+                  />
+                  <div className="flex justify-between text-[10px] font-mono tabular-nums text-[#9A9690]">
+                    <span>1 · 800</span>
+                    <span>10 · 1800</span>
+                    <span>20 · макс.</span>
+                  </div>
                 </div>
               </div>
 
               {/* Color selector */}
-              <div className="space-y-1.5">
-                <span className="block text-xs font-bold text-[#FFFFFF]">Цвет</span>
+              <div className="space-y-2">
+                <span className="block text-[13px] font-semibold text-[#FFFFFF]">Цвет фигур</span>
                 <div className="grid grid-cols-3 gap-1.5">
                   {([
                     { id: 'w', label: 'Белые', icon: <Circle className="w-3 h-3 fill-[#FFFFFF] text-[#FFFFFF]" strokeWidth={1.75} /> },
@@ -1723,9 +1713,9 @@ export const PlayMode: React.FC<PlayModeProps> = ({
                       key={opt.id}
                       type="button"
                       onClick={() => setColorChoice(opt.id)}
-                      className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-[6px] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                      className={`flex items-center justify-center gap-1.5 h-[40px] px-2 rounded-[8px] text-[12.5px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                         colorChoice === opt.id
-                          ? 'bg-[#3C3A37] text-[#FFFFFF] ring-2 ring-inset ring-[#81B64C]'
+                          ? 'bg-[#363430] text-[#FFFFFF] ring-1 ring-inset ring-[#81B64C]'
                           : 'btn-chess-secondary text-[#BABABA] hover:text-[#FFFFFF]'
                       }`}
                     >
@@ -1737,17 +1727,17 @@ export const PlayMode: React.FC<PlayModeProps> = ({
               </div>
 
               {/* Time control */}
-              <div className="space-y-1.5">
-                <span className="block text-xs font-bold text-[#FFFFFF]">Контроль времени</span>
+              <div className="space-y-2">
+                <span className="block text-[13px] font-semibold text-[#FFFFFF]">Контроль времени</span>
                 <div className="grid grid-cols-3 gap-1.5">
                   {TIME_CONTROLS.map((tc) => (
                     <button
                       key={tc.id}
                       type="button"
                       onClick={() => setTimeControl(tc)}
-                      className={`py-2 px-2 rounded-[6px] text-xs font-bold font-mono tabular-nums transition-colors whitespace-nowrap cursor-pointer ${
+                      className={`h-[40px] px-2 rounded-[8px] text-[12.5px] font-semibold font-mono tabular-nums transition-colors whitespace-nowrap cursor-pointer ${
                         timeControl.id === tc.id
-                          ? 'bg-[#3C3A37] text-[#FFFFFF] ring-2 ring-inset ring-[#81B64C]'
+                          ? 'bg-[#363430] text-[#FFFFFF] ring-1 ring-inset ring-[#81B64C]'
                           : 'btn-chess-secondary text-[#BABABA] hover:text-[#FFFFFF]'
                       }`}
                     >
@@ -1760,7 +1750,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
               <button
                 type="button"
                 onClick={startGame}
-                className="btn-chess-primary mt-1 flex items-center justify-center gap-2 w-full rounded-[6px] font-bold text-[18px] py-3.5 cursor-pointer"
+                className="btn-chess-primary mt-auto flex items-center justify-center gap-2 w-full rounded-[8px] font-bold text-[17px] h-[52px] cursor-pointer"
               >
                 <Play className="w-5 h-5 fill-current" strokeWidth={1.75} />
                 Играть

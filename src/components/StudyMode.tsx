@@ -58,6 +58,7 @@ import {
 import { InteractiveBoard } from './InteractiveBoard';
 import { MiddlegameLessonPlayer } from './MiddlegameLessonPlayer';
 import { EndgameLessonPlayer } from './EndgameLessonPlayer';
+import { KnProgressBar } from './ui/Primitives';
 import { StreakWidget } from './StreakWidget';
 import { OpeningMiniBoard } from './OpeningMiniBoard';
 import { SacrificeMiniBoard } from './SacrificeMiniBoard';
@@ -1647,18 +1648,47 @@ export const StudyMode: React.FC<StudyModeProps> = ({
     setDetailBranchIdx(0);
   };
 
+  const overallCourseStats = (() => {
+    const openingsDone = Object.values(progress.lessons ?? {}).filter((l) => l?.completed).length;
+    const sacrificesDone = Object.values(progress.sacrificesCompleted ?? {}).filter(Boolean).length;
+    const mgDone = Object.values(progress.middlegameLessons ?? {}).filter((l) => l?.completed).length;
+    const egDone = Object.values(progress.endgameLessons ?? {}).filter((l) => l?.completed).length;
+    const total =
+      LESSONS_CATALOG.length +
+      SACRIFICE_LESSONS.length +
+      MIDDLEGAME_LESSONS.length +
+      ENDGAME_LESSONS.length;
+    const done = Math.min(total, openingsDone + sacrificesDone + mgDone + egDone);
+    const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+    return { done, total, pct };
+  })();
+
+  const nextOpeningForColor =
+    openingsForColor.find((l) => calcLessonProgressPct(l, selectedColor, progress) < 100) ??
+    openingsForColor[0] ??
+    null;
+  const nextOpeningPct = nextOpeningForColor
+    ? calcLessonProgressPct(nextOpeningForColor, selectedColor, progress)
+    : 0;
+  const dailyDoneCount = Math.min(hubState.lessonsCompletedToday ?? 0, 3);
+
   return (
     <div className="w-full min-w-0 space-y-4 pb-20 lg:pb-8">
-      {/* Clean Header: 24px Title + Streak Widget + Pawn Side Switcher */}
+      {/* Clean Header: Title + Side Switcher + Streak Widget */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[24px] font-bold tracking-tight text-[#FFFFFF]">Учёба</h1>
+        <div>
+          <h1 className="text-[24px] font-bold tracking-tight text-[#FFFFFF]">Учёба</h1>
+          <p className="mt-0.5 text-[13px] text-[#BABABA]">
+            Дебюты, планы миттельшпиля и практические эндшпили
+          </p>
+        </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
           {sectionTab === 'openings' && (
             <div
               role="group"
               aria-label="Выбор стороны"
-              className="inline-flex items-center gap-1 rounded-[12px] bg-[#262421] border border-[#3C3A37] p-1 min-h-[48px]"
+              className="inline-flex items-center gap-1 rounded-[10px] bg-[#262421] border border-[#3C3A37] p-1 min-h-[44px]"
             >
               <button
                 type="button"
@@ -1666,7 +1696,7 @@ export const StudyMode: React.FC<StudyModeProps> = ({
                   chessSounds.uiClick();
                   onStudyColorChange('w');
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-[8px] px-3 py-2 text-[14px] font-bold transition-[background-color,color,transform] duration-150 active:scale-[0.97] whitespace-nowrap cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 rounded-[7px] px-3 py-1.5 text-[13.5px] font-semibold transition-[background-color,color,transform] duration-150 active:scale-[0.97] whitespace-nowrap cursor-pointer ${
                   selectedColor === 'w'
                     ? 'bg-[#81B64C] text-[#FFFFFF]'
                     : 'text-[#BABABA] hover:text-[#FFFFFF]'
@@ -1681,7 +1711,7 @@ export const StudyMode: React.FC<StudyModeProps> = ({
                   chessSounds.uiClick();
                   onStudyColorChange('b');
                 }}
-                className={`inline-flex items-center gap-1.5 rounded-[8px] px-3 py-2 text-[14px] font-bold transition-[background-color,color,transform] duration-150 active:scale-[0.97] whitespace-nowrap cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 rounded-[7px] px-3 py-1.5 text-[13.5px] font-semibold transition-[background-color,color,transform] duration-150 active:scale-[0.97] whitespace-nowrap cursor-pointer ${
                   selectedColor === 'b'
                     ? 'bg-[#81B64C] text-[#FFFFFF]'
                     : 'text-[#BABABA] hover:text-[#FFFFFF]'
@@ -1694,6 +1724,34 @@ export const StudyMode: React.FC<StudyModeProps> = ({
           )}
 
           <StreakWidget streak={streakState} />
+        </div>
+      </div>
+
+      {/* Compact Overall Progress Hub Strip */}
+      <div className="kn-panel px-4 py-3 grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] gap-3 items-center">
+        <div className="min-w-0 space-y-1.5">
+          <div className="flex items-baseline justify-between gap-3">
+            <span className="text-[13px] font-semibold text-[#FFFFFF]">Общий прогресс курса</span>
+            <span className="font-mono text-[12px] font-semibold text-[#BABABA] tabular-nums">
+              {overallCourseStats.done} / {overallCourseStats.total} ({overallCourseStats.pct}%)
+            </span>
+          </div>
+          <KnProgressBar
+            value={overallCourseStats.pct}
+            tone="green"
+            heightClass="h-2"
+            ariaLabel="Общий прогресс обучения"
+          />
+        </div>
+        <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1 sm:border-l sm:border-[#3C3A37] sm:pl-4 shrink-0">
+          <span className="text-[11.5px] text-[#BABABA]">Цель дня</span>
+          <span
+            className={`font-mono text-[14px] font-bold tabular-nums ${
+              dailyDoneCount >= 3 ? 'text-[#F59E0B]' : 'text-[#FFFFFF]'
+            }`}
+          >
+            {dailyDoneCount} / 3 уроков
+          </span>
         </div>
       </div>
 
@@ -1814,6 +1872,39 @@ export const StudyMode: React.FC<StudyModeProps> = ({
       {/* ───────── SECTION 1: OPENINGS MINI-BOARD GRID & SACRIFICES ───────── */}
       {sectionTab === 'openings' && (
         <div key="tab-op" className="space-y-4 animate-study-fade-up">
+          {/* Continue Learning Quick Banner */}
+          {nextOpeningForColor && (
+            <div className="rounded-[10px] bg-[#2C3326]/65 border border-[#81B64C]/35 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <div className="text-[11.5px] font-semibold text-[#81B64C]">
+                  {nextOpeningPct > 0 ? 'Продолжить обучение' : 'С чего начать'}
+                </div>
+                <div className="text-[15px] sm:text-[16px] font-bold text-[#FFFFFF] truncate">
+                  {nextOpeningForColor.title}
+                </div>
+                <div className="text-[12px] text-[#BABABA] font-mono tabular-nums">
+                  {nextOpeningForColor.eco} · {nextOpeningForColor.difficulty} · {nextOpeningPct}%
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  chessSounds.uiClick();
+                  const orientation: PieceColor = nextOpeningForColor.playableColors.includes(
+                    selectedColor
+                  )
+                    ? selectedColor
+                    : nextOpeningForColor.playerColor;
+                  startLesson(nextOpeningForColor, orientation, 'learn', 0);
+                }}
+                className="btn-chess-primary inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[8px] px-4 text-[14px] font-bold whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Play className="w-4 h-4 fill-current" strokeWidth={1.75} />
+                {nextOpeningPct > 0 ? 'Продолжить' : 'Начать урок'}
+              </button>
+            </div>
+          )}
+
           {/* Compact Sub-Toggle + Collapsible Filters Icon Button */}
           <div className="flex items-center justify-between gap-2.5">
             <div className="inline-flex items-center gap-1 rounded-[10px] bg-[#262421] border border-[#3C3A37] p-1">
@@ -1946,7 +2037,7 @@ export const StudyMode: React.FC<StudyModeProps> = ({
                       }
                     }}
                     style={{ animationDelay: `${Math.min(idx, 9) * 40}ms` }}
-                    className="group flex flex-col rounded-[14px] bg-[#262421] border border-[#3C3A37] p-2.5 sm:p-3 transition-[transform,border-color] duration-150 ease-out hover:-translate-y-0.5 hover:border-[#5E5A55] cursor-pointer animate-study-fade-up"
+                    className="group flex flex-col rounded-[12px] bg-[#262421] border border-[#3C3A37] p-2.5 sm:p-3 transition-[transform,border-color] duration-150 ease-out hover:-translate-y-0.5 hover:border-[#524E49] cursor-pointer animate-study-fade-up"
                   >
                     {/* Top: Cropped Sacrifice SVG Mini-Board (no overlaid progress badge) */}
                     <SacrificeMiniBoard lesson={sac} />
@@ -2047,7 +2138,7 @@ export const StudyMode: React.FC<StudyModeProps> = ({
                       }
                     }}
                     style={{ animationDelay: `${Math.min(idx, 9) * 40}ms` }}
-                    className="group flex flex-col rounded-[14px] bg-[#262421] border border-[#3C3A37] p-2.5 sm:p-3 transition-[transform,border-color] duration-150 ease-out hover:-translate-y-0.5 hover:border-[#5E5A55] cursor-pointer animate-study-fade-up"
+                    className="group flex flex-col rounded-[12px] bg-[#262421] border border-[#3C3A37] p-2.5 sm:p-3 transition-[transform,border-color] duration-150 ease-out hover:-translate-y-0.5 hover:border-[#524E49] cursor-pointer animate-study-fade-up"
                   >
                     {/* Top: Cached Lazy Cropped Mini-Board (no overlaid progress badge) */}
                     <OpeningMiniBoard

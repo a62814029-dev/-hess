@@ -217,6 +217,11 @@ export interface UserProgressStore {
   unlockAllLessons?: boolean;
   mascotEnabled?: boolean;
   studyOnboardingDone?: boolean;
+  boardTheme?: BoardThemeId;
+  showCoordinates?: boolean;
+  playerDisplayName?: string;
 }
+
+export type BoardThemeId = 'knightly' | 'walnut' | 'slate' | 'olive';
 
 

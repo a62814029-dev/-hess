@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { Arrow } from 'react-chessboard';
-import { ChevronLeft, ChevronRight, HelpCircle, Play, RefreshCw, Square, Upload, X } from 'lucide-react';
+import { BarChart3, ChevronLeft, ChevronRight, HelpCircle, Lightbulb, Play, RefreshCw, Square, Upload, X } from 'lucide-react';
 import type {
   AnalyzedMove,
   EvalScore,
@@ -14,6 +14,7 @@ import { MoveList } from './MoveList';
 import { MoveNavBar } from './MoveNavBar';
 import { MobileBottomSheet } from './MobileBottomSheet';
 import { ClassificationBadge, ClassificationCard } from './ClassificationUI';
+import { KnEmptyState } from './ui/Primitives';
 import { useBoardSize } from '../hooks/useBoardSize';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import {
@@ -273,6 +274,58 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
     };
   }, [moves]);
 
+  // Real improvement summary derived strictly from analyzed moves
+  const improvementSummary = useMemo(() => {
+    const hasEval = moves.some(
+      (m) => m.winProbLoss > 0 || m.evalAfter.cp !== 0 || m.evalAfter.mate !== null
+    );
+    if (!hasEval || moves.length === 0) {
+      return null;
+    }
+
+    const errors = moves.filter(
+      (m) =>
+        m.classification === 'blunder' ||
+        m.classification === 'mistake' ||
+        m.classification === 'miss' ||
+        m.classification === 'inaccuracy'
+    );
+
+    const turningPoints = [...errors]
+      .sort((a, b) => b.winProbLoss - a.winProbLoss)
+      .slice(0, 3);
+
+    const blunders = errors.filter((m) => m.classification === 'blunder').length;
+    const mistakes = errors.filter((m) => m.classification === 'mistake').length;
+    const misses = errors.filter((m) => m.classification === 'miss').length;
+    const openingErrors = errors.filter(
+      (m) => m.ply <= 14 && (m.classification === 'blunder' || m.classification === 'mistake')
+    ).length;
+    const endgameErrors = errors.filter(
+      (m) => m.ply > 40 && (m.classification === 'blunder' || m.classification === 'mistake')
+    ).length;
+
+    const tips: string[] = [];
+    if (blunders > 0) {
+      tips.push('Перед каждым ходом проверяйте, не остаётся ли фигура без защиты и нет ли шаха у соперника.');
+    }
+    if (openingErrors > 0) {
+      tips.push('Есть ошибки в дебюте — попробуйте повторить базовые принципы развития фигур в разделе «Учёба».');
+    } else if (endgameErrors > 0) {
+      tips.push('Решающий момент пришёлся на эндшпиль — потренируйте короля и пешки в разделе «Эндшпиль».');
+    } else if (misses > 0) {
+      tips.push('Были упущенные возможности — обращайте внимание на тактику соперника после его неточных ходов.');
+    } else if (mistakes > 0) {
+      tips.push('В целом партия ровная, но пара ошибок стоила преимущества. Разберите переломные моменты ниже.');
+    }
+
+    if (tips.length === 0) {
+      tips.push('Очень чистая партия без грубых ошибок — отличное понимание позиции.');
+    }
+
+    return { turningPoints, blunders, mistakes, misses, tips };
+  }, [moves]);
+
   const activeMove = useMemo(
     () => (activePly > 0 ? moves.find((m) => m.ply === activePly) ?? null : null),
     [moves, activePly]
@@ -496,12 +549,21 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
               ))}
             </div>
           ) : (
-            <div className="rounded-[6px] bg-[#262421] border border-[#3C3A37] p-8 text-center space-y-1.5">
-              <p className="text-[15px] font-bold text-[#FFFFFF]">Сохранённых партий пока нет</p>
-              <p className="text-[14px] text-[#BABABA]">
-                Сыграйте партию в разделе «Играть» или нажмите «Вставить PGN».
-              </p>
-            </div>
+            <KnEmptyState
+              icon={<BarChart3 className="w-6 h-6 text-[#81B64C]" strokeWidth={1.75} />}
+              title="Сохранённых партий пока нет"
+              description="Сыграйте партию в разделе «Играть» или вставьте запись PGN, чтобы разобрать ошибки со Stockfish."
+              action={
+                <button
+                  type="button"
+                  onClick={() => setPgnOpen(true)}
+                  className="btn-chess-primary inline-flex min-h-[44px] items-center gap-2 rounded-[8px] px-4 text-[13.5px] font-bold cursor-pointer"
+                >
+                  <Upload className="w-4 h-4" strokeWidth={1.75} />
+                  Вставить PGN
+                </button>
+              }
+            />
           )}
 
           {pgnModal}
@@ -763,8 +825,8 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
             </div>
           </div>
 
-          <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-2.5 space-y-1">
-            <div className="grid grid-cols-[1fr_36px_36px] items-center text-[14px] font-bold text-[#BABABA] pb-1 border-b border-[#3C3A37]">
+          <div className="kn-subcard p-2.5 space-y-1">
+            <div className="grid grid-cols-[1fr_36px_36px] items-center text-[13px] font-semibold text-[#BABABA] pb-1 border-b border-[#3C3A37]">
               <span>Категория</span>
               <span className="text-center">Б</span>
               <span className="text-center">Ч</span>
@@ -774,7 +836,7 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
               return (
                 <div
                   key={id}
-                  className="grid grid-cols-[1fr_36px_36px] items-center text-[14px] py-0.5"
+                  className="grid grid-cols-[1fr_36px_36px] items-center text-[13.5px] py-0.5"
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <ClassificationBadge classification={id} size="xs" />
@@ -792,6 +854,44 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
               );
             })}
           </div>
+
+          {improvementSummary && (
+            <div className="rounded-[10px] bg-[#2C3326]/60 border border-[#81B64C]/30 p-3 space-y-2">
+              <div className="flex items-center gap-2 text-[14px] font-bold text-[#FFFFFF]">
+                <Lightbulb className="w-4 h-4 text-[#F59E0B] shrink-0" strokeWidth={1.85} />
+                Что улучшить дальше
+              </div>
+              <p className="text-[13px] leading-relaxed text-[#E2E0DC]">
+                {improvementSummary.tips[0]}
+              </p>
+              {improvementSummary.turningPoints.length > 0 && (
+                <div className="space-y-1.5 pt-1">
+                  {improvementSummary.turningPoints.map((tp) => (
+                    <button
+                      key={tp.ply}
+                      type="button"
+                      onClick={() => {
+                        handleJumpToPly(tp.ply);
+                        setMobileSheetOpen(false);
+                      }}
+                      className="flex min-h-[42px] w-full items-center justify-between gap-2 rounded-[8px] bg-[#262421] border border-[#3C3A37] px-2.5 text-left cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <ClassificationBadge classification={tp.classification} size="xs" />
+                        <span className="font-mono text-[13px] font-bold text-[#FFFFFF] truncate">
+                          {tp.moveNumber}
+                          {tp.color === 'b' ? '…' : '.'} {tp.san}
+                        </span>
+                      </span>
+                      <span className="font-mono text-[12px] tabular-nums text-[#BABABA] shrink-0">
+                        {tp.bestMoveSan ? `лучше ${tp.bestMoveSan}` : `-${Math.round(tp.winProbLoss)}%`}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
 
           {activeMove && !activeMove.explanation && (
             <button
@@ -1013,7 +1113,7 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
         </div>
 
         {/* Right: Internally scrollable review panel */}
-        <aside className="rounded-[6px] bg-[#262421] border border-[#3C3A37] p-3 flex flex-col gap-2.5 lg:h-full lg:max-h-full lg:overflow-hidden min-h-0">
+        <aside className="kn-panel p-3.5 flex flex-col gap-2.5 lg:h-full lg:max-h-full lg:overflow-hidden min-h-0">
           <div className="flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-0.5">
             {activeMove ? (
               <ClassificationCard
@@ -1030,30 +1130,66 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
                 onExplainClick={handleExplainActive}
               />
             ) : (
-              <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-2.5 text-xs text-[#BABABA]">
+              <div className="kn-subcard p-3 text-[12.5px] text-[#BABABA]">
                 Начальная позиция. Используйте кнопки перемотки или нажмите на ход.
               </div>
             )}
 
             {/* Accuracy comparison */}
             <div className="grid grid-cols-2 gap-2">
-              <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-2 text-center">
+              <div className="kn-subcard p-2.5 text-center">
                 <div className="text-[11px] text-[#BABABA]">Точность белых</div>
-                <div className="mt-0.5 font-mono text-lg font-bold tabular-nums text-[#FFFFFF]">
+                <div className="mt-0.5 font-mono text-[19px] font-bold tabular-nums text-[#FFFFFF]">
                   {stats.whiteAccuracy.toFixed(1)}%
                 </div>
               </div>
-              <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-2 text-center">
+              <div className="kn-subcard p-2.5 text-center">
                 <div className="text-[11px] text-[#BABABA]">Точность чёрных</div>
-                <div className="mt-0.5 font-mono text-lg font-bold tabular-nums text-[#FFFFFF]">
+                <div className="mt-0.5 font-mono text-[19px] font-bold tabular-nums text-[#FFFFFF]">
                   {stats.blackAccuracy.toFixed(1)}%
                 </div>
               </div>
             </div>
 
+            {/* Real "What to improve" block */}
+            {improvementSummary && (
+              <div className="rounded-[10px] bg-[#2C3326]/60 border border-[#81B64C]/30 p-3 space-y-2">
+                <div className="flex items-center gap-2 text-[13px] font-bold text-[#FFFFFF]">
+                  <Lightbulb className="w-4 h-4 text-[#F59E0B] shrink-0" strokeWidth={1.85} />
+                  Что улучшить дальше
+                </div>
+                <p className="text-[12px] leading-relaxed text-[#E2E0DC]">
+                  {improvementSummary.tips[0]}
+                </p>
+                {improvementSummary.turningPoints.length > 0 && (
+                  <div className="space-y-1 pt-0.5">
+                    {improvementSummary.turningPoints.map((tp) => (
+                      <button
+                        key={tp.ply}
+                        type="button"
+                        onClick={() => handleJumpToPly(tp.ply)}
+                        className="flex w-full items-center justify-between gap-2 rounded-[7px] bg-[#262421] hover:bg-[#312E2B] border border-[#3C3A37] px-2.5 py-1.5 text-left transition-colors cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <ClassificationBadge classification={tp.classification} size="xs" />
+                          <span className="font-mono text-[12px] font-bold text-[#FFFFFF] truncate">
+                            {tp.moveNumber}
+                            {tp.color === 'b' ? '…' : '.'} {tp.san}
+                          </span>
+                        </span>
+                        <span className="font-mono text-[11px] tabular-nums text-[#BABABA] shrink-0">
+                          {tp.bestMoveSan ? `лучше ${tp.bestMoveSan}` : `-${Math.round(tp.winProbLoss)}%`}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Classification breakdown table */}
-            <div className="rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-2 space-y-0.5">
-              <div className="grid grid-cols-[1fr_32px_32px] items-center text-[11px] font-bold text-[#BABABA] pb-1 border-b border-[#3C3A37]">
+            <div className="kn-subcard p-2.5 space-y-0.5">
+              <div className="grid grid-cols-[1fr_32px_32px] items-center text-[11px] font-semibold text-[#BABABA] pb-1 border-b border-[#3C3A37]">
                 <span>Категория</span>
                 <span className="text-center">Б</span>
                 <span className="text-center">Ч</span>

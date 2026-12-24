@@ -97,7 +97,7 @@ const HintModeIcon: React.FC<{ mode: HintTimeMode }> = ({ mode }) => {
 
 const HINT_MODES_ORDER: HintTimeMode[] = ['bullet', 'blitz', 'rapid'];
 
-export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
+export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode: _onSwitchMode }) => {
   const [startFen, setStartFen] = useState<string>(DEFAULT_START_FEN);
   const [moves, setMoves] = useState<AnalyzedMove[]>([]);
   const [currentPly, setCurrentPly] = useState<number>(0); // 0 = startFen, 1..moves.length
@@ -640,7 +640,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
             </button>
           </div>
 
-          <div className="rounded-[6px] bg-[#312E2B] border border-[#3C3A37] p-3 space-y-2.5">
+          <div className="rounded-[10px] bg-[#2C3326]/75 border border-[#81B64C]/35 p-3.5 space-y-2.5">
             {isEngineWaiting ? (
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-[14px] font-semibold text-[#FFFFFF]">
@@ -798,36 +798,13 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
       </div>
 
       {/* Right panel: scrollable internally on desktop */}
-      <aside className="rounded-[6px] bg-[#262421] border border-[#3C3A37] flex flex-col lg:h-full lg:max-h-full lg:overflow-hidden min-h-0">
-        {onSwitchMode && (
-          <div className="grid grid-cols-3 border-b border-[#3C3A37] shrink-0">
-            {([
-              { id: 'play', label: 'Играть' },
-              { id: 'study', label: 'Учёба' },
-              { id: 'coach', label: 'Подсказки' },
-            ] as const).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => onSwitchMode(t.id)}
-                className={`py-2.5 text-[13px] font-bold transition-colors cursor-pointer ${
-                  t.id === 'coach'
-                    ? 'bg-[#312E2B] text-[#FFFFFF] shadow-[inset_0_-2px_0_#81B64C]'
-                    : 'text-[#BABABA] hover:text-[#FFFFFF] hover:bg-[#2C2A27]'
-                }`}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="p-3 flex flex-col gap-2.5 flex-1 min-h-0 overflow-hidden">
+      <aside className="kn-panel flex flex-col lg:h-full lg:max-h-full lg:overflow-hidden min-h-0">
+        <div className="p-3.5 flex flex-col gap-3 flex-1 min-h-0 overflow-hidden">
           {/* Header */}
-          <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#3C3A37] shrink-0">
+          <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#3C3A37] shrink-0">
             <div className="min-w-0">
-              <h2 className="text-[15px] font-bold text-[#FFFFFF]">Подсказки</h2>
-              <p className="text-[11px] text-[#BABABA] truncate">
+              <h2 className="text-[16px] font-bold tracking-tight text-[#FFFFFF]">Подсказки</h2>
+              <p className="text-[12px] text-[#BABABA] truncate">
                 {openingName || bookOpeningLabel || (turnColor === 'w' ? 'Ход белых' : 'Ход чёрных')}
               </p>
             </div>
@@ -836,7 +813,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
                 type="button"
                 onClick={handleUndo}
                 disabled={currentPly === 0}
-                className="btn-chess-secondary p-1.5 rounded-[5px] disabled:opacity-35 cursor-pointer"
+                className="btn-chess-secondary p-1.5 rounded-[7px] disabled:opacity-35 cursor-pointer"
                 title="Отменить ход"
               >
                 <RotateCcw className="w-4 h-4" strokeWidth={1.75} />
@@ -844,7 +821,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
               <button
                 type="button"
                 onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}
-                className="btn-chess-secondary p-1.5 rounded-[5px] cursor-pointer"
+                className="btn-chess-secondary p-1.5 rounded-[7px] cursor-pointer"
                 title="Перевернуть доску"
               >
                 <RefreshCw className="w-4 h-4" strokeWidth={1.75} />
@@ -852,7 +829,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
               <button
                 type="button"
                 onClick={handleReset}
-                className="btn-chess-secondary p-1.5 rounded-[5px] cursor-pointer"
+                className="btn-chess-secondary p-1.5 rounded-[7px] cursor-pointer"
                 title="Сбросить доску"
               >
                 <Trash2 className="w-4 h-4" strokeWidth={1.75} />
@@ -865,7 +842,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
             <div
               role="radiogroup"
               aria-label="Время думания подсказок"
-              className="grid grid-cols-3 w-full h-[40px] bg-[#262421] border border-[#3C3A37] rounded-[6px] overflow-hidden"
+              className="grid grid-cols-3 w-full h-[38px] bg-[#312E2B] border border-[#3C3A37] rounded-[8px] p-0.5 gap-0.5"
             >
               {HINT_MODES_ORDER.map((mId) => {
                 const cfg = HINT_MODE_CONFIGS[mId];
@@ -877,10 +854,10 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
                     role="radio"
                     aria-checked={active}
                     onClick={() => handleSelectHintMode(mId)}
-                    className={`flex items-center justify-center gap-1.5 h-full text-[13px] font-bold transition-colors cursor-pointer ${
+                    className={`flex items-center justify-center gap-1.5 h-full rounded-[6px] text-[12.5px] font-semibold transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[#81B64C] text-[#FFFFFF] border-b-[3px] border-[#45753C]'
-                        : 'bg-[#3C3A37] text-[#BABABA] hover:text-[#FFFFFF] hover:bg-[#494642]'
+                        ? 'bg-[#81B64C] text-[#FFFFFF]'
+                        : 'text-[#BABABA] hover:text-[#FFFFFF] hover:bg-[#3C3A37]/60'
                     }`}
                   >
                     <HintModeIcon mode={mId} />
@@ -889,13 +866,13 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode }) => {
                 );
               })}
             </div>
-            <p className="text-[11px] text-[#BABABA] px-0.5 tabular-nums">
+            <p className="text-[11px] text-[#9A9690] px-0.5 tabular-nums">
               {modeCfg.subtitle}
             </p>
           </div>
 
-          {/* ONE compact card: best move, eval, depth (plus book/tablebase label & progress bar) */}
-          <div className="rounded-[6px] bg-[#312E2B] border border-[#3C3A37] p-2.5 shrink-0">
+          {/* Elevated Best Move / Coach Card */}
+          <div className="rounded-[10px] bg-[#2C3326]/75 border border-[#81B64C]/35 p-3 shrink-0">
             {isEngineWaiting ? (
               <div className="space-y-2 py-0.5">
                 <div className="flex items-center justify-between text-[12px] font-semibold text-[#FFFFFF]">

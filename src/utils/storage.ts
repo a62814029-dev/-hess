@@ -1,4 +1,5 @@
 import type {
+  BoardThemeId,
   DailyStreakState,
   HintTimeMode,
   LessonProgress,
@@ -74,6 +75,9 @@ const DEFAULT_STORE: UserProgressStore = {
   unlockAllLessons: false,
   mascotEnabled: true,
   studyOnboardingDone: false,
+  boardTheme: 'knightly',
+  showCoordinates: true,
+  playerDisplayName: '',
 };
 
 function normalizeActiveDates(dates: unknown, fallbackLastDate: string): string[] {
@@ -142,6 +146,15 @@ export function loadProgressStore(): UserProgressStore {
       unlockAllLessons: Boolean(parsed.unlockAllLessons),
       mascotEnabled: typeof parsed.mascotEnabled === 'boolean' ? parsed.mascotEnabled : true,
       studyOnboardingDone: Boolean(parsed.studyOnboardingDone),
+      boardTheme:
+        parsed.boardTheme === 'walnut' ||
+        parsed.boardTheme === 'slate' ||
+        parsed.boardTheme === 'olive'
+          ? parsed.boardTheme
+          : ('knightly' as BoardThemeId),
+      showCoordinates: typeof parsed.showCoordinates === 'boolean' ? parsed.showCoordinates : true,
+      playerDisplayName:
+        typeof parsed.playerDisplayName === 'string' ? parsed.playerDisplayName.slice(0, 28) : '',
     };
   } catch {
     return { ...DEFAULT_STORE };

@@ -10,7 +10,7 @@ import type {
 } from 'react-chessboard';
 import type { MoveClassificationId, PieceColor } from '../types/chess';
 import { CheckmateBadge, ClassificationBadge, DrawBadge } from './ClassificationUI';
-import { useBoardSettings } from '../contexts/BoardSettingsContext';
+import { BOARD_THEMES, useBoardSettings } from '../contexts/BoardSettingsContext';
 import { analysisEngine } from '../engine/analysisEngine';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 
@@ -548,6 +548,7 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
     [game, isColorAllowed]
   );
 
+  const activeTheme = BOARD_THEMES[boardSettings.boardTheme] ?? BOARD_THEMES.knightly;
   const chessboardOptions = useMemo(
     () => ({
       id: boardId,
@@ -556,16 +557,16 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
       arrows,
       squareStyles: mergedSquareStyles,
       dropSquareStyle: { boxShadow: 'inset 0 0 0 3px rgba(255, 255, 255, 0.65)' },
-      darkSquareStyle: { backgroundColor: '#739552' },
-      lightSquareStyle: { backgroundColor: '#EBECD0' },
+      darkSquareStyle: { backgroundColor: activeTheme.dark },
+      lightSquareStyle: { backgroundColor: activeTheme.light },
       darkSquareNotationStyle: {
-        color: '#EBECD0',
+        color: activeTheme.light,
         fontWeight: 700,
         fontSize: '11px',
         fontFamily: '"Noto Sans", "Roboto", sans-serif',
       },
       lightSquareNotationStyle: {
-        color: '#739552',
+        color: activeTheme.dark,
         fontWeight: 700,
         fontSize: '11px',
         fontFamily: '"Noto Sans", "Roboto", sans-serif',
@@ -582,7 +583,7 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
         : undefined,
       animationDurationInMs: 180,
       showAnimations: true,
-      showNotation: true,
+      showNotation: boardSettings.showCoordinates !== false,
       allowDragging: canInteractNow,
       allowDrawingArrows: true,
       clearArrowsOnPositionChange: false,
@@ -611,6 +612,9 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
       handleMouseOverSquare,
       handleMouseOutSquare,
       squareRenderer,
+      activeTheme.dark,
+      activeTheme.light,
+      boardSettings.showCoordinates,
     ]
   );
 
