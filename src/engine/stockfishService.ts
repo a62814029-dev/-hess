@@ -18,6 +18,13 @@ import {
   recordEngineLoadTime,
   warmFullNnueInBackground,
 } from './stockfishAssetCache';
+import {
+  getChess960LegalMovesUci,
+  isChess960GameOver,
+  isChess960MoveLegal,
+  pickRandomChess960LegalMoveUci,
+  pvUciToSan960,
+} from '../utils/chess960';
 
 export type MoveSource =
   | 'stockfish'
@@ -75,6 +82,7 @@ interface PendingSearch {
   multiPV: number;
   startedAt: number;
   isPonder: boolean;
+  isChess960?: boolean;
   predictedMoveUci?: string;
   hit: boolean;
   hitAt?: number;
@@ -142,7 +150,12 @@ function pickRandomLegalMoveUci(fen: string): string {
   }
 }
 
-function pvUciToSan(fen: string, pvUci: string[]): string[] {
+function isMoveLegalForVariant(fen: string, uci: string, isChess960?: boolean): boolean {
+  return isChess960 ? isChess960MoveLegal(fen, uci) : isMoveLegalInFen(fen, uci);
+}
+
+function pvUciToSan(fen: string, pvUci: string[], isChess960?: boolean): string[] {
+  if (isChess960) return pvUciToSan960(fen, pvUci);
   const result: string[] = [];
   try {
     const game = new Chess(fen);
@@ -208,7 +221,9 @@ class StockfishEngine {
   private lastMultiPV = 1;
   private lastLimitStrength: boolean | null = null;
   private lastElo: number | null = null;
+  private lastChess960: boolean | null = null;
   private hasPonderOption = false;
+  private hasChess960Option = false;
   private eloMin = 1320;
   private eloMax = 3190;
 
@@ -272,6 +287,7 @@ class StockfishEngine {
       let uciOk = false;
       let settled = false;
       let ponderSupported = false;
+      let chess960Supported = false;
 
       const fail = (err: Error) => {
         if (settled) return;
@@ -317,6 +333,9 @@ class StockfishEngine {
           if (line.startsWith('option name Ponder ')) {
             ponderSupported = true;
           }
+          if (line.startsWith('option name UCI_Chess960 ')) {
+            chess960Supported = true;
+          }
 
           if (line === 'uciok') {
             uciOk = true;
@@ -339,7 +358,9 @@ class StockfishEngine {
             this.lastMultiPV = 1;
             this.lastLimitStrength = null;
             this.lastElo = null;
+            this.lastChess960 = null;
             this.hasPonderOption = ponderSupported;
+            this.hasChess960Option = chess960Supported;
             if (oldWorker && oldWorker !== worker) {
               try {
                 oldWorker.onmessage = null;
@@ -727,7 +748,7 @@ class StockfishEngine {
           score = { cp: Number(cpMatch[1]) * flip, mate: null };
         }
 
-        const pvSan = pvUciToSan(search.fen, pvUci.slice(0, 8));
+        const pvSan = pvUciToSan(search.fen, pvUci.slice(0, 8), search.isChess960);
         const engineLine: EngineLine = {
           rank,
           depth,
@@ -951,19 +972,31 @@ class StockfishEngine {
     }
   }
 
+  private applyChess960Option(worker: Worker, enabled: boolean) {
+    if (!this.hasChess960Option) return;
+    if (this.lastChess960 !== enabled) {
+      worker.postMessage(`setoption name UCI_Chess960 value ${enabled ? 'true' : 'false'}`);
+      this.lastChess960 = enabled;
+    }
+  }
+
   /**
    * Call strictly at the beginning of a new game so the hash table and engine state reset cleanly.
    */
-  public async newGame(): Promise<void> {
+  public async newGame(options?: { isChess960?: boolean }): Promise<void> {
     this.stopPonder();
     await this.enqueue(async () => {
       await this.ensureWorker();
       await this.waitForPendingStop();
-      this.worker?.postMessage('ucinewgame');
-      this.worker?.postMessage('isready');
+      const worker = this.worker;
+      if (worker) {
+        this.applyChess960Option(worker, Boolean(options?.isChess960));
+        worker.postMessage('ucinewgame');
+        worker.postMessage('isready');
+      }
       this.updateDebug({
         source: 'idle',
-        sourceDetail: 'Новая партия',
+        sourceDetail: options?.isChess960 ? 'Новая партия (960)' : 'Новая партия',
         depth: 0,
         nps: 0,
         timeMs: 0,
@@ -1150,6 +1183,7 @@ class StockfishEngine {
       level1To20?: number;
       sourceOverride?: MoveSource;
       watchdogMs?: number;
+      isChess960?: boolean;
       onProgress?: PendingSearch['onProgress'];
     }
   ): Promise<SearchResult> {
@@ -1160,30 +1194,60 @@ class StockfishEngine {
       const worker = this.worker;
       if (!worker) throw new Error('Stockfish не инициализирован');
 
-      const game = new Chess(fen);
-      if (game.isGameOver()) {
-        const turn = game.turn();
-        return {
-          bestMoveUci: '',
-          depth: 0,
-          nps: 0,
-          elapsedMs: 0,
-          lines: [
-            {
-              rank: 1,
-              depth: 0,
-              score: game.isCheckmate()
-                ? { cp: turn === 'w' ? -1500 : 1500, mate: null }
-                : { cp: 0, mate: null },
-              evalText: game.isCheckmate() ? (turn === 'w' ? '0-1' : '1-0') : '0.0',
-              bestMoveUci: '',
-              bestMoveSan: '',
-              pvUci: [],
-              pvSan: [],
-            },
-          ],
-        };
+      const isChess960 = Boolean(opts.isChess960);
+
+      if (isChess960) {
+        const status = isChess960GameOver(fen);
+        if (status.over) {
+          return {
+            bestMoveUci: '',
+            depth: 0,
+            nps: 0,
+            elapsedMs: 0,
+            lines: [
+              {
+                rank: 1,
+                depth: 0,
+                score: status.checkmate
+                  ? { cp: status.turn === 'w' ? -1500 : 1500, mate: null }
+                  : { cp: 0, mate: null },
+                evalText: status.checkmate ? (status.turn === 'w' ? '0-1' : '1-0') : '0.0',
+                bestMoveUci: '',
+                bestMoveSan: '',
+                pvUci: [],
+                pvSan: [],
+              },
+            ],
+          };
+        }
+      } else {
+        const game = new Chess(fen);
+        if (game.isGameOver()) {
+          const turn = game.turn();
+          return {
+            bestMoveUci: '',
+            depth: 0,
+            nps: 0,
+            elapsedMs: 0,
+            lines: [
+              {
+                rank: 1,
+                depth: 0,
+                score: game.isCheckmate()
+                  ? { cp: turn === 'w' ? -1500 : 1500, mate: null }
+                  : { cp: 0, mate: null },
+                evalText: game.isCheckmate() ? (turn === 'w' ? '0-1' : '1-0') : '0.0',
+                bestMoveUci: '',
+                bestMoveSan: '',
+                pvUci: [],
+                pvSan: [],
+              },
+            ],
+          };
+        }
       }
+
+      this.applyChess960Option(worker, isChess960);
 
       const multiPV = Math.max(1, Math.min(4, opts.multiPV ?? 1));
       if (this.lastMultiPV !== multiPV) {
@@ -1202,6 +1266,7 @@ class StockfishEngine {
           multiPV,
           startedAt: performance.now(),
           isPonder: false,
+          isChess960,
           hit: false,
           cancelled: false,
           stopSent: false,
@@ -1293,6 +1358,7 @@ class StockfishEngine {
     fen: string,
     level1To20: number,
     context?: {
+      startFen?: string;
       movesUci?: string[];
       lastMoveWasCapture?: boolean;
       evalDeltaCp?: number;
@@ -1303,6 +1369,7 @@ class StockfishEngine {
       skipPonder?: boolean;
       forceMovetime?: boolean;
       watchdogMs?: number;
+      isChess960?: boolean;
     }
   ): Promise<{
     uci: string;
@@ -1312,6 +1379,9 @@ class StockfishEngine {
     bookLabel?: string;
   }> {
     const level = Math.max(1, Math.min(20, Math.round(level1To20)));
+    const isChess960 = Boolean(context?.isChess960);
+    const skipExternal = Boolean(context?.skipExternal || isChess960);
+    const skipPonder = Boolean(context?.skipPonder || isChess960);
     const plyCount = context?.movesUci?.length ?? 0;
     const pieces = countPieces(fen);
     const mobile = isMobileDevice();
@@ -1319,28 +1389,52 @@ class StockfishEngine {
 
     // 1. Forced single legal move: play immediately with zero search
     try {
-      const checkGame = new Chess(fen);
-      const legalMoves = checkGame.moves({ verbose: true });
-      if (legalMoves.length === 1) {
-        this.stopPonder();
-        const m = legalMoves[0];
-        const uci = `${m.from}${m.to}${m.promotion || ''}`;
-        this.updateDebug({
-          source: 'forced',
-          sourceDetail: 'Единственный легальный ход',
-          phase: pieces < 14 ? 'endgame' : plyCount <= 12 ? 'opening' : 'middlegame',
-          pieces,
-          depth: 0,
-          nps: 0,
-          timeMs: 0,
-          lastMoveUci: uci,
-          tablebaseLabel: '—',
-        });
-        return { uci, source: 'forced' };
-      }
-      if (legalMoves.length === 0) {
-        this.stopPonder();
-        return { uci: '', source: 'forced' };
+      if (isChess960) {
+        const legalUcis = getChess960LegalMovesUci(fen);
+        if (legalUcis.length === 1) {
+          this.stopPonder();
+          const uci = legalUcis[0];
+          this.updateDebug({
+            source: 'forced',
+            sourceDetail: 'Единственный легальный ход',
+            phase: pieces < 14 ? 'endgame' : plyCount <= 12 ? 'opening' : 'middlegame',
+            pieces,
+            depth: 0,
+            nps: 0,
+            timeMs: 0,
+            lastMoveUci: uci,
+            tablebaseLabel: '—',
+          });
+          return { uci, source: 'forced' };
+        }
+        if (legalUcis.length === 0) {
+          this.stopPonder();
+          return { uci: '', source: 'forced' };
+        }
+      } else {
+        const checkGame = new Chess(fen);
+        const legalMoves = checkGame.moves({ verbose: true });
+        if (legalMoves.length === 1) {
+          this.stopPonder();
+          const m = legalMoves[0];
+          const uci = `${m.from}${m.to}${m.promotion || ''}`;
+          this.updateDebug({
+            source: 'forced',
+            sourceDetail: 'Единственный легальный ход',
+            phase: pieces < 14 ? 'endgame' : plyCount <= 12 ? 'opening' : 'middlegame',
+            pieces,
+            depth: 0,
+            nps: 0,
+            timeMs: 0,
+            lastMoveUci: uci,
+            tablebaseLabel: '—',
+          });
+          return { uci, source: 'forced' };
+        }
+        if (legalMoves.length === 0) {
+          this.stopPonder();
+          return { uci: '', source: 'forced' };
+        }
       }
     } catch {
       // fall through to normal flow
@@ -1369,7 +1463,7 @@ class StockfishEngine {
     };
 
     // 2. Syzygy Tablebase (<= 7 pieces, strict 400ms timeout)
-    if (!context?.skipExternal && pieces <= 7) {
+    if (!skipExternal && pieces <= 7) {
       const t0 = performance.now();
       const tb = await queryLichessTablebase(fen, { timeoutMs: 400 });
       if (
@@ -1400,7 +1494,7 @@ class StockfishEngine {
     }
 
     // 3. Opening book (first 12 plies, 400ms timeout): Lichess Masters Explorer -> local ECO database
-    if (!context?.skipExternal && plyCount <= 12) {
+    if (!skipExternal && plyCount <= 12) {
       const t0 = performance.now();
       const lichessBook = await queryLichessOpeningBook(fen, { pickBest: level === 20, timeoutMs: 400 });
       if (lichessBook && isMoveLegalInFen(fen, lichessBook.uci)) {
@@ -1440,7 +1534,7 @@ class StockfishEngine {
     }
 
     // 4. Active ponder hit (skip cloud latency when we already have deep engine analysis)
-    if (!context?.skipPonder) {
+    if (!skipPonder) {
       const userMoveUci = context?.lastUserMoveUci ?? '';
       const ponderPromise = userMoveUci ? this.consumePonderHit(userMoveUci, fen, dynamicCfg) : null;
       if (ponderPromise) {
@@ -1461,7 +1555,7 @@ class StockfishEngine {
     }
 
     // 5. Lichess Cloud Eval (400 ms timeout; use immediately if depth > 30)
-    if (!context?.skipExternal && level >= 16) {
+    if (!skipExternal && level >= 16) {
       const t0 = performance.now();
       const cloud = await queryLichessCloudEval(fen);
       if (cloud && cloud.depth > 30 && isMoveLegalInFen(fen, cloud.uci)) {
@@ -1500,6 +1594,7 @@ class StockfishEngine {
     const isFullStrength = level === 20;
     const useDynamic = isFullStrength && !context?.forceMovetime;
     const res = await this.runSearch(fen, {
+      startFen: context?.startFen,
       movesUci: context?.movesUci,
       movetime: useDynamic ? undefined : Math.min(timing.movetime, 4500),
       dynamicStop: useDynamic ? dynamicCfg : undefined,
@@ -1508,9 +1603,10 @@ class StockfishEngine {
       level1To20: level,
       sourceOverride: 'stockfish',
       watchdogMs,
+      isChess960,
     });
 
-    if (res.bestMoveUci && isMoveLegalInFen(fen, res.bestMoveUci)) {
+    if (res.bestMoveUci && isMoveLegalForVariant(fen, res.bestMoveUci, isChess960)) {
       return {
         uci: res.bestMoveUci,
         source: 'stockfish',
@@ -1526,8 +1622,10 @@ class StockfishEngine {
    */
   public async getFallbackMove(
     fen: string,
-    level1To20: number
+    level1To20: number,
+    options?: { isChess960?: boolean }
   ): Promise<{ uci: string; kind: 'low_depth' | 'random' }> {
+    const isChess960 = Boolean(options?.isChess960);
     try {
       const res = await this.runSearch(fen, {
         depth: FALLBACK_DEPTH,
@@ -1536,15 +1634,18 @@ class StockfishEngine {
         level1To20,
         sourceOverride: 'stockfish',
         watchdogMs: 4000,
+        isChess960,
       });
-      if (res.bestMoveUci && isMoveLegalInFen(fen, res.bestMoveUci)) {
+      if (res.bestMoveUci && isMoveLegalForVariant(fen, res.bestMoveUci, isChess960)) {
         return { uci: res.bestMoveUci, kind: 'low_depth' };
       }
     } catch (err) {
       console.error('[Stockfish] Резервный поиск на малой глубине не удался:', err);
     }
 
-    const randomUci = pickRandomLegalMoveUci(fen);
+    const randomUci = isChess960
+      ? pickRandomChess960LegalMoveUci(fen)
+      : pickRandomLegalMoveUci(fen);
     return { uci: randomUci, kind: 'random' };
   }
 }

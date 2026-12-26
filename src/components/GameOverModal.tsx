@@ -27,6 +27,8 @@ interface GameOverModalProps {
   open: boolean;
   onClose: () => void;
   isLocal: boolean;
+  isChess960?: boolean;
+  hideReview?: boolean;
   isCheckmate: boolean;
   result: string;
   resultReason: string;
@@ -120,6 +122,8 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   open,
   onClose,
   isLocal,
+  isChess960 = false,
+  hideReview = false,
   isCheckmate,
   result,
   resultReason,
@@ -198,7 +202,9 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   const leftLabel = isLocal ? 'Белые' : playerDisplayName || 'Вы';
   const rightLabel = isLocal ? 'Чёрные' : `Stockfish · ${botLevel}`;
   const scoreDisplay = result === '1/2-1/2' ? '½ — ½' : result.replace('-', ' — ');
-  const isEvaluatingAny = !isLocal && (stats.left.pendingCount > 0 || stats.right.pendingCount > 0);
+  const isEvaluatingAny =
+    !isLocal && !isChess960 && (stats.left.pendingCount > 0 || stats.right.pendingCount > 0);
+  const hideAccuracy = isLocal || isChess960;
 
   return (
     <div
@@ -279,7 +285,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
               )}
               <div className="mt-1.5 rounded-[6px] bg-[#262421] border border-[#3C3A37] px-2.5 py-1">
                 <span className="font-mono text-[15px] font-bold text-[#FFFFFF] tabular-nums">
-                  {isLocal || stats.left.accuracy === null
+                  {hideAccuracy || stats.left.accuracy === null
                     ? '—'
                     : `${stats.left.accuracy.toFixed(1)}%`}
                 </span>
@@ -320,7 +326,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
               )}
               <div className="mt-1.5 rounded-[6px] bg-[#262421] border border-[#3C3A37] px-2.5 py-1">
                 <span className="font-mono text-[15px] font-bold text-[#FFFFFF] tabular-nums">
-                  {isLocal || stats.right.accuracy === null
+                  {hideAccuracy || stats.right.accuracy === null
                     ? '—'
                     : `${stats.right.accuracy.toFixed(1)}%`}
                 </span>
@@ -357,15 +363,15 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
                 key={row.key}
                 className="grid grid-cols-[56px_minmax(0,1fr)_56px] items-center px-3.5 py-2 text-[13px]"
               >
-                <span className={`font-mono text-[14px] font-bold text-center tabular-nums ${isLocal ? 'text-[#9A9690]' : row.accent}`}>
-                  {isLocal ? '—' : row.leftVal}
+                <span className={`font-mono text-[14px] font-bold text-center tabular-nums ${hideAccuracy ? 'text-[#9A9690]' : row.accent}`}>
+                  {hideAccuracy ? '—' : row.leftVal}
                 </span>
                 <div className="flex items-center justify-center gap-2 text-[#FFFFFF] font-semibold">
                   <ClassificationBadge classification={row.key} size="xs" />
                   <span>{row.label}</span>
                 </div>
-                <span className={`font-mono text-[14px] font-bold text-center tabular-nums ${isLocal ? 'text-[#9A9690]' : row.accent}`}>
-                  {isLocal ? '—' : row.rightVal}
+                <span className={`font-mono text-[14px] font-bold text-center tabular-nums ${hideAccuracy ? 'text-[#9A9690]' : row.accent}`}>
+                  {hideAccuracy ? '—' : row.rightVal}
                 </span>
               </div>
             ))}
@@ -405,14 +411,16 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
 
           {/* Actions */}
           <div className="space-y-2 pt-0.5">
-            <button
-              type="button"
-              onClick={onReview}
-              className="btn-chess-primary flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[8px] text-[14.5px] font-bold cursor-pointer"
-            >
-              <BarChart3 className="w-4 h-4" strokeWidth={2} />
-              Разбор партии
-            </button>
+            {!hideReview && (
+              <button
+                type="button"
+                onClick={onReview}
+                className="btn-chess-primary flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[8px] text-[14.5px] font-bold cursor-pointer"
+              >
+                <BarChart3 className="w-4 h-4" strokeWidth={2} />
+                Разбор партии
+              </button>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"

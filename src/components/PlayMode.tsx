@@ -21,6 +21,7 @@ import {
   Users,
   LayoutGrid,
   AlertTriangle,
+  Dices,
 } from 'lucide-react';
 import type {
   AnalyzedMove,
@@ -64,6 +65,12 @@ import {
   getStandardStartBoard,
   validatePositionForBot,
 } from '../utils/positionValidation';
+import {
+  Chess960Game,
+  generateChess960Start,
+  isChess960MoveLegal,
+  type Chess960StartSetup,
+} from '../utils/chess960';
 
 const TIME_CONTROLS: TimeControl[] = [
   { id: 'none', label: 'Без часов', initialSeconds: 0, incrementSeconds: 0 },
@@ -79,7 +86,7 @@ interface SavedPlayPrefs {
   botLevel?: number;
   colorChoice?: 'w' | 'b' | 'random';
   timeControlId?: string;
-  playOpponent?: 'bot' | 'local' | 'position';
+  playOpponent?: 'bot' | 'local' | 'position' | 'chess960';
   flipAfterMove?: boolean;
   blindfoldMode?: boolean;
 }
@@ -189,15 +196,21 @@ export const PlayMode: React.FC<PlayModeProps> = ({
   const { playerDisplayName } = useBoardSettings();
   const displayName = playerDisplayName?.trim() || 'Вы';
   const initialPrefs = useRef<SavedPlayPrefs>(loadPlayPrefs()).current;
-  const [playOpponent, setPlayOpponent] = useState<'bot' | 'local' | 'position'>(
+  const [playOpponent, setPlayOpponent] = useState<'bot' | 'local' | 'position' | 'chess960'>(
     initialPrefs.playOpponent === 'local'
       ? 'local'
       : initialPrefs.playOpponent === 'position'
       ? 'position'
+      : initialPrefs.playOpponent === 'chess960'
+      ? 'chess960'
       : 'bot'
   );
   const isLocal = playOpponent === 'local';
   const isPositionMode = playOpponent === 'position';
+  const isChess960Mode = playOpponent === 'chess960';
+  const [fischerSetup, setFischerSetup] = useState<Chess960StartSetup>(() => generateChess960Start());
+  const chess960GameRef = useRef<Chess960Game | null>(null);
+  const [isActiveChess960, setIsActiveChess960] = useState<boolean>(false);
   const [editorBoard, setEditorBoard] = useState<BoardMap>(() => getStandardStartBoard());
   const [editorTurn, setEditorTurn] = useState<SideColor>('w');
   const [editorOrientation, setEditorOrientation] = useState<'white' | 'black'>('white');
@@ -252,7 +265,9 @@ export const PlayMode: React.FC<PlayModeProps> = ({
     phase === 'setup'
       ? isPositionMode
         ? 300
-        : 426
+        : isChess960Mode
+        ? 472
+        : 458
       : !isLocal && blindfoldMode && phase === 'playing'
       ? 416
       : 356;
@@ -452,6 +467,13 @@ export const PlayMode: React.FC<PlayModeProps> = ({
       setResultText(result);
       setResultReason(reason);
       chessSounds.gameEnd();
+      const g960 = chess960GameRef.current;
+      const pgnText = g960
+        ? g960.pgn(
+            { Event: `Шахматы 960 #${fischerSetup.positionNumber}` },
+            result
+          )
+        : gameRef.current.pgn();
       if (isLocal) {
         gameRef.current.header('Event', 'Партия вдвоём');
         gameRef.current.header('White', 'Белые');
@@ -469,28 +491,30 @@ export const PlayMode: React.FC<PlayModeProps> = ({
           botLevel: isLocal ? 0 : botLevel,
           result,
           resultReason: reason,
-          pgn: gameRef.current.pgn(),
+          pgn: pgnText,
           movesCount: Math.ceil(finalMoves.length / 2),
           openingName: isLocal
             ? currentOpening
               ? `Вдвоём · ${currentOpening}`
               : 'Партия вдвоём'
+            : g960
+            ? `Шахматы 960 #${fischerSetup.positionNumber}`
             : currentOpening,
         });
       } else {
         setLastSavedGameId('');
       }
-      setGameOverIsCheckmate(gameRef.current.isCheckmate());
+      setGameOverIsCheckmate(g960 ? g960.isCheckmate() : gameRef.current.isCheckmate());
       setGameOverModalOpen(true);
     },
-    [playerColor, botLevel, onSaveGame, isLocal, clearFlipTimer, clearPremove, clearPeekTimers, clearBlindfoldNotice]
+    [playerColor, botLevel, onSaveGame, isLocal, fischerSetup.positionNumber, clearFlipTimer, clearPremove, clearPeekTimers, clearBlindfoldNotice]
   );
 
   // Chess clock timer
   useEffect(() => {
     if (phase !== 'playing' || timeControl.initialSeconds === 0) return;
     const interval = window.setInterval(() => {
-      const turn = gameRef.current.turn();
+      const turn = chess960GameRef.current ? chess960GameRef.current.turn() : gameRef.current.turn();
       if (turn === 'w') {
         setWhiteTime((prev) => {
           if (prev <= 1) {
@@ -516,6 +540,25 @@ export const PlayMode: React.FC<PlayModeProps> = ({
 
   const checkGameOver = useCallback(
     (updatedMoves: AnalyzedMove[], currentOpening?: string): boolean => {
+      const g960 = chess960GameRef.current;
+      if (g960) {
+        if (!g960.isGameOver()) return false;
+        if (g960.isCheckmate()) {
+          const winnerColor: PieceColor = g960.turn() === 'w' ? 'b' : 'w';
+          const winner = winnerColor === 'w' ? '1-0' : '0-1';
+          const reason = winnerColor === 'w' ? 'Мат! Победили белые' : 'Мат! Победили чёрные';
+          endGame(winner, reason, updatedMoves, currentOpening);
+        } else if (g960.isStalemate()) {
+          endGame('1/2-1/2', 'Пат — ничья', updatedMoves, currentOpening);
+        } else if (g960.isThreefoldRepetition()) {
+          endGame('1/2-1/2', 'Троекратное повторение позиции', updatedMoves, currentOpening);
+        } else if (g960.isInsufficientMaterial()) {
+          endGame('1/2-1/2', 'Недостаточно фигур для мата', updatedMoves, currentOpening);
+        } else {
+          endGame('1/2-1/2', 'Ничья по правилу 50 ходов', updatedMoves, currentOpening);
+        }
+        return true;
+      }
       const g = gameRef.current;
       if (!g.isGameOver()) return false;
       if (g.isCheckmate()) {
@@ -675,16 +718,18 @@ export const PlayMode: React.FC<PlayModeProps> = ({
       isBook: boolean;
       pvUci?: string[];
     } | null> => {
+      const g960 = chess960GameRef.current;
       const g = gameRef.current;
-      if (g.isGameOver()) return null;
+      if (g960 ? g960.isGameOver() : g.isGameOver()) return null;
 
-      const requestedFen = g.fen();
+      const requestedFen = g960 ? g960.fen() : g.fen();
       const token = ++botMoveTokenRef.current;
       const isStale = () =>
         sessionId !== gameSessionIdRef.current ||
         token !== botMoveTokenRef.current ||
-        gameRef.current !== g ||
-        g.fen() !== requestedFen;
+        (g960
+          ? chess960GameRef.current !== g960 || g960.fen() !== requestedFen
+          : gameRef.current !== g || g.fen() !== requestedFen);
 
       setBotThinking(true);
       const startTime = Date.now();
@@ -697,12 +742,15 @@ export const PlayMode: React.FC<PlayModeProps> = ({
       } | null = null;
 
       try {
-        const historyVerbose = g.history({ verbose: true });
-        const movesUci = historyVerbose.map((m) => `${m.from}${m.to}${m.promotion || ''}`);
-        const lastMoveObj = historyVerbose[historyVerbose.length - 1];
-        const lastMoveWasCapture = Boolean(lastMoveObj?.captured);
+        const isChess960Game = Boolean(g960);
+        const movesUci = g960
+          ? g960.historyVerbose().map((m) => m.uci)
+          : g.history({ verbose: true }).map((m) => `${m.from}${m.to}${m.promotion || ''}`);
+        const lastMoveWasCapture = g960
+          ? Boolean(g960.historyVerbose().at(-1)?.captured)
+          : Boolean(g.history({ verbose: true }).at(-1)?.captured);
 
-        const botSide = g.turn();
+        const botSide = g960 ? g960.turn() : g.turn();
         const remainingMs =
           timeControl.initialSeconds > 0
             ? (botSide === 'w' ? whiteTimeRef.current : blackTimeRef.current) * 1000
@@ -712,6 +760,9 @@ export const PlayMode: React.FC<PlayModeProps> = ({
 
         const isLegalInRequested = (candidateUci: string): boolean => {
           if (!candidateUci || candidateUci.length < 4) return false;
+          if (isChess960Game) {
+            return isChess960MoveLegal(requestedFen, candidateUci);
+          }
           try {
             const check = new Chess(requestedFen);
             return Boolean(
@@ -726,20 +777,23 @@ export const PlayMode: React.FC<PlayModeProps> = ({
           }
         };
 
-        const isCustomStart = Boolean(customStartFenRef.current);
+        const isCustomStart = Boolean(customStartFenRef.current) && !isChess960Game;
+        const searchStartFen = isChess960Game ? g960!.initialFen : undefined;
         const searchMovesUci = isCustomStart ? undefined : movesUci;
 
         // Attempt 1: normal search with strict 8s watchdog
         try {
           const res1 = await withTimeout(
             stockfishEngine.getBotMove(requestedFen, level, {
+              startFen: searchStartFen,
               movesUci: searchMovesUci,
               lastMoveWasCapture,
               remainingMs,
               incrementMs,
               lastUserMoveUci,
-              skipExternal: isCustomStart,
-              skipPonder: isCustomStart,
+              skipExternal: isCustomStart || isChess960Game,
+              skipPonder: isCustomStart || isChess960Game,
+              isChess960: isChess960Game,
               watchdogMs: 8000,
             }),
             8000,
@@ -765,6 +819,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
 
             const res2 = await withTimeout(
               stockfishEngine.getBotMove(requestedFen, level, {
+                startFen: searchStartFen,
                 movesUci: searchMovesUci,
                 lastMoveWasCapture,
                 remainingMs,
@@ -772,6 +827,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
                 skipExternal: true,
                 skipPonder: true,
                 forceMovetime: true,
+                isChess960: isChess960Game,
                 watchdogMs: 8000,
               }),
               8000,
@@ -794,7 +850,9 @@ export const PlayMode: React.FC<PlayModeProps> = ({
             }
             if (isStale()) return null;
 
-            const fb = await stockfishEngine.getFallbackMove(requestedFen, level);
+            const fb = await stockfishEngine.getFallbackMove(requestedFen, level, {
+              isChess960: isChess960Game,
+            });
             if (isStale()) return null;
             if (!fb.uci || !isLegalInRequested(fb.uci)) {
               setDrawMessage('Не удалось получить ход от движка. Попробуйте отменить ход или начать новую партию.');
@@ -826,61 +884,89 @@ export const PlayMode: React.FC<PlayModeProps> = ({
         const to = uci.slice(2, 4);
         const promotion = uci.length > 4 ? uci[4] : undefined;
 
-        let moved = null;
-        try {
-          moved = g.move({ from, to, promotion });
-        } catch (moveErr) {
-          console.error('[PlayMode] Ошибка применения хода бота:', uci, moveErr);
-          return null;
-        }
-        if (!moved) {
-          console.error('[PlayMode] Нелегальный ход бота отклонен:', uci, 'FEN:', requestedFen);
-          return null;
+        let appliedColor: PieceColor;
+        let appliedSan: string;
+        let appliedUci: string;
+        let appliedFrom: string;
+        let appliedTo: string;
+        let appliedCaptured = false;
+        let appliedCastle = false;
+        let appliedPromo = false;
+
+        if (g960) {
+          const moved960 = g960.move({ from, to, promotion });
+          if (!moved960) {
+            console.error('[PlayMode] Нелегальный ход бота 960 отклонен:', uci, 'FEN:', requestedFen);
+            return null;
+          }
+          appliedColor = moved960.color;
+          appliedSan = moved960.san;
+          appliedUci = moved960.uci;
+          appliedFrom = moved960.from;
+          appliedTo = moved960.to;
+          appliedCaptured = moved960.captured;
+          appliedCastle = moved960.isCastle;
+          appliedPromo = Boolean(moved960.promotion);
+        } else {
+          let moved = null;
+          try {
+            moved = g.move({ from, to, promotion });
+          } catch (moveErr) {
+            console.error('[PlayMode] Ошибка применения хода бота:', uci, moveErr);
+            return null;
+          }
+          if (!moved) {
+            console.error('[PlayMode] Нелегальный ход бота отклонен:', uci, 'FEN:', requestedFen);
+            return null;
+          }
+          appliedColor = moved.color;
+          appliedSan = moved.san;
+          appliedUci = `${moved.from}${moved.to}${moved.promotion || ''}`;
+          appliedFrom = moved.from;
+          appliedTo = moved.to;
+          appliedCaptured = Boolean(moved.captured);
+          appliedCastle = moved.flags.includes('k') || moved.flags.includes('q');
+          appliedPromo = Boolean(moved.promotion);
         }
 
         if (timeControl.incrementSeconds > 0) {
-          if (moved.color === 'w') setWhiteTime((t) => t + timeControl.incrementSeconds);
+          if (appliedColor === 'w') setWhiteTime((t) => t + timeControl.incrementSeconds);
           else setBlackTime((t) => t + timeControl.incrementSeconds);
         }
 
-        const fenAfter = g.fen();
-        const opening = lookupOpeningByFen(fenAfter);
+        const fenAfter = g960 ? g960.fen() : g.fen();
+        const opening = g960 ? undefined : lookupOpeningByFen(fenAfter);
         if (opening) setOpeningName(`${opening.eco}: ${opening.name}`);
-        const ply = g.history().length;
+        const ply = g960 ? g960.historyLength() : g.history().length;
 
-        playMoveSound(
-          moved.san,
-          Boolean(moved.captured),
-          moved.flags.includes('k') || moved.flags.includes('q'),
-          Boolean(moved.promotion)
-        );
+        playMoveSound(appliedSan, appliedCaptured, appliedCastle, appliedPromo);
 
-        const isInstant = Boolean(opening) || moved.san.endsWith('#');
+        const isInstant = isChess960Game || Boolean(opening) || appliedSan.endsWith('#');
         const newRecord: AnalyzedMove = {
           ply,
           moveNumber: Math.ceil(ply / 2),
-          color: moved.color,
-          san: moved.san,
-          uci: `${moved.from}${moved.to}${moved.promotion || ''}`,
-          from: moved.from,
-          to: moved.to,
+          color: appliedColor,
+          san: appliedSan,
+          uci: appliedUci,
+          from: appliedFrom,
+          to: appliedTo,
           fenBefore: requestedFen,
           fenAfter,
           classification: opening ? 'book' : 'good',
-          evalBefore: lastEvalBeforeRef.current,
-          evalAfter: lastEvalBeforeRef.current,
-          winProbBefore: evalToMoverWinProb(lastEvalBeforeRef.current, moved.color),
-          winProbAfter: evalToMoverWinProb(lastEvalBeforeRef.current, moved.color),
+          evalBefore: isChess960Game ? { cp: 0, mate: null } : lastEvalBeforeRef.current,
+          evalAfter: isChess960Game ? { cp: 0, mate: null } : lastEvalBeforeRef.current,
+          winProbBefore: isChess960Game ? 50 : evalToMoverWinProb(lastEvalBeforeRef.current, appliedColor),
+          winProbAfter: isChess960Game ? 50 : evalToMoverWinProb(lastEvalBeforeRef.current, appliedColor),
           winProbLoss: 0,
-          bestLinesBefore: lastLinesBeforeRef.current,
+          bestLinesBefore: isChess960Game ? [] : lastLinesBeforeRef.current,
           openingName: opening ? `${opening.eco}: ${opening.name}` : openingName,
           ecoCode: opening?.eco,
           isEvaluating: !isInstant,
         };
 
-        const isGameEnded = g.isGameOver();
+        const isGameEnded = g960 ? g960.isGameOver() : g.isGameOver();
         setFen(fenAfter);
-        setLastMove({ from: moved.from, to: moved.to });
+        setLastMove({ from: appliedFrom, to: appliedTo });
         setViewedPly(ply);
         setDrawMessage(fallbackNotice);
 
@@ -892,7 +978,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
           return next;
         });
 
-        if (!isGameEnded) {
+        if (!isGameEnded && !isChess960Game) {
           // Separate analysis Worker runs in parallel — never blocks ponder or next move!
           evaluateMoveAsync(
             sessionId,
@@ -901,7 +987,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
             fenAfter,
             newRecord.uci,
             newRecord.san,
-            moved.color,
+            appliedColor,
             Boolean(opening)
           );
           if (!options?.skipAutoPonder && !fallbackNotice) {
@@ -915,7 +1001,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
           ply,
           uci: newRecord.uci,
           san: newRecord.san,
-          color: moved.color,
+          color: appliedColor,
           isBook: Boolean(opening),
           pvUci: botRes.pvUci,
         };
@@ -973,12 +1059,25 @@ export const PlayMode: React.FC<PlayModeProps> = ({
       onBotLevelChange(botLevel);
     }
 
-    if (customFenToUse) {
+    if (isChess960Mode) {
+      const start960 = fischerSetup.fen;
+      chess960GameRef.current = new Chess960Game(start960);
+      customStartFenRef.current = start960;
+      setStartFen(start960);
+      setIsActiveChess960(true);
+      setOpeningName(`Шахматы 960 #${fischerSetup.positionNumber}`);
+      gameRef.current = new Chess();
+    } else if (customFenToUse) {
+      chess960GameRef.current = null;
+      setIsActiveChess960(false);
       customStartFenRef.current = customFenToUse;
       setStartFen(customFenToUse);
       gameRef.current = new Chess(customFenToUse);
       gameRef.current.header('Event', 'Партия с позиции');
+      setOpeningName(undefined);
     } else {
+      chess960GameRef.current = null;
+      setIsActiveChess960(false);
       customStartFenRef.current = null;
       setStartFen(STANDARD_START_FEN);
       gameRef.current = new Chess();
@@ -987,6 +1086,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
         gameRef.current.header('White', 'Белые');
         gameRef.current.header('Black', 'Чёрные');
       }
+      setOpeningName(undefined);
     }
 
     lastLinesBeforeRef.current = [];
@@ -994,11 +1094,10 @@ export const PlayMode: React.FC<PlayModeProps> = ({
 
     setPlayerColor(assigned);
     setOrientation(assigned);
-    setFen(gameRef.current.fen());
+    setFen(chess960GameRef.current ? chess960GameRef.current.fen() : gameRef.current.fen());
     setMoves([]);
     setViewedPly(null);
     setLastMove(null);
-    setOpeningName(undefined);
     setResultText('');
     setResultReason('');
     setDrawMessage('');
@@ -1015,18 +1114,74 @@ export const PlayMode: React.FC<PlayModeProps> = ({
     setPhase('playing');
 
     if (!isLocal) {
-      void stockfishEngine.newGame().catch(() => {});
+      void stockfishEngine.newGame({ isChess960: isChess960Mode }).catch(() => {});
 
-      if (gameRef.current.turn() !== assigned) {
+      const firstTurn = chess960GameRef.current ? chess960GameRef.current.turn() : gameRef.current.turn();
+      if (firstTurn !== assigned) {
         void makeBotMove(sessionId, botLevel);
       }
     }
   };
 
   const handleUserMove = ({ from, to, promotion }: { from: string; to: string; promotion?: string }): boolean => {
+    const active960 = chess960GameRef.current;
     // Allow live move on initial board in mobile setup phase -> starts clockless game immediately
-    const startingFromSetup = phase === 'setup' && isMobile && !isPositionMode;
+    const startingFromSetup = phase === 'setup' && isMobile && !isPositionMode && !isChess960Mode;
     if (!startingFromSetup && (phase !== 'playing' || (!isLocal && botThinking))) return false;
+
+    if (!startingFromSetup && active960) {
+      if (!isLocal && active960.turn() !== playerColor) return false;
+      const moved960 = active960.move({ from, to, promotion });
+      if (!moved960) return false;
+
+      clearPremove();
+      clearFlipTimer();
+
+      if (timeControl.incrementSeconds > 0) {
+        if (moved960.color === 'w') setWhiteTime((t) => t + timeControl.incrementSeconds);
+        else setBlackTime((t) => t + timeControl.incrementSeconds);
+      }
+
+      const ply = active960.historyLength();
+      playMoveSound(moved960.san, moved960.captured, moved960.isCastle, Boolean(moved960.promotion));
+
+      const newRecord: AnalyzedMove = {
+        ply,
+        moveNumber: Math.ceil(ply / 2),
+        color: moved960.color,
+        san: moved960.san,
+        uci: moved960.uci,
+        from: moved960.from,
+        to: moved960.to,
+        fenBefore: moved960.fenBefore,
+        fenAfter: moved960.fenAfter,
+        classification: 'good',
+        evalBefore: { cp: 0, mate: null },
+        evalAfter: { cp: 0, mate: null },
+        winProbBefore: 50,
+        winProbAfter: 50,
+        winProbLoss: 0,
+        bestLinesBefore: [],
+        openingName: `Шахматы 960 #${fischerSetup.positionNumber}`,
+        isEvaluating: false,
+      };
+
+      setFen(moved960.fenAfter);
+      setLastMove({ from: moved960.from, to: moved960.to });
+      setViewedPly(ply);
+      setDrawMessage('');
+      setDrawConfirm(false);
+      setResignConfirm(false);
+      setExplainError('');
+
+      const nextMoves = [...moves, newRecord];
+      setMoves(nextMoves);
+
+      if (!checkGameOver(nextMoves, newRecord.openingName)) {
+        void makeBotMove(gameSessionIdRef.current, botLevel, newRecord.uci);
+      }
+      return true;
+    }
 
     const g = startingFromSetup ? new Chess() : gameRef.current;
     if (!startingFromSetup && !isLocal && g.turn() !== playerColor) return false;
@@ -1050,6 +1205,8 @@ export const PlayMode: React.FC<PlayModeProps> = ({
       sessionId = ++gameSessionIdRef.current;
       gameRecordIdRef.current = `g_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       savedEndRef.current = false;
+      chess960GameRef.current = null;
+      setIsActiveChess960(false);
       customStartFenRef.current = null;
       setStartFen(STANDARD_START_FEN);
       gameRef.current = g;
@@ -1082,7 +1239,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
       setBotThinking(false);
       setPhase('playing');
       if (!isLocal) {
-        void stockfishEngine.newGame().catch(() => {});
+        void stockfishEngine.newGame({ isChess960: false }).catch(() => {});
       }
     } else if (timeControl.incrementSeconds > 0) {
       if (moved.color === 'w') setWhiteTime((t) => t + timeControl.incrementSeconds);
@@ -1176,14 +1333,34 @@ export const PlayMode: React.FC<PlayModeProps> = ({
   useEffect(() => {
     if (isLocal || phase !== 'playing' || botThinking) return;
     if (!premoveRef.current) return;
+    const g960 = chess960GameRef.current;
     const g = gameRef.current;
-    if (g.isGameOver() || g.turn() !== playerColor) return;
+    if (g960 ? g960.isGameOver() || g960.turn() !== playerColor : g.isGameOver() || g.turn() !== playerColor) {
+      return;
+    }
 
     const queued = premoveRef.current;
     clearPremove();
     if (!premoveEnabledRef.current) return;
 
     try {
+      if (g960) {
+        const piece = g960.getPiece(queued.from);
+        const isPromo =
+          piece?.type === 'p' &&
+          ((playerColor === 'w' && queued.to[1] === '8') ||
+            (playerColor === 'b' && queued.to[1] === '1'));
+        const promo = isPromo ? 'q' : undefined;
+        if (!isChess960MoveLegal(g960.fen(), { from: queued.from, to: queued.to, promotion: promo })) {
+          return;
+        }
+        executePremoveRef.current?.({
+          from: queued.from,
+          to: queued.to,
+          promotion: promo,
+        });
+        return;
+      }
       const check = new Chess(g.fen());
       const piece = check.get(queued.from as 'a1');
       const isPromo =
@@ -1213,6 +1390,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
 
     clearPremove();
     clearFlipTimer();
+    const g960 = chess960GameRef.current;
     const g = gameRef.current;
 
     if (isLocal) {
@@ -1237,6 +1415,27 @@ export const PlayMode: React.FC<PlayModeProps> = ({
     stockfishEngine.stopPonder();
     stockfishEngine.clearQueue();
     analysisEngine.cancelAll();
+
+    if (g960) {
+      if (g960.turn() === playerColor && moves.length >= 2) {
+        g960.undo();
+        g960.undo();
+        setMoves((prev) => prev.slice(0, -2));
+      } else if (g960.turn() !== playerColor && moves.length >= 1) {
+        g960.undo();
+        setMoves((prev) => prev.slice(0, -1));
+      } else {
+        return;
+      }
+      const hist960 = g960.historyVerbose();
+      const last960 = hist960.at(-1);
+      setFen(g960.fen());
+      setLastMove(last960 ? { from: last960.from, to: last960.to } : null);
+      setViewedPly(hist960.length > 0 ? hist960.length : null);
+      lastLinesBeforeRef.current = [];
+      setDrawMessage('Ход отменён');
+      return;
+    }
 
     // Undo bot move + player move so it's player's turn again
     if (g.turn() === playerColor && moves.length >= 2) {
@@ -1272,6 +1471,14 @@ export const PlayMode: React.FC<PlayModeProps> = ({
       return;
     }
     if (botThinking) return;
+    if (chess960GameRef.current) {
+      if (moves.length < 8) {
+        setDrawMessage('Рано предлагать ничью — сыграйте ещё несколько ходов.');
+        return;
+      }
+      setDrawMessage('Бот отклонил ничью — продолжите партию.');
+      return;
+    }
     setDrawMessage('Бот оценивает предложение ничьей…');
     try {
       const res = await analysisEngine.analyzePosition(gameRef.current.fen(), {
@@ -1338,7 +1545,9 @@ export const PlayMode: React.FC<PlayModeProps> = ({
       : activeViewedMove
       ? activeViewedMove.fenAfter
       : fen;
-  const liveLastHistory = gameRef.current.history({ verbose: true }).at(-1);
+  const liveLastHistory = chess960GameRef.current
+    ? chess960GameRef.current.historyVerbose().at(-1)
+    : gameRef.current.history({ verbose: true }).at(-1);
   const displayedLastMove =
     effectivePly === 0
       ? null
@@ -1502,12 +1711,13 @@ export const PlayMode: React.FC<PlayModeProps> = ({
     <div
       role="tablist"
       aria-label="Режим игры"
-      className={`grid grid-cols-3 gap-1 rounded-[8px] bg-[#262421] border border-[#3C3A37] p-1`}
+      className="grid grid-cols-2 gap-1 rounded-[8px] bg-[#262421] border border-[#3C3A37] p-1"
     >
       {([
         { id: 'bot', label: 'С ботом', icon: Bot },
         { id: 'local', label: 'Вдвоём', icon: Users },
         { id: 'position', label: 'С позиции', icon: LayoutGrid },
+        { id: 'chess960', label: 'Шахматы 960', icon: Dices },
       ] as const).map((opt) => {
         const Icon = opt.icon;
         const active = playOpponent === opt.id;
@@ -1522,8 +1732,8 @@ export const PlayMode: React.FC<PlayModeProps> = ({
               setPlayOpponent(opt.id);
               setPositionStartError('');
             }}
-            className={`flex items-center justify-center gap-1 rounded-[6px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
-              compact ? 'h-[35px] px-1 text-[11.5px]' : 'h-[38px] px-1.5 text-[12px]'
+            className={`flex items-center justify-center gap-1.5 rounded-[6px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
+              compact ? 'h-[34px] px-1.5 text-[11.5px]' : 'h-[36px] px-2 text-[12px]'
             } ${
               active
                 ? 'bg-[#81B64C] text-[#FFFFFF]'
@@ -1538,7 +1748,14 @@ export const PlayMode: React.FC<PlayModeProps> = ({
     </div>
   );
 
-  const currentTurnColor: PieceColor = gameRef.current.turn();
+  const rerollChess960 = () => {
+    chessSounds.uiClick();
+    setFischerSetup(generateChess960Start());
+  };
+
+  const currentTurnColor: PieceColor = chess960GameRef.current
+    ? chess960GameRef.current.turn()
+    : gameRef.current.turn();
   const localTurnText = currentTurnColor === 'w' ? 'Ход белых' : 'Ход чёрных';
   const blindfoldActive = !isLocal && blindfoldMode && phase === 'playing';
   const blindfoldHidden = blindfoldActive && !peekActive;
@@ -1904,13 +2121,14 @@ export const PlayMode: React.FC<PlayModeProps> = ({
 
             {/* Live square board (touching & moving a White piece starts a clockless game) */}
             <InteractiveBoard
-              boardId="play-board-setup"
-              fen={startFen}
+              boardId={isChess960Mode ? 'play-board-setup-960' : 'play-board-setup'}
+              fen={isChess960Mode ? fischerSetup.fen : startFen}
               orientation="w"
               size={boardSize}
               lastMove={null}
-              canMoveColor="w"
-              onUserMove={handleUserMove}
+              isChess960={isChess960Mode}
+              canMoveColor={isChess960Mode ? 'none' : 'w'}
+              onUserMove={isChess960Mode ? undefined : handleUserMove}
             />
 
             {/* Player bar below live board */}
@@ -1938,6 +2156,27 @@ export const PlayMode: React.FC<PlayModeProps> = ({
             {/* Compact quick-select panel directly below board */}
             <div style={{ width: `${boardSize}px` }} className="shrink-0 space-y-2">
               {renderOpponentSwitcher(true)}
+              {isChess960Mode && (
+                <div className="flex items-center justify-between gap-2 rounded-[8px] bg-[#262421] border border-[#3C3A37] px-2.5 py-1.5">
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-bold text-[#FFFFFF] truncate">
+                      Позиция #{fischerSetup.positionNumber} ·{' '}
+                      <span className="font-mono text-[#81B64C]">{fischerSetup.whiteBackRank}</span>
+                    </div>
+                    <div className="text-[10px] text-[#9A9690] truncate">
+                      Рокировка: король на свою ладью
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={rerollChess960}
+                    className="btn-chess-secondary shrink-0 inline-flex items-center gap-1 rounded-[6px] px-2.5 h-[30px] text-[11.5px] font-bold cursor-pointer"
+                  >
+                    <Dices className="w-3.5 h-3.5" strokeWidth={1.8} />
+                    Перемешать
+                  </button>
+                </div>
+              )}
               {/* Time control horizontal chips */}
               <div className="flex gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
                 {TIME_CONTROLS.map((tc) => {
@@ -2154,6 +2393,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
               classificationSquare={isLocal ? null : activeViewedMove?.to ?? null}
               classificationPending={isLocal ? false : Boolean(activeViewedMove?.isEvaluating)}
               isDrawPosition={phase === 'ended' && isViewingLatest && resultText === '1/2-1/2'}
+              isChess960={isActiveChess960}
               canMoveColor={
                 phase === 'playing' && isViewingLatest && (isLocal || !botThinking)
                   ? isLocal
@@ -2247,18 +2487,20 @@ export const PlayMode: React.FC<PlayModeProps> = ({
                       {resultText}
                     </div>
                     <p className="text-[14px] text-[#BABABA]">{resultReason}</p>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMobileSheetOpen(false);
-                          handleOpenReviewClick();
-                        }}
-                        className="btn-chess-primary flex min-h-[48px] items-center justify-center gap-1.5 rounded-[8px] font-bold text-[14px] px-3 cursor-pointer"
-                      >
-                        <BarChart3 className="w-4 h-4" strokeWidth={1.75} />
-                        Разбор
-                      </button>
+                    <div className={`grid ${isActiveChess960 ? 'grid-cols-1' : 'grid-cols-2'} gap-2`}>
+                      {!isActiveChess960 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMobileSheetOpen(false);
+                            handleOpenReviewClick();
+                          }}
+                          className="btn-chess-primary flex min-h-[48px] items-center justify-center gap-1.5 rounded-[8px] font-bold text-[14px] px-3 cursor-pointer"
+                        >
+                          <BarChart3 className="w-4 h-4" strokeWidth={1.75} />
+                          Разбор
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => {
@@ -2273,7 +2515,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
                   </div>
                 )}
 
-                {!isLocal && activeViewedMove && (
+                {!isLocal && !isActiveChess960 && activeViewedMove && (
                   <ClassificationCard
                     moveSan={activeViewedMove.san}
                     classification={activeViewedMove.classification}
@@ -2549,6 +2791,8 @@ export const PlayMode: React.FC<PlayModeProps> = ({
           open={gameOverModalOpen && phase === 'ended'}
           onClose={() => setGameOverModalOpen(false)}
           isLocal={isLocal}
+          isChess960={isActiveChess960}
+          hideReview={isActiveChess960}
           isCheckmate={gameOverIsCheckmate}
           result={resultText}
           resultReason={resultReason}
@@ -2604,15 +2848,22 @@ export const PlayMode: React.FC<PlayModeProps> = ({
             {renderPlayerBar(topColor)}
 
             <InteractiveBoard
-              boardId="play-board"
-              fen={displayedFen}
-              orientation={orientation}
+              boardId={phase === 'setup' && isChess960Mode ? 'play-board-setup-960' : 'play-board'}
+              fen={phase === 'setup' && isChess960Mode ? fischerSetup.fen : displayedFen}
+              orientation={phase === 'setup' && isChess960Mode ? 'w' : orientation}
               size={boardSize}
-              lastMove={displayedLastMove}
-              lastMoveClassification={isLocal ? null : activeViewedMove?.classification ?? null}
-              classificationSquare={isLocal ? null : activeViewedMove?.to ?? null}
-              classificationPending={isLocal ? false : Boolean(activeViewedMove?.isEvaluating)}
+              lastMove={phase === 'setup' && isChess960Mode ? null : displayedLastMove}
+              lastMoveClassification={
+                isLocal || isActiveChess960 ? null : activeViewedMove?.classification ?? null
+              }
+              classificationSquare={
+                isLocal || isActiveChess960 ? null : activeViewedMove?.to ?? null
+              }
+              classificationPending={
+                isLocal || isActiveChess960 ? false : Boolean(activeViewedMove?.isEvaluating)
+              }
               isDrawPosition={phase === 'ended' && isViewingLatest && resultText === '1/2-1/2'}
+              isChess960={phase === 'setup' ? isChess960Mode : isActiveChess960}
               canMoveColor={
                 phase === 'playing' && isViewingLatest && (isLocal || !botThinking)
                   ? isLocal
@@ -2665,11 +2916,40 @@ export const PlayMode: React.FC<PlayModeProps> = ({
                       ? 'Два игрока на одном устройстве без подсказок движка.'
                       : isPositionMode
                       ? 'Расставьте фигуры или вставьте FEN и сыграйте со Stockfish.'
+                      : isChess960Mode
+                      ? 'Случайная расстановка Фишера с полной поддержкой рокировки 960.'
                       : 'Игра со Stockfish — настройте уровень, цвет и время.'}
                   </p>
                 </div>
                 {renderOpponentSwitcher(false)}
               </div>
+
+              {isChess960Mode && (
+                <div className="kn-subcard p-3 space-y-2 shrink-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[13px] font-bold text-[#FFFFFF]">
+                        Позиция #{fischerSetup.positionNumber}
+                      </div>
+                      <div className="font-mono text-[12px] text-[#81B64C] tracking-wider">
+                        {fischerSetup.whiteBackRank}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={rerollChess960}
+                      className="btn-chess-secondary shrink-0 inline-flex items-center gap-1.5 rounded-[7px] px-3 h-[34px] text-[12px] font-bold cursor-pointer"
+                    >
+                      <Dices className="w-4 h-4" strokeWidth={1.85} />
+                      Перемешать
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-[#9A9690] leading-snug">
+                    Слоны на разноцветных полях, король между ладьями, у чёрных зеркально.
+                    Для рокировки переведите короля на свою ладью.
+                  </p>
+                </div>
+              )}
 
               {isPositionMode && (
                 <div className="pb-3 border-b border-[#3C3A37] shrink-0">
@@ -2801,7 +3081,11 @@ export const PlayMode: React.FC<PlayModeProps> = ({
                 }`}
               >
                 <Play className="w-5 h-5 fill-current" strokeWidth={1.75} />
-                {isPositionMode ? 'Играть с позиции' : 'Играть'}
+                {isPositionMode
+                  ? 'Играть с позиции'
+                  : isChess960Mode
+                  ? 'Играть в 960'
+                  : 'Играть'}
               </button>
             </>
           ) : (
@@ -2809,7 +3093,12 @@ export const PlayMode: React.FC<PlayModeProps> = ({
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#3C3A37] shrink-0">
                 <div className="min-w-0">
                   <h2 className="text-[14px] font-bold text-[#FFFFFF] truncate">
-                    {openingName || (isLocal ? 'Партия вдвоём' : 'Партия со Stockfish')}
+                    {openingName ||
+                      (isLocal
+                        ? 'Партия вдвоём'
+                        : isActiveChess960
+                        ? `Шахматы 960 #${fischerSetup.positionNumber}`
+                        : 'Партия со Stockfish')}
                   </h2>
                   <p className="text-[11.5px] text-[#BABABA] tabular-nums flex items-center gap-1.5 mt-0.5">
                     {phase === 'ended' ? (
@@ -2850,6 +3139,12 @@ export const PlayMode: React.FC<PlayModeProps> = ({
                 </button>
               </div>
 
+              {isActiveChess960 && phase === 'playing' && (
+                <div className="rounded-[6px] bg-[#262421] border border-[#3C3A37] px-2.5 py-1.5 text-[11px] text-[#BABABA] shrink-0">
+                  Шахматы 960 · Рокировка: переведите короля на свою ладью.
+                </div>
+              )}
+
               {/* Blindfold status & 3s peek button (bot mode only) */}
               {blindfoldActive && renderBlindfoldBar(false)}
 
@@ -2860,15 +3155,17 @@ export const PlayMode: React.FC<PlayModeProps> = ({
                     {resultText}
                   </div>
                   <p className="text-xs text-[#BABABA]">{resultReason}</p>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-0.5">
-                    <button
-                      type="button"
-                      onClick={handleOpenReviewClick}
-                      className="btn-chess-primary flex items-center justify-center gap-1.5 rounded-[6px] font-bold text-xs py-2 px-3 whitespace-nowrap cursor-pointer"
-                    >
-                      <BarChart3 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                      Разбор
-                    </button>
+                  <div className={`grid grid-cols-1 ${isActiveChess960 ? '' : 'sm:grid-cols-2'} gap-1.5 pt-0.5`}>
+                    {!isActiveChess960 && (
+                      <button
+                        type="button"
+                        onClick={handleOpenReviewClick}
+                        className="btn-chess-primary flex items-center justify-center gap-1.5 rounded-[6px] font-bold text-xs py-2 px-3 whitespace-nowrap cursor-pointer"
+                      >
+                        <BarChart3 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        Разбор
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setPhase('setup')}
@@ -2881,7 +3178,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
               )}
 
               {/* Classification card (bot mode only) */}
-              {!isLocal && activeViewedMove && (
+              {!isLocal && !isActiveChess960 && activeViewedMove && (
                 <div className="shrink-0">
                   <ClassificationCard
                     moveSan={activeViewedMove.san}
@@ -3019,6 +3316,8 @@ export const PlayMode: React.FC<PlayModeProps> = ({
         open={gameOverModalOpen && phase === 'ended'}
         onClose={() => setGameOverModalOpen(false)}
         isLocal={isLocal}
+        isChess960={isActiveChess960}
+        hideReview={isActiveChess960}
         isCheckmate={gameOverIsCheckmate}
         result={resultText}
         resultReason={resultReason}
