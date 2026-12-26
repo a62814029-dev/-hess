@@ -145,7 +145,7 @@ body {
 }
 
 .animate-view-enter {
-  animation: viewEnter 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: viewEnter 180ms cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
 /* Custom subtle scrollbars for dark chess sidebar */
@@ -322,7 +322,7 @@ body {
 }
 
 .animate-study-fade-up {
-  animation: studyFadeUp 200ms ease-out both;
+  animation: studyFadeUp 200ms ease-out backwards;
 }
 
 @keyframes flameFlicker {
