@@ -4,7 +4,7 @@ import {
   BookOpen,
   Compass,
   Crosshair,
-  Flame,
+  Home,
   MoreHorizontal,
   Puzzle,
   Settings,
@@ -12,7 +12,6 @@ import {
   TrendingUp,
   Volume2,
   VolumeX,
-  X,
 } from 'lucide-react';
 import type { AppMode, BoardThemeId, PieceColor, UserProgressStore } from './types/chess';
 import {
@@ -34,17 +33,37 @@ import { KnightlyLogo } from './components/KnightlyLogo';
 import { GameReviewMode, type ReviewSessionInput } from './components/GameReviewMode';
 import { DebugPanel } from './components/DebugPanel';
 import { SettingsModal } from './components/SettingsModal';
-import { KnSwitch } from './components/ui/Primitives';
+import { MobileHomeScreen } from './components/MobileHomeScreen';
+import { MobileMoreScreen } from './components/MobileMoreScreen';
+import { MobileSettingsScreen } from './components/MobileSettingsScreen';
 import { BoardSettingsProvider } from './contexts/BoardSettingsContext';
-import { useIsMobileViewport } from './hooks/useIsMobileViewport';
+import { MOBILE_BREAKPOINT_PX, useIsMobileViewport } from './hooks/useIsMobileViewport';
+
+const VALID_APP_MODES = new Set<AppMode>([
+  'home',
+  'study',
+  'play',
+  'puzzles',
+  'coach',
+  'review',
+  'stats',
+  'coords',
+  'more',
+  'settings',
+]);
+
+function isValidAppMode(value: unknown): value is AppMode {
+  return typeof value === 'string' && VALID_APP_MODES.has(value as AppMode);
+}
 
 export default function App() {
-  // Open directly on Играть — no landing hero page
-  const [mode, setMode] = useState<AppMode>('play');
+  // Mobile (<768px) opens on Home; desktop opens directly on Играть
+  const [mode, setMode] = useState<AppMode>(() =>
+    typeof window !== 'undefined' && window.innerWidth < MOBILE_BREAKPOINT_PX ? 'home' : 'play'
+  );
   const [progress, setProgress] = useState<UserProgressStore>(() => loadProgressStore());
   const [reviewSession, setReviewSession] = useState<ReviewSessionInput | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
   const [studyLessonLocked, setStudyLessonLocked] = useState(false);
   const { isMobile } = useIsMobileViewport();
   const mainRef = useRef<HTMLElement | null>(null);
@@ -58,17 +77,80 @@ export default function App() {
     chessSounds.setEnabled(progress.soundEnabled);
   }, [progress.soundEnabled]);
 
+  const mobileHistoryRef = useRef<AppMode[]>([mode]);
+  const modeRef = useRef<AppMode>(mode);
+  const isMobileRef = useRef<boolean>(isMobile);
+
   useEffect(() => {
-    if (!settingsOpen && !moreOpen) return;
+    modeRef.current = mode;
+  }, [mode]);
+
+  useEffect(() => {
+    isMobileRef.current = isMobile;
+  }, [isMobile]);
+
+  useEffect(() => {
+    if (!isMobile) return;
+    if (!isValidAppMode(window.history.state?.knightlyMobileMode)) {
+      window.history.replaceState({ knightlyMobileMode: modeRef.current }, '');
+    }
+    const onPopState = (event: PopStateEvent) => {
+      if (!isMobileRef.current) return;
+      const stateMode = event.state?.knightlyMobileMode;
+      if (isValidAppMode(stateMode)) {
+        const stack = mobileHistoryRef.current;
+        if (stack.length > 1 && stack[stack.length - 2] === stateMode) {
+          stack.pop();
+        } else if (stack[stack.length - 1] !== stateMode) {
+          stack.push(stateMode);
+        }
+        setMode(stateMode);
+        return;
+      }
+      if (mobileHistoryRef.current.length > 1) {
+        mobileHistoryRef.current.pop();
+        setMode(mobileHistoryRef.current[mobileHistoryRef.current.length - 1]);
+      } else {
+        setMode('home');
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [isMobile]);
+
+  const navigateMode = useCallback((nextMode: AppMode) => {
+    if (nextMode === modeRef.current) return;
+    if (isMobileRef.current) {
+      mobileHistoryRef.current.push(nextMode);
+      window.history.pushState({ knightlyMobileMode: nextMode }, '');
+    }
+    setMode(nextMode);
+  }, []);
+
+  const goBackMobile = useCallback(() => {
+    if (mobileHistoryRef.current.length > 1 && window.history.state?.knightlyMobileMode) {
+      window.history.back();
+      return;
+    }
+    if (mobileHistoryRef.current.length > 1) {
+      mobileHistoryRef.current.pop();
+      setMode(mobileHistoryRef.current[mobileHistoryRef.current.length - 1]);
+      return;
+    }
+    mobileHistoryRef.current = ['home'];
+    setMode('home');
+  }, []);
+
+  useEffect(() => {
+    if (!settingsOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setSettingsOpen(false);
-        setMoreOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [settingsOpen, moreOpen]);
+  }, [settingsOpen]);
 
   const toggleSound = () => {
     setProgress((prev) => {
@@ -238,14 +320,20 @@ export default function App() {
     []
   );
 
-  const handleOpenReview = useCallback((payload: ReviewSessionInput) => {
-    setReviewSession(payload);
-    setMode('review');
-  }, []);
+  const handleOpenReview = useCallback(
+    (payload: ReviewSessionInput) => {
+      setReviewSession(payload);
+      navigateMode('review');
+    },
+    [navigateMode]
+  );
 
-  const handleSwitchMode = useCallback((nextMode: 'play' | 'study' | 'coach') => {
-    setMode(nextMode);
-  }, []);
+  const handleSwitchMode = useCallback(
+    (nextMode: 'play' | 'study' | 'coach') => {
+      navigateMode(nextMode);
+    },
+    [navigateMode]
+  );
 
   const sidebarItems: Array<{
     id: 'play' | 'study' | 'puzzles' | 'coords' | 'coach' | 'review' | 'stats';
@@ -261,13 +349,36 @@ export default function App() {
     { id: 'stats', label: 'Статистика', icon: TrendingUp },
   ];
 
+  const isFullScreenMobileView =
+    isMobile && (mode === 'home' || mode === 'more' || mode === 'settings');
+
   const isViewportLocked =
     mode === 'play' ||
     mode === 'puzzles' ||
     mode === 'coords' ||
     mode === 'coach' ||
     mode === 'review' ||
+    isFullScreenMobileView ||
     (mode === 'study' && studyLessonLocked);
+
+  const mobileBottomNavItems: Array<{
+    id: 'home' | 'puzzles' | 'study' | 'review' | 'more';
+    label: string;
+    icon: React.FC<{ className?: string; strokeWidth?: number }>;
+  }> = [
+    { id: 'home', label: 'Главная', icon: Home },
+    { id: 'puzzles', label: 'Задачи', icon: Puzzle },
+    { id: 'study', label: 'Учёба', icon: BookOpen },
+    { id: 'review', label: 'Разбор', icon: BarChart3 },
+    { id: 'more', label: 'Ещё', icon: MoreHorizontal },
+  ];
+
+  const isMoreSectionMode =
+    mode === 'more' ||
+    mode === 'settings' ||
+    mode === 'coach' ||
+    mode === 'coords' ||
+    mode === 'stats';
 
   return (
     <BoardSettingsProvider
@@ -308,7 +419,10 @@ export default function App() {
           <nav className="flex flex-col gap-1 px-2.5 pt-2 flex-1">
             {sidebarItems.map((item) => {
               const Icon = item.icon;
-              const active = mode === item.id || (item.id === 'play' && mode === 'home');
+              const active =
+                mode === item.id ||
+                (item.id === 'play' &&
+                  (mode === 'home' || mode === 'more' || mode === 'settings'));
               return (
                 <button
                   key={item.id}
@@ -346,9 +460,9 @@ export default function App() {
         </aside>
 
         {/* Mobile thin 48px top bar on Играть screen */}
-        {isMobile && (mode === 'play' || mode === 'home') && (
+        {isMobile && mode === 'play' && (
           <header className="flex items-center justify-between px-3 h-[48px] bg-[#262421] border-b border-[#3C3A37] shrink-0">
-            <KnightlyLogo className="h-[26px] w-auto" />
+            <KnightlyLogo className="h-[24px] w-auto" />
             <div className="flex items-center gap-1">
               <button
                 type="button"
@@ -364,7 +478,7 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => setSettingsOpen(true)}
+                onClick={() => navigateMode('settings')}
                 aria-label="Настройки"
                 className="flex h-[40px] w-[40px] items-center justify-center rounded-[8px] text-[#BABABA] hover:text-[#FFFFFF] active:bg-[#312E2B] transition-transform duration-150 active:scale-[0.95] cursor-pointer"
               >
@@ -408,9 +522,11 @@ export default function App() {
           ref={mainRef}
           className={
             isMobile
-              ? `flex-1 w-full min-w-0 min-h-0 px-2 pt-1 pb-[calc(56px+env(safe-area-inset-bottom))] ${
-                  isViewportLocked ? 'overflow-hidden' : 'overflow-y-auto overscroll-contain'
-                }`
+              ? isFullScreenMobileView
+                ? 'flex-1 w-full min-w-0 min-h-0 overflow-hidden'
+                : `flex-1 w-full min-w-0 min-h-0 px-2 pt-1 pb-[calc(56px+env(safe-area-inset-bottom))] ${
+                    isViewportLocked ? 'overflow-hidden' : 'overflow-y-auto overscroll-contain'
+                  }`
               : `flex-1 w-full min-w-0 px-2.5 sm:px-4 pb-[68px] lg:pb-3 ${
                   isViewportLocked
                     ? 'py-2 lg:py-2.5 min-h-0 lg:h-full lg:overflow-hidden'
@@ -421,9 +537,52 @@ export default function App() {
           }
         >
           <div
-            key={mode === 'home' ? 'play' : mode}
+            key={!isMobile && (mode === 'home' || mode === 'more' || mode === 'settings') ? 'play' : mode}
             className={`animate-view-enter ${isViewportLocked ? 'h-full min-h-0' : ''}`}
           >
+            {isMobile && mode === 'home' && (
+              <MobileHomeScreen
+                progress={progress}
+                onStartPlay={() => navigateMode('play')}
+                onPlayRecommendedBot={(botLevel) => {
+                  handleBotLevelChange(botLevel);
+                  navigateMode('play');
+                }}
+                onOpenPuzzles={() => navigateMode('puzzles')}
+                onOpenStats={() => navigateMode('stats')}
+                onOpenReview={() => navigateMode('review')}
+              />
+            )}
+
+            {isMobile && mode === 'more' && (
+              <MobileMoreScreen
+                activeMode={mode}
+                onNavigate={(nextMode) => navigateMode(nextMode)}
+                onOpenSettings={() => navigateMode('settings')}
+              />
+            )}
+
+            {isMobile && mode === 'settings' && (
+              <MobileSettingsScreen
+                progress={progress}
+                onBack={goBackMobile}
+                onSetHighlightLastMove={setHighlightLastMove}
+                onSetShowCoordinates={setShowCoordinates}
+                onSetBoardTheme={setBoardTheme}
+                onToggleSound={toggleSound}
+                onSetPonderEnabled={setPonderEnabled}
+                onSetPremoveEnabled={setPremoveEnabled}
+                onSetPreferredBotLevel={handleBotLevelChange}
+                onSetUnlockAllLessons={setUnlockAllLessons}
+                onSetMascotEnabled={setMascotEnabled}
+                onSetPlayerDisplayName={setPlayerDisplayName}
+                onResetStudyOnboarding={() => {
+                  setStudyOnboardingDone(false);
+                  navigateMode('study');
+                }}
+              />
+            )}
+
             {mode === 'study' && (
               <StudyMode
                 mainRef={mainRef}
@@ -437,7 +596,7 @@ export default function App() {
               />
             )}
 
-            {(mode === 'play' || mode === 'home') && (
+            {(mode === 'play' || (!isMobile && (mode === 'home' || mode === 'more' || mode === 'settings'))) && (
               <PlayMode
                 initialBotLevel={progress.preferredBotLevel}
                 ponderEnabled={progress.ponderEnabled}
@@ -466,58 +625,37 @@ export default function App() {
             {mode === 'stats' && progress.ratingStats && (
               <StatsMode
                 ratingStats={progress.ratingStats}
-                onStartPlay={() => setMode('play')}
-                onOpenPuzzles={() => setMode('puzzles')}
+                onStartPlay={() => navigateMode('play')}
+                onOpenPuzzles={() => navigateMode('puzzles')}
               />
             )}
           </div>
         </main>
 
-        {/* Bottom navigation bar: 5 tabs on mobile (<=768px), 5 tabs on tablet (769..1023px) */}
+        {/* Bottom navigation bar: 5 tabs on mobile (<768px), 7 tabs on tablet (768..1023px) */}
         {isMobile ? (
           <nav
             aria-label="Мобильная навигация"
             className="fixed bottom-0 inset-x-0 z-40 grid grid-cols-5 h-[calc(56px+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] bg-[#262421] border-t border-[#3C3A37] shadow-[0_-2px_10px_rgba(0,0,0,0.3)]"
           >
-            {sidebarItems
-              .filter((item) => item.id !== 'puzzles' && item.id !== 'stats' && item.id !== 'coords')
-              .map((item) => {
-                const Icon = item.icon;
-                const active = mode === item.id && !moreOpen;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setMoreOpen(false);
-                      setMode(item.id);
-                    }}
-                    className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-[color,transform,opacity] duration-200 active:scale-[0.97] cursor-pointer ${
-                      active ? 'text-[#81B64C] bg-[#312E2B]/55' : 'text-[#BABABA]'
-                    }`}
-                  >
-                    <Icon className="w-[22px] h-[22px]" strokeWidth={active ? 2.1 : 1.75} />
-                    <span className="truncate max-w-full px-0.5">{item.label}</span>
-                  </button>
-                );
-              })}
-            <button
-              type="button"
-              onClick={() => setMoreOpen((v) => !v)}
-              className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-[color,transform,opacity] duration-200 active:scale-[0.97] cursor-pointer ${
-                moreOpen || mode === 'puzzles' || mode === 'stats' || mode === 'coords'
-                  ? 'text-[#81B64C] bg-[#312E2B]/55'
-                  : 'text-[#BABABA]'
-              }`}
-            >
-              <MoreHorizontal
-                className="w-[22px] h-[22px]"
-                strokeWidth={
-                  moreOpen || mode === 'puzzles' || mode === 'stats' || mode === 'coords' ? 2.1 : 1.75
-                }
-              />
-              <span>Ещё</span>
-            </button>
+            {mobileBottomNavItems.map((item) => {
+              const Icon = item.icon;
+              const active =
+                item.id === 'more' ? isMoreSectionMode : mode === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => navigateMode(item.id)}
+                  className={`flex min-h-[48px] min-w-0 flex-col items-center justify-center gap-0.5 text-[10.5px] font-bold transition-[color,transform,opacity] duration-150 active:scale-[0.96] cursor-pointer ${
+                    active ? 'text-[#81B64C] bg-[#312E2B]/55' : 'text-[#BABABA]'
+                  }`}
+                >
+                  <Icon className="w-[21px] h-[21px] shrink-0" strokeWidth={active ? 2.15 : 1.75} />
+                  <span className="truncate max-w-full px-0.5">{item.label}</span>
+                </button>
+              );
+            })}
           </nav>
         ) : (
           <nav
@@ -544,207 +682,30 @@ export default function App() {
           </nav>
         )}
 
-        {/* Mobile "Ещё" fixed sheet */}
-        {isMobile && moreOpen && (
-          <div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-3 pb-[calc(64px+env(safe-area-inset-bottom))]"
-            onClick={() => setMoreOpen(false)}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Дополнительные настройки"
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm rounded-[8px] bg-[#262421] border border-[#3C3A37] shadow-[0_12px_36px_rgba(0,0,0,0.6)] p-4 space-y-3 animate-fade-slide"
-            >
-              <div className="flex items-center justify-between pb-2 border-b border-[#3C3A37]">
-                <h2 className="text-[16px] font-bold text-[#FFFFFF]">Ещё</h2>
-                <button
-                  type="button"
-                  onClick={() => setMoreOpen(false)}
-                  aria-label="Закрыть"
-                  className="flex h-[40px] w-[40px] items-center justify-center rounded-[6px] text-[#BABABA] active:bg-[#312E2B]"
-                >
-                  <X className="w-5 h-5" strokeWidth={1.75} />
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoreOpen(false);
-                    setMode('puzzles');
-                  }}
-                  className={`flex min-h-[48px] w-full items-center gap-2 rounded-[8px] border px-3 text-[13.5px] font-bold transition-colors cursor-pointer ${
-                    mode === 'puzzles'
-                      ? 'bg-[#2C3326]/75 border-[#81B64C]/45 text-[#FFFFFF]'
-                      : 'bg-[#312E2B] border-[#3C3A37] text-[#FFFFFF] active:bg-[#3C3A37]'
-                  }`}
-                >
-                  <Puzzle className="w-4 h-4 text-[#81B64C] shrink-0" strokeWidth={1.9} />
-                  <span>Задачи</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoreOpen(false);
-                    setMode('coords');
-                  }}
-                  className={`flex min-h-[48px] w-full items-center gap-2 rounded-[8px] border px-3 text-[13.5px] font-bold transition-colors cursor-pointer ${
-                    mode === 'coords'
-                      ? 'bg-[#2C3326]/75 border-[#81B64C]/45 text-[#FFFFFF]'
-                      : 'bg-[#312E2B] border-[#3C3A37] text-[#FFFFFF] active:bg-[#3C3A37]'
-                  }`}
-                >
-                  <Crosshair className="w-4 h-4 text-[#81B64C] shrink-0" strokeWidth={1.9} />
-                  <span className="truncate">Координаты</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoreOpen(false);
-                    setMode('stats');
-                  }}
-                  className={`col-span-2 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[8px] border px-3 text-[13.5px] font-bold transition-colors cursor-pointer ${
-                    mode === 'stats'
-                      ? 'bg-[#2C3326]/75 border-[#81B64C]/45 text-[#FFFFFF]'
-                      : 'bg-[#312E2B] border-[#3C3A37] text-[#FFFFFF] active:bg-[#3C3A37]'
-                  }`}
-                >
-                  <TrendingUp className="w-4 h-4 text-[#81B64C] shrink-0" strokeWidth={1.9} />
-                  <span>Статистика</span>
-                </button>
-              </div>
-
-              {/* Real Streak & Game Statistics */}
-              {(() => {
-                const games = progress.savedGames ?? [];
-                let wins = 0;
-                let draws = 0;
-                let losses = 0;
-                for (const g of games) {
-                  if (g.result === '1/2-1/2') draws += 1;
-                  else if (
-                    (g.result === '1-0' && g.playerColor === 'w') ||
-                    (g.result === '0-1' && g.playerColor === 'b')
-                  ) {
-                    wins += 1;
-                  } else {
-                    losses += 1;
-                  }
-                }
-                const streak = progress.dailyStreak?.currentStreak ?? 0;
-                const best = Math.max(progress.dailyStreak?.bestStreak ?? 0, streak);
-                return (
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="rounded-[8px] bg-[#312E2B] border border-[#3C3A37] p-2.5">
-                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#BABABA]">
-                        <Flame className="w-3.5 h-3.5 text-[#F59E0B]" strokeWidth={2} />
-                        Серия
-                      </div>
-                      <div className="mt-1 font-mono text-[16px] font-bold text-[#FFFFFF] tabular-nums">
-                        {streak} дн.
-                      </div>
-                      <div className="text-[11px] text-[#9B9892] tabular-nums">
-                        Лучшая: {best} дн.
-                      </div>
-                    </div>
-                    <div className="rounded-[8px] bg-[#312E2B] border border-[#3C3A37] p-2.5">
-                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#BABABA]">
-                        <BarChart3 className="w-3.5 h-3.5 text-[#81B64C]" strokeWidth={2} />
-                        Статистика
-                      </div>
-                      <div className="mt-1 font-mono text-[16px] font-bold text-[#FFFFFF] tabular-nums">
-                        {games.length} игр
-                      </div>
-                      <div className="text-[11px] font-mono text-[#9B9892] tabular-nums">
-                        +{wins} / ={draws} / -{losses}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()}
-
-              <div className="divide-y divide-[#3C3A37]">
-                <KnSwitch
-                  checked={progress.highlightLastMove}
-                  onChange={setHighlightLastMove}
-                  label="Подсвечивать последний ход"
-                />
-                <KnSwitch
-                  checked={progress.showCoordinates !== false}
-                  onChange={setShowCoordinates}
-                  label="Координаты доски (a–h, 1–8)"
-                />
-                <KnSwitch
-                  checked={progress.soundEnabled}
-                  onChange={toggleSound}
-                  label="Звук ходов"
-                />
-                <KnSwitch
-                  checked={progress.ponderEnabled}
-                  onChange={setPonderEnabled}
-                  label="Думать во время хода соперника"
-                />
-                <KnSwitch
-                  checked={progress.premoveEnabled !== false}
-                  onChange={setPremoveEnabled}
-                  label="Предварительные ходы"
-                />
-                <KnSwitch
-                  checked={progress.mascotEnabled !== false}
-                  onChange={setMascotEnabled}
-                  label="Конь-помощник в учёбе"
-                />
-              </div>
-
-              <div className="grid grid-cols-1 gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMoreOpen(false);
-                    setSettingsOpen(true);
-                  }}
-                  className="btn-chess-secondary flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[8px] text-[14px] font-semibold cursor-pointer"
-                >
-                  <Settings className="w-4 h-4 text-[#BABABA]" strokeWidth={1.75} />
-                  Все настройки
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMoreOpen(false)}
-                  className="btn-chess-primary min-h-[46px] w-full rounded-[8px] text-[14px] font-bold cursor-pointer"
-                >
-                  Готово
-                </button>
-              </div>
-            </div>
-          </div>
+        {/* Categorized Settings Modal (desktop & tablet only) */}
+        {!isMobile && (
+          <SettingsModal
+            open={settingsOpen}
+            onClose={() => setSettingsOpen(false)}
+            progress={progress}
+            isMobile={isMobile}
+            onSetHighlightLastMove={setHighlightLastMove}
+            onSetShowCoordinates={setShowCoordinates}
+            onSetBoardTheme={setBoardTheme}
+            onToggleSound={toggleSound}
+            onSetPonderEnabled={setPonderEnabled}
+            onSetPremoveEnabled={setPremoveEnabled}
+            onSetPreferredBotLevel={handleBotLevelChange}
+            onSetUnlockAllLessons={setUnlockAllLessons}
+            onSetMascotEnabled={setMascotEnabled}
+            onSetPlayerDisplayName={setPlayerDisplayName}
+            onResetStudyOnboarding={() => {
+              setStudyOnboardingDone(false);
+              setSettingsOpen(false);
+              setMode('study');
+            }}
+          />
         )}
-
-        {/* Categorized Settings Modal */}
-        <SettingsModal
-          open={settingsOpen}
-          onClose={() => setSettingsOpen(false)}
-          progress={progress}
-          isMobile={isMobile}
-          onSetHighlightLastMove={setHighlightLastMove}
-          onSetShowCoordinates={setShowCoordinates}
-          onSetBoardTheme={setBoardTheme}
-          onToggleSound={toggleSound}
-          onSetPonderEnabled={setPonderEnabled}
-          onSetPremoveEnabled={setPremoveEnabled}
-          onSetPreferredBotLevel={handleBotLevelChange}
-          onSetUnlockAllLessons={setUnlockAllLessons}
-          onSetMascotEnabled={setMascotEnabled}
-          onSetPlayerDisplayName={setPlayerDisplayName}
-          onResetStudyOnboarding={() => {
-            setStudyOnboardingDone(false);
-            setSettingsOpen(false);
-            setMode('study');
-          }}
-        />
 
         <DebugPanel />
       </div>

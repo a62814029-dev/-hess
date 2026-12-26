@@ -8,19 +8,19 @@ export function getVisualViewportHeight(): number {
 }
 
 /**
- * Tracks mobile viewport state (width <= 768px) and keeps `--app-height` synced
+ * Tracks mobile viewport state (width < 768px) and keeps `--app-height` synced
  * with `window.visualViewport.height` on resize and orientationchange.
  */
 export function useIsMobileViewport(): { isMobile: boolean; viewportHeight: number } {
   const [state, setState] = useState(() => ({
-    isMobile: typeof window !== 'undefined' ? window.innerWidth <= MOBILE_BREAKPOINT_PX : false,
+    isMobile: typeof window !== 'undefined' ? window.innerWidth < MOBILE_BREAKPOINT_PX : false,
     viewportHeight: getVisualViewportHeight(),
   }));
 
   useEffect(() => {
     const sync = () => {
       const vh = getVisualViewportHeight();
-      const isMob = window.innerWidth <= MOBILE_BREAKPOINT_PX;
+      const isMob = window.innerWidth < MOBILE_BREAKPOINT_PX;
       document.documentElement.style.setProperty('--app-height', `${vh}px`);
       if (isMob && window.scrollY !== 0) {
         window.scrollTo(0, 0);
