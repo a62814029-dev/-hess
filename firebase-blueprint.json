@@ -1,0 +1,79 @@
+{
+  "entities": {
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public leaderboard profile containing only a user-chosen alias and game/puzzle statistics. Never stores email, real name, or avatar URL.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the entry owner. Immutable and must match the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nickname": {
+          "type": "string",
+          "description": "Self-chosen public display nickname (2-24 chars, letters, digits, spaces, underscore, hyphen). No emails allowed.",
+          "minLength": 2,
+          "maxLength": 24,
+          "pattern": "^[a-zA-Z0-9а-яА-ЯёЁ_ -]+$"
+        },
+        "rating": {
+          "type": "integer",
+          "description": "Current Elo rating against bots (0..4000)."
+        },
+        "peakRating": {
+          "type": "integer",
+          "description": "Highest achieved Elo rating (0..4000, must be >= rating)."
+        },
+        "wins": {
+          "type": "integer",
+          "description": "Number of rated wins against bots (0..100000)."
+        },
+        "draws": {
+          "type": "integer",
+          "description": "Number of rated draws against bots (0..100000)."
+        },
+        "losses": {
+          "type": "integer",
+          "description": "Number of rated losses against bots (0..100000)."
+        },
+        "puzzlesSolved": {
+          "type": "integer",
+          "description": "Total number of solved tactical puzzles (0..1000000)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when entry was created (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update."
+        }
+      },
+      "required": [
+        "userId",
+        "nickname",
+        "rating",
+        "peakRating",
+        "wins",
+        "draws",
+        "losses",
+        "puzzlesSolved",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/leaderboard/{userId}": {
+      "schema": {
+        "$ref": "#/entities/LeaderboardEntry"
+      },
+      "description": "Global leaderboard entries indexed by rating and puzzlesSolved. Strictly PII-free: contains only chosen nickname and numeric stats. Anyone may query Top-50; only the verified owner may create, update, or delete their own entry."
+    }
+  }
+}

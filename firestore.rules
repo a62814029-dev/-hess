@@ -1,0 +1,122 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isIntInRange(val, minVal, maxVal) {
+      return val is int && val >= minVal && val <= maxVal;
+    }
+
+    function isValidNickname(nick) {
+      return nick is string
+        && nick.size() >= 2
+        && nick.size() <= 24
+        && nick.trim().size() >= 2
+        && nick.matches('^[a-zA-Z0-9а-яА-ЯёЁ_ -]+$');
+    }
+
+    function isValidLeaderboardEntry(data, userId) {
+      return data.keys().hasAll([
+          'userId',
+          'nickname',
+          'rating',
+          'peakRating',
+          'wins',
+          'draws',
+          'losses',
+          'puzzlesSolved',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'nickname',
+          'rating',
+          'peakRating',
+          'wins',
+          'draws',
+          'losses',
+          'puzzlesSolved',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.userId is string
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidNickname(data.nickname)
+        && isIntInRange(data.rating, 0, 4000)
+        && isIntInRange(data.peakRating, 0, 4000)
+        && data.peakRating >= data.rating
+        && isIntInRange(data.wins, 0, 100000)
+        && isIntInRange(data.draws, 0, 100000)
+        && isIntInRange(data.losses, 0, 100000)
+        && isIntInRange(data.puzzlesSolved, 0, 1000000)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Public PII-free leaderboard: anyone can read Top-50 (strictly bounded),
+    // only the verified owner can create, update, or delete their own entry.
+    match /leaderboard/{userId} {
+      allow get: if isValidId(userId);
+      allow list: if request.query.limit != null && request.query.limit <= 50;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidLeaderboardEntry(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'nickname',
+          'rating',
+          'peakRating',
+          'wins',
+          'draws',
+          'losses',
+          'puzzlesSolved',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId);
+    }
+  }
+}

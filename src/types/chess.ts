@@ -1,4 +1,4 @@
-export type AppMode = 'home' | 'study' | 'play' | 'puzzles' | 'coach' | 'review' | 'stats' | 'coords' | 'more' | 'settings';
+export type AppMode = 'home' | 'study' | 'play' | 'puzzles' | 'coach' | 'review' | 'stats' | 'coords' | 'leaderboard' | 'more' | 'settings';
 
 export type DifficultyLevel = 'beginner' | 'intermediate' | 'advanced';
 

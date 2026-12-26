@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   BarChart3,
   BookOpen,
@@ -10,6 +11,7 @@ import {
   Settings,
   Swords,
   TrendingUp,
+  Trophy,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -36,6 +38,16 @@ import { SettingsModal } from './components/SettingsModal';
 import { MobileHomeScreen } from './components/MobileHomeScreen';
 import { MobileMoreScreen } from './components/MobileMoreScreen';
 import { MobileSettingsScreen } from './components/MobileSettingsScreen';
+import { LeaderboardMode } from './components/LeaderboardMode';
+import { auth } from './firebase/config';
+import { loadPuzzleStats } from './utils/lichessPuzzles';
+import {
+  areLeaderboardPayloadsEqual,
+  fetchMyLeaderboardEntry,
+  saveMyLeaderboardEntry,
+  type LeaderboardEntry,
+} from './utils/leaderboardService';
+import { INITIAL_PLAYER_ELO } from './utils/ratingStats';
 import { BoardSettingsProvider } from './contexts/BoardSettingsContext';
 import { MOBILE_BREAKPOINT_PX, useIsMobileViewport } from './hooks/useIsMobileViewport';
 
@@ -48,6 +60,7 @@ const VALID_APP_MODES = new Set<AppMode>([
   'review',
   'stats',
   'coords',
+  'leaderboard',
   'more',
   'settings',
 ]);
@@ -65,8 +78,67 @@ export default function App() {
   const [reviewSession, setReviewSession] = useState<ReviewSessionInput | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [studyLessonLocked, setStudyLessonLocked] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [myLeaderboardEntry, setMyLeaderboardEntry] = useState<LeaderboardEntry | null>(null);
   const { isMobile } = useIsMobileViewport();
   const mainRef = useRef<HTMLElement | null>(null);
+
+  // Track Firebase auth state (optional; app works fully without signing in)
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      setFirebaseUser(user);
+      setAuthReady(true);
+      if (!user) {
+        setMyLeaderboardEntry(null);
+        return;
+      }
+      try {
+        const entry = await fetchMyLeaderboardEntry(user.uid);
+        setMyLeaderboardEntry(entry);
+      } catch {
+        setMyLeaderboardEntry(null);
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  // Silently sync updated stats only if the user is signed in AND already joined the leaderboard
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !myLeaderboardEntry) return;
+    const rs = progress.ratingStats;
+    if (!rs) return;
+    const puzzlesSolved = loadPuzzleStats().totalSolved;
+    const nextStats = {
+      rating: rs.rating ?? INITIAL_PLAYER_ELO,
+      peakRating: rs.peakRating ?? rs.rating ?? INITIAL_PLAYER_ELO,
+      wins: rs.wins ?? 0,
+      draws: rs.draws ?? 0,
+      losses: rs.losses ?? 0,
+      puzzlesSolved,
+    };
+    if (
+      areLeaderboardPayloadsEqual(myLeaderboardEntry, {
+        nickname: myLeaderboardEntry.nickname,
+        ...nextStats,
+      })
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void saveMyLeaderboardEntry({
+        uid: firebaseUser.uid,
+        nickname: myLeaderboardEntry.nickname,
+        stats: nextStats,
+        existingEntry: myLeaderboardEntry,
+      })
+        .then((saved) => setMyLeaderboardEntry(saved))
+        .catch(() => {
+          // Non-blocking background sync; manual sync stays available in Лидеры
+        });
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [authReady, firebaseUser, myLeaderboardEntry, progress.ratingStats]);
 
   useLayoutEffect(() => {
     if (mainRef.current) mainRef.current.scrollTop = 0;
@@ -336,7 +408,7 @@ export default function App() {
   );
 
   const sidebarItems: Array<{
-    id: 'play' | 'study' | 'puzzles' | 'coords' | 'coach' | 'review' | 'stats';
+    id: 'play' | 'study' | 'puzzles' | 'coords' | 'coach' | 'review' | 'stats' | 'leaderboard';
     label: string;
     icon: React.FC<{ className?: string; strokeWidth?: number }>;
   }> = [
@@ -347,6 +419,7 @@ export default function App() {
     { id: 'coach', label: 'Подсказки', icon: Compass },
     { id: 'review', label: 'Разбор', icon: BarChart3 },
     { id: 'stats', label: 'Статистика', icon: TrendingUp },
+    { id: 'leaderboard', label: 'Лидеры', icon: Trophy },
   ];
 
   const isFullScreenMobileView =
@@ -378,7 +451,8 @@ export default function App() {
     mode === 'settings' ||
     mode === 'coach' ||
     mode === 'coords' ||
-    mode === 'stats';
+    mode === 'stats' ||
+    mode === 'leaderboard';
 
   return (
     <BoardSettingsProvider
@@ -629,6 +703,16 @@ export default function App() {
                 onOpenPuzzles={() => navigateMode('puzzles')}
               />
             )}
+
+            {mode === 'leaderboard' && (
+              <LeaderboardMode
+                ratingStats={progress.ratingStats}
+                authReady={authReady}
+                firebaseUser={firebaseUser}
+                myEntry={myLeaderboardEntry}
+                onMyEntryChange={setMyLeaderboardEntry}
+              />
+            )}
           </div>
         </main>
 
@@ -660,7 +744,7 @@ export default function App() {
         ) : (
           <nav
             aria-label="Мобильная навигация"
-            className="lg:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-7 h-14 bg-[#262421] border-t border-[#3C3A37] shadow-[0_-2px_10px_rgba(0,0,0,0.3)]"
+            className="lg:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-8 h-14 bg-[#262421] border-t border-[#3C3A37] shadow-[0_-2px_10px_rgba(0,0,0,0.3)]"
           >
             {sidebarItems.map((item) => {
               const Icon = item.icon;

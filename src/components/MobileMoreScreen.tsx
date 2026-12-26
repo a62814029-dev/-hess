@@ -9,6 +9,7 @@ import {
   Settings,
   Swords,
   TrendingUp,
+  Trophy,
 } from 'lucide-react';
 import type { AppMode } from '../types/chess';
 import { KnightlyLogo } from './KnightlyLogo';
@@ -27,6 +28,7 @@ const SECTION_TILES: Array<{
   { id: 'coach', label: 'Подсказки', icon: Compass },
   { id: 'coords', label: 'Координаты', icon: Crosshair },
   { id: 'stats', label: 'Статистика', icon: TrendingUp },
+  { id: 'leaderboard', label: 'Лидеры', icon: Trophy },
   { id: 'play', label: 'Играть', icon: Swords },
   { id: 'study', label: 'Учёба', icon: BookOpen },
   { id: 'puzzles', label: 'Задачи', icon: Puzzle },
