@@ -5,6 +5,7 @@ import {
   Compass,
   Flame,
   MoreHorizontal,
+  Puzzle,
   Settings,
   Swords,
   Volume2,
@@ -24,6 +25,7 @@ import { chessSounds } from './utils/sounds';
 import { PlayMode } from './components/PlayMode';
 import { StudyMode } from './components/StudyMode';
 import { CoachMode } from './components/CoachMode';
+import { PuzzlesMode } from './components/PuzzlesMode';
 import { KnightlyLogo } from './components/KnightlyLogo';
 import { GameReviewMode, type ReviewSessionInput } from './components/GameReviewMode';
 import { DebugPanel } from './components/DebugPanel';
@@ -107,6 +109,14 @@ export default function App() {
   const setPonderEnabled = useCallback((enabled: boolean) => {
     setProgress((prev) => {
       const next = { ...prev, ponderEnabled: enabled };
+      saveProgressStore(next);
+      return next;
+    });
+  }, []);
+
+  const setPremoveEnabled = useCallback((enabled: boolean) => {
+    setProgress((prev) => {
+      const next = { ...prev, premoveEnabled: enabled };
       saveProgressStore(next);
       return next;
     });
@@ -232,18 +242,20 @@ export default function App() {
   }, []);
 
   const sidebarItems: Array<{
-    id: 'play' | 'study' | 'coach' | 'review';
+    id: 'play' | 'study' | 'puzzles' | 'coach' | 'review';
     label: string;
     icon: React.FC<{ className?: string; strokeWidth?: number }>;
   }> = [
     { id: 'play', label: 'Играть', icon: Swords },
     { id: 'study', label: 'Учёба', icon: BookOpen },
+    { id: 'puzzles', label: 'Задачи', icon: Puzzle },
     { id: 'coach', label: 'Подсказки', icon: Compass },
     { id: 'review', label: 'Разбор', icon: BarChart3 },
   ];
 
   const isViewportLocked =
     mode === 'play' ||
+    mode === 'puzzles' ||
     mode === 'coach' ||
     mode === 'review' ||
     (mode === 'study' && studyLessonLocked);
@@ -420,12 +432,15 @@ export default function App() {
               <PlayMode
                 initialBotLevel={progress.preferredBotLevel}
                 ponderEnabled={progress.ponderEnabled}
+                premoveEnabled={progress.premoveEnabled !== false}
                 onBotLevelChange={handleBotLevelChange}
                 onOpenReview={handleOpenReview}
                 onSaveGame={handleSaveGame}
                 onSwitchMode={handleSwitchMode}
               />
             )}
+
+            {mode === 'puzzles' && <PuzzlesMode />}
 
             {mode === 'coach' && <CoachMode onSwitchMode={handleSwitchMode} />}
 
@@ -438,47 +453,49 @@ export default function App() {
           </div>
         </main>
 
-        {/* Bottom navigation bar: 5 tabs on mobile (<=768px), 4 tabs on tablet (769..1023px) */}
+        {/* Bottom navigation bar: 5 tabs on mobile (<=768px), 5 tabs on tablet (769..1023px) */}
         {isMobile ? (
           <nav
             aria-label="Мобильная навигация"
             className="fixed bottom-0 inset-x-0 z-40 grid grid-cols-5 h-[calc(56px+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] bg-[#262421] border-t border-[#3C3A37] shadow-[0_-2px_10px_rgba(0,0,0,0.3)]"
           >
-            {sidebarItems.map((item) => {
-              const Icon = item.icon;
-              const active = mode === item.id && !moreOpen;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setMoreOpen(false);
-                    setMode(item.id);
-                  }}
-                  className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-[color,transform,opacity] duration-200 active:scale-[0.97] cursor-pointer ${
-                    active ? 'text-[#81B64C] bg-[#312E2B]/55' : 'text-[#BABABA]'
-                  }`}
-                >
-                  <Icon className="w-[22px] h-[22px]" strokeWidth={active ? 2.1 : 1.75} />
-                  <span className="truncate max-w-full px-0.5">{item.label}</span>
-                </button>
-              );
-            })}
+            {sidebarItems
+              .filter((item) => item.id !== 'puzzles')
+              .map((item) => {
+                const Icon = item.icon;
+                const active = mode === item.id && !moreOpen;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setMoreOpen(false);
+                      setMode(item.id);
+                    }}
+                    className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-[color,transform,opacity] duration-200 active:scale-[0.97] cursor-pointer ${
+                      active ? 'text-[#81B64C] bg-[#312E2B]/55' : 'text-[#BABABA]'
+                    }`}
+                  >
+                    <Icon className="w-[22px] h-[22px]" strokeWidth={active ? 2.1 : 1.75} />
+                    <span className="truncate max-w-full px-0.5">{item.label}</span>
+                  </button>
+                );
+              })}
             <button
               type="button"
               onClick={() => setMoreOpen((v) => !v)}
               className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-[color,transform,opacity] duration-200 active:scale-[0.97] cursor-pointer ${
-                moreOpen ? 'text-[#81B64C] bg-[#312E2B]/55' : 'text-[#BABABA]'
+                moreOpen || mode === 'puzzles' ? 'text-[#81B64C] bg-[#312E2B]/55' : 'text-[#BABABA]'
               }`}
             >
-              <MoreHorizontal className="w-[22px] h-[22px]" strokeWidth={moreOpen ? 2.1 : 1.75} />
+              <MoreHorizontal className="w-[22px] h-[22px]" strokeWidth={moreOpen || mode === 'puzzles' ? 2.1 : 1.75} />
               <span>Ещё</span>
             </button>
           </nav>
         ) : (
           <nav
             aria-label="Мобильная навигация"
-            className="lg:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-4 h-14 bg-[#262421] border-t border-[#3C3A37] shadow-[0_-2px_10px_rgba(0,0,0,0.3)]"
+            className="lg:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-5 h-14 bg-[#262421] border-t border-[#3C3A37] shadow-[0_-2px_10px_rgba(0,0,0,0.3)]"
           >
             {sidebarItems.map((item) => {
               const Icon = item.icon;
@@ -524,6 +541,22 @@ export default function App() {
                   <X className="w-5 h-5" strokeWidth={1.75} />
                 </button>
               </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMoreOpen(false);
+                  setMode('puzzles');
+                }}
+                className={`flex min-h-[48px] w-full items-center gap-3 rounded-[8px] border px-3 text-[14px] font-bold transition-colors cursor-pointer ${
+                  mode === 'puzzles'
+                    ? 'bg-[#2C3326]/75 border-[#81B64C]/45 text-[#FFFFFF]'
+                    : 'bg-[#312E2B] border-[#3C3A37] text-[#FFFFFF] active:bg-[#3C3A37]'
+                }`}
+              >
+                <Puzzle className="w-5 h-5 text-[#81B64C] shrink-0" strokeWidth={1.9} />
+                <span>Задачи</span>
+              </button>
 
               {/* Real Streak & Game Statistics */}
               {(() => {
@@ -596,6 +629,11 @@ export default function App() {
                   label="Думать во время хода соперника"
                 />
                 <KnSwitch
+                  checked={progress.premoveEnabled !== false}
+                  onChange={setPremoveEnabled}
+                  label="Предварительные ходы"
+                />
+                <KnSwitch
                   checked={progress.mascotEnabled !== false}
                   onChange={setMascotEnabled}
                   label="Конь-помощник в учёбе"
@@ -637,6 +675,7 @@ export default function App() {
           onSetBoardTheme={setBoardTheme}
           onToggleSound={toggleSound}
           onSetPonderEnabled={setPonderEnabled}
+          onSetPremoveEnabled={setPremoveEnabled}
           onSetPreferredBotLevel={handleBotLevelChange}
           onSetUnlockAllLessons={setUnlockAllLessons}
           onSetMascotEnabled={setMascotEnabled}

@@ -1,7 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import type { Arrow } from 'react-chessboard';
-import { BarChart3, ChevronLeft, ChevronRight, HelpCircle, Lightbulb, Play, RefreshCw, Square, Upload, X } from 'lucide-react';
+import {
+  BarChart3,
+  ChevronLeft,
+  ChevronRight,
+  HelpCircle,
+  Lightbulb,
+  Play,
+  RefreshCw,
+  Square,
+  Target,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
 import type {
   AnalyzedMove,
   EvalScore,
@@ -30,6 +43,13 @@ import { analysisEngine } from '../engine/analysisEngine';
 import { countPieces } from '../engine/externalChessData';
 import { lookupOpeningByFen } from '../data/ecoBook';
 import { callGemini } from '../utils/aiExplain';
+import { MyMistakesTrainer } from './MyMistakesTrainer';
+import {
+  loadMyMistakes,
+  recordMistakesFromMoves,
+  removeMyMistake,
+  type SavedMistake,
+} from '../utils/myMistakes';
 
 export interface ReviewSessionInput {
   moves: AnalyzedMove[];
@@ -69,7 +89,12 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
   const [explainLoading, setExplainLoading] = useState(false);
   const [explainError, setExplainError] = useState('');
 
+  const [mistakes, setMistakes] = useState<SavedMistake[]>(() => loadMyMistakes());
+  const [trainingOpen, setTrainingOpen] = useState(false);
+  const [mistakesNotice, setMistakesNotice] = useState('');
+
   const cancelRef = useRef(0);
+  const playerColorRef = useRef<PieceColor>(initialSession?.playerColor ?? 'w');
   const { isMobile } = useIsMobileViewport();
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
 
@@ -94,89 +119,122 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
   }, []);
 
   // Run full Stockfish NNUE analysis on dedicated analysis Worker: depth >= 18 (endgame < 14 pieces: 24)
-  const runDeepAnalysis = useCallback(async (sourceMoves: AnalyzedMove[]) => {
-    if (sourceMoves.length === 0) return;
-    analysisEngine.cancelAll();
-    const jobId = ++cancelRef.current;
-    setAnalyzing(true);
-    setProgressPct(0);
+  const runDeepAnalysis = useCallback(
+    async (sourceMoves: AnalyzedMove[], targetColor?: PieceColor, sourceTitle?: string) => {
+      if (sourceMoves.length === 0) return;
+      analysisEngine.cancelAll();
+      const jobId = ++cancelRef.current;
+      setAnalyzing(true);
+      setProgressPct(0);
+      setMistakesNotice('');
 
-    try {
-      const updated: AnalyzedMove[] = sourceMoves.map((m) => ({ ...m }));
-      const startDepth = countPieces(updated[0].fenBefore) < 14 ? 24 : 18;
-      let prevRes = await analysisEngine.analyzePosition(updated[0].fenBefore, {
-        depth: startDepth,
-        multiPV: 1,
-        useCacheMinDepth: startDepth,
-      });
+      const ownerColor = targetColor ?? playerColorRef.current;
+      const gameLabel = sourceTitle ?? title;
 
-      for (let i = 0; i < updated.length; i++) {
-        if (jobId !== cancelRef.current) return;
-        const m = updated[i];
-        const moveDepth = countPieces(m.fenAfter) < 14 ? 24 : 18;
-        const resAfter = await analysisEngine.analyzePosition(m.fenAfter, {
-          depth: moveDepth,
+      try {
+        const updated: AnalyzedMove[] = sourceMoves.map((m) => ({ ...m }));
+        const startDepth = countPieces(updated[0].fenBefore) < 14 ? 24 : 18;
+        let prevRes = await analysisEngine.analyzePosition(updated[0].fenBefore, {
+          depth: startDepth,
           multiPV: 1,
-          useCacheMinDepth: moveDepth,
-        });
-        if (jobId !== cancelRef.current) return;
-
-        const prevLines = prevRes?.lines ?? [];
-        const linesAfter = resAfter?.lines ?? [];
-        const evalBefore: EvalScore = prevRes?.score ?? { cp: 0, mate: null };
-        const evalAfter: EvalScore = resAfter?.score ?? evalBefore;
-        const isBook = Boolean(lookupOpeningByFen(m.fenAfter));
-
-        const cls = classifyMove({
-          fenBefore: m.fenBefore,
-          fenAfter: m.fenAfter,
-          moveUci: m.uci,
-          moveSan: m.san,
-          moverColor: m.color,
-          evalBefore,
-          evalAfter,
-          bestLinesBefore: prevLines,
-          isBookMove: isBook,
-          ply: m.ply,
-          bestReplyUci: linesAfter[0]?.bestMoveUci,
+          useCacheMinDepth: startDepth,
         });
 
-        updated[i] = {
-          ...m,
-          classification: cls.classification,
-          evalBefore,
-          evalAfter,
-          winProbBefore: cls.winProbBefore,
-          winProbAfter: cls.winProbAfter,
-          winProbLoss: cls.winProbLoss,
-          bestMoveUci: prevLines[0]?.bestMoveUci,
-          bestMoveSan: prevLines[0]?.bestMoveSan,
-          bestLinesBefore: prevLines,
-          isSacrifice: cls.isSacrifice,
-          isEvaluating: false,
-        };
+        for (let i = 0; i < updated.length; i++) {
+          if (jobId !== cancelRef.current) return;
+          const m = updated[i];
+          const moveDepth = countPieces(m.fenAfter) < 14 ? 24 : 18;
+          const resAfter = await analysisEngine.analyzePosition(m.fenAfter, {
+            depth: moveDepth,
+            multiPV: 1,
+            useCacheMinDepth: moveDepth,
+          });
+          if (jobId !== cancelRef.current) return;
 
-        prevRes = resAfter;
-        setProgressPct(Math.round(((i + 1) / updated.length) * 100));
-        setMoves([...updated]);
+          const prevLines = prevRes?.lines ?? [];
+          const linesAfter = resAfter?.lines ?? [];
+          const evalBefore: EvalScore = prevRes?.score ?? { cp: 0, mate: null };
+          const evalAfter: EvalScore = resAfter?.score ?? evalBefore;
+          const isBook = Boolean(lookupOpeningByFen(m.fenAfter));
+
+          const cls = classifyMove({
+            fenBefore: m.fenBefore,
+            fenAfter: m.fenAfter,
+            moveUci: m.uci,
+            moveSan: m.san,
+            moverColor: m.color,
+            evalBefore,
+            evalAfter,
+            bestLinesBefore: prevLines,
+            isBookMove: isBook,
+            ply: m.ply,
+            bestReplyUci: linesAfter[0]?.bestMoveUci,
+          });
+
+          updated[i] = {
+            ...m,
+            classification: cls.classification,
+            evalBefore,
+            evalAfter,
+            winProbBefore: cls.winProbBefore,
+            winProbAfter: cls.winProbAfter,
+            winProbLoss: cls.winProbLoss,
+            bestMoveUci: prevLines[0]?.bestMoveUci,
+            bestMoveSan: prevLines[0]?.bestMoveSan,
+            bestLinesBefore: prevLines,
+            isSacrifice: cls.isSacrifice,
+            isEvaluating: false,
+          };
+
+          prevRes = resAfter;
+          setProgressPct(Math.round(((i + 1) / updated.length) * 100));
+          setMoves([...updated]);
+        }
+
+        if (jobId === cancelRef.current) {
+          const saved = recordMistakesFromMoves(updated, ownerColor, gameLabel);
+          setMistakes(saved.list);
+          if (saved.addedCount > 0) {
+            setMistakesNotice(`В «Мои ошибки» добавлено позиций: ${saved.addedCount}`);
+          }
+        }
+      } finally {
+        if (jobId === cancelRef.current) setAnalyzing(false);
       }
-    } finally {
-      if (jobId === cancelRef.current) setAnalyzing(false);
-    }
-  }, []);
+    },
+    [title]
+  );
 
   // Load initial session
   useEffect(() => {
     if (!initialSession) return;
+    playerColorRef.current = initialSession.playerColor;
     if (initialSession.moves.length > 0) {
+      const sessionTitle =
+        initialSession.openingName || `Партия (${initialSession.result || '—'})`;
       setMoves(initialSession.moves);
       setOrientation(initialSession.playerColor);
-      setTitle(initialSession.openingName || `Партия (${initialSession.result || '—'})`);
+      setTitle(sessionTitle);
       setSubtitle(initialSession.resultReason || '');
       setActivePly(initialSession.moves[0]?.ply ?? 0);
+      setTrainingOpen(false);
+      const saved = recordMistakesFromMoves(
+        initialSession.moves,
+        initialSession.playerColor,
+        sessionTitle
+      );
+      setMistakes(saved.list);
+      if (saved.addedCount > 0) {
+        setMistakesNotice(`В «Мои ошибки» добавлено позиций: ${saved.addedCount}`);
+      }
     } else if (initialSession.pgn) {
+      setTrainingOpen(false);
       loadFromPgn(initialSession.pgn, {
-        title: initialSession.openingName || `Партия · Уровень ${initialSession.botLevel ?? ''}`,
+        title:
+          initialSession.openingName ||
+          (initialSession.botLevel === 0
+            ? 'Партия вдвоём'
+            : `Партия · Уровень ${initialSession.botLevel ?? ''}`),
         subtitle: [initialSession.result, initialSession.resultReason].filter(Boolean).join(' · '),
         color: initialSession.playerColor,
       });
@@ -233,14 +291,18 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
         });
       }
 
+      const ownerColor = meta?.color ?? 'w';
+      const resolvedTitle = meta?.title || lastOpening || 'Разобранная партия';
+      playerColorRef.current = ownerColor;
       setMoves(parsed);
       setActivePly(parsed[0].ply);
-      setOrientation(meta?.color ?? 'w');
-      setTitle(meta?.title || lastOpening || 'Разобранная партия');
+      setOrientation(ownerColor);
+      setTitle(resolvedTitle);
       setSubtitle(meta?.subtitle || `${Math.ceil(parsed.length / 2)} ходов`);
       setPgnError('');
       setPgnOpen(false);
-      void runDeepAnalysis(parsed);
+      setTrainingOpen(false);
+      void runDeepAnalysis(parsed, ownerColor, resolvedTitle);
     } catch {
       setPgnError('Не удалось прочитать PGN. Проверьте корректность записи.');
     }
@@ -477,6 +539,93 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
     </div>
   ) : null;
 
+  if (trainingOpen) {
+    return (
+      <MyMistakesTrainer
+        initialMistakes={mistakes}
+        onMistakesChange={setMistakes}
+        onExit={() => setTrainingOpen(false)}
+      />
+    );
+  }
+
+  const renderMyMistakesCard = () => (
+    <section className="kn-panel p-3.5 sm:p-4 space-y-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <div className="flex items-start gap-2.5 min-w-0">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] bg-[#3A2726]/80 border border-[#CA3431]/40 text-[#FF7769]">
+            <Target className="w-4 h-4" strokeWidth={1.9} />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h2 className="text-[15px] font-bold text-[#FFFFFF]">Мои ошибки</h2>
+              <span className="font-mono text-[12px] font-semibold tabular-nums text-[#BABABA]">
+                {mistakes.length}
+              </span>
+            </div>
+            <p className="text-[12px] text-[#BABABA] leading-snug">
+              {mistakes.length > 0
+                ? 'Найдите лучший ход Stockfish. После 2 правильных решений в разные дни позиция убирается.'
+                : 'После анализа партии сюда сохраняются ваши ошибки и зевки для тренировки.'}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setTrainingOpen(true)}
+          disabled={mistakes.length === 0}
+          className={`btn-chess-primary inline-flex items-center justify-center gap-1.5 rounded-[7px] font-bold shrink-0 disabled:opacity-40 cursor-pointer ${
+            isMobile ? 'min-h-[44px] px-4 text-[14px] w-full sm:w-auto' : 'h-[36px] px-3.5 text-xs'
+          }`}
+        >
+          <Play className="w-3.5 h-3.5 fill-current" strokeWidth={1.75} />
+          Тренироваться
+        </button>
+      </div>
+
+      {mistakes.length > 0 && (
+        <div className="space-y-1.5">
+          {mistakes.slice(0, 5).map((m) => (
+            <div
+              key={m.id}
+              className="flex items-center justify-between gap-2 rounded-[7px] bg-[#262421] border border-[#3C3A37] px-3 py-2"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <ClassificationBadge classification={m.classification} size="xs" />
+                <span className="font-mono text-[12.5px] font-bold text-[#FFFFFF] shrink-0">
+                  {m.moveNumber}
+                  {m.playerColor === 'b' ? '…' : '.'} {m.myMoveSan}
+                </span>
+                <span className="text-[12px] text-[#BABABA] truncate">
+                  {m.sourceTitle || (m.playerColor === 'w' ? 'Белые' : 'Чёрные')}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="font-mono text-[11.5px] font-semibold tabular-nums text-[#81B64C]">
+                  {Math.min(2, m.solvedDates.length)}/2 дн.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMistakes(removeMyMistake(m.id))}
+                  aria-label="Убрать из списка"
+                  title="Убрать из списка"
+                  className="p-1 text-[#77736D] hover:text-[#FF7769] transition-colors cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                </button>
+              </div>
+            </div>
+          ))}
+          {mistakes.length > 5 && (
+            <p className="text-[11.5px] text-[#9A9690] pl-1">
+              И ещё {mistakes.length - 5} позиций в очереди тренировки.
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+
   // Empty state if no moves loaded
   if (moves.length === 0) {
     return (
@@ -488,88 +637,93 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
               Выберите сыгранную партию или вставьте PGN для анализа со Stockfish.
             </p>
           </div>
+          <button
+            type="button"
+            onClick={() => setPgnOpen((v) => !v)}
+            className={`btn-chess-primary inline-flex items-center gap-1.5 rounded-[6px] font-bold self-start cursor-pointer ${
+              isMobile ? 'min-h-[44px] text-[14px] px-4' : 'text-xs py-2 px-3.5'
+            }`}
+          >
+            <Upload className="w-4 h-4" strokeWidth={1.75} />
+            Вставить PGN
+          </button>
+        </div>
+
+        {!isMobile && pgnOpen && (
+          <div className="rounded-[6px] bg-[#262421] border border-[#3C3A37] p-3 space-y-2.5">
+            <textarea
+              rows={5}
+              value={pgnDraft}
+              onChange={(e) => setPgnDraft(e.target.value)}
+              placeholder="1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 ..."
+              className="w-full rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-2.5 font-mono text-xs text-[#FFFFFF] placeholder:text-[#BABABA]/60 focus:outline-none focus:border-[#81B64C]"
+            />
+            {pgnError && <p className="text-xs text-[#FF7769]">{pgnError}</p>}
             <button
               type="button"
-              onClick={() => setPgnOpen((v) => !v)}
-              className={`btn-chess-primary inline-flex items-center gap-1.5 rounded-[6px] font-bold self-start cursor-pointer ${
-                isMobile ? 'min-h-[44px] text-[14px] px-4' : 'text-xs py-2 px-3.5'
-              }`}
+              onClick={() => loadFromPgn(pgnDraft)}
+              className="btn-chess-primary rounded-[6px] py-2 px-3.5 text-xs font-bold cursor-pointer"
             >
-              <Upload className="w-4 h-4" strokeWidth={1.75} />
-              Вставить PGN
+              Разобрать партию
             </button>
           </div>
+        )}
 
-          {!isMobile && pgnOpen && (
-            <div className="rounded-[6px] bg-[#262421] border border-[#3C3A37] p-3 space-y-2.5">
-              <textarea
-                rows={5}
-                value={pgnDraft}
-                onChange={(e) => setPgnDraft(e.target.value)}
-                placeholder="1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 ..."
-                className="w-full rounded-[5px] bg-[#312E2B] border border-[#3C3A37] p-2.5 font-mono text-xs text-[#FFFFFF] placeholder:text-[#BABABA]/60 focus:outline-none focus:border-[#81B64C]"
-              />
-              {pgnError && <p className="text-xs text-[#FF7769]">{pgnError}</p>}
+        {renderMyMistakesCard()}
+
+        {savedGames.length > 0 ? (
+          <div className="space-y-2">
+            {savedGames.map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                onClick={() =>
+                  loadFromPgn(g.pgn, {
+                    title:
+                      g.openingName ||
+                      (g.botLevel === 0 ? 'Партия вдвоём' : `Партия · ${g.botLevel}`),
+                    subtitle: `${g.result} · ${g.resultReason}`,
+                    color: g.playerColor,
+                  })
+                }
+                className="w-full min-h-[52px] text-left rounded-[6px] bg-[#262421] hover:bg-[#2F2D29] border border-[#3C3A37] px-3.5 py-3 transition-colors flex items-center justify-between gap-3 cursor-pointer"
+              >
+                <div className="min-w-0">
+                  <div className="text-[14px] font-bold text-[#FFFFFF] truncate">
+                    {g.openingName ||
+                      (g.botLevel === 0 ? 'Партия вдвоём' : `Stockfish · ${g.botLevel}`)}
+                  </div>
+                  <div className="text-[14px] text-[#BABABA] truncate">{g.resultReason}</div>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="font-mono text-[14px] font-bold text-[#FFFFFF] tabular-nums">{g.result}</div>
+                  <div className="font-mono text-[12px] text-[#BABABA] tabular-nums">{g.movesCount} х.</div>
+                </div>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <KnEmptyState
+            icon={<BarChart3 className="w-6 h-6 text-[#81B64C]" strokeWidth={1.75} />}
+            title="Сохранённых партий пока нет"
+            description="Сыграйте партию в разделе «Играть» или вставьте запись PGN, чтобы разобрать ошибки со Stockfish."
+            action={
               <button
                 type="button"
-                onClick={() => loadFromPgn(pgnDraft)}
-                className="btn-chess-primary rounded-[6px] py-2 px-3.5 text-xs font-bold cursor-pointer"
+                onClick={() => setPgnOpen(true)}
+                className="btn-chess-primary inline-flex min-h-[44px] items-center gap-2 rounded-[8px] px-4 text-[13.5px] font-bold cursor-pointer"
               >
-                Разобрать партию
+                <Upload className="w-4 h-4" strokeWidth={1.75} />
+                Вставить PGN
               </button>
-            </div>
-          )}
+            }
+          />
+        )}
 
-          {savedGames.length > 0 ? (
-            <div className="space-y-2">
-              {savedGames.map((g) => (
-                <button
-                  key={g.id}
-                  type="button"
-                  onClick={() =>
-                    loadFromPgn(g.pgn, {
-                      title: g.openingName || `Партия · ${g.botLevel}`,
-                      subtitle: `${g.result} · ${g.resultReason}`,
-                      color: g.playerColor,
-                    })
-                  }
-                  className="w-full min-h-[52px] text-left rounded-[6px] bg-[#262421] hover:bg-[#2F2D29] border border-[#3C3A37] px-3.5 py-3 transition-colors flex items-center justify-between gap-3 cursor-pointer"
-                >
-                  <div className="min-w-0">
-                    <div className="text-[14px] font-bold text-[#FFFFFF] truncate">
-                      {g.openingName || `Stockfish · ${g.botLevel}`}
-                    </div>
-                    <div className="text-[14px] text-[#BABABA] truncate">{g.resultReason}</div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <div className="font-mono text-[14px] font-bold text-[#FFFFFF] tabular-nums">{g.result}</div>
-                    <div className="font-mono text-[12px] text-[#BABABA] tabular-nums">{g.movesCount} х.</div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <KnEmptyState
-              icon={<BarChart3 className="w-6 h-6 text-[#81B64C]" strokeWidth={1.75} />}
-              title="Сохранённых партий пока нет"
-              description="Сыграйте партию в разделе «Играть» или вставьте запись PGN, чтобы разобрать ошибки со Stockfish."
-              action={
-                <button
-                  type="button"
-                  onClick={() => setPgnOpen(true)}
-                  className="btn-chess-primary inline-flex min-h-[44px] items-center gap-2 rounded-[8px] px-4 text-[13.5px] font-bold cursor-pointer"
-                >
-                  <Upload className="w-4 h-4" strokeWidth={1.75} />
-                  Вставить PGN
-                </button>
-              }
-            />
-          )}
-
-          {pgnModal}
-        </div>
-      );
-    }
+        {pgnModal}
+      </div>
+    );
+  }
 
   if (isMobile) {
     return (
@@ -609,6 +763,16 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
               Глубокий анализ
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setTrainingOpen(true)}
+            disabled={mistakes.length === 0}
+            aria-label="Тренироваться на моих ошибках"
+            className="btn-chess-secondary inline-flex h-[44px] items-center justify-center gap-1 rounded-[6px] font-bold text-[13px] px-2.5 shrink-0 disabled:opacity-40 cursor-pointer"
+          >
+            <Target className="w-4 h-4 text-[#FF7769]" strokeWidth={1.85} />
+            <span className="font-mono tabular-nums">{mistakes.length}</span>
+          </button>
           <button
             type="button"
             onClick={() => setPgnOpen(true)}
@@ -893,6 +1057,20 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
             </div>
           )}
 
+          {mistakes.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileSheetOpen(false);
+                setTrainingOpen(true);
+              }}
+              className="btn-chess-primary flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[8px] text-[14px] font-bold cursor-pointer"
+            >
+              <Target className="w-4 h-4" strokeWidth={1.9} />
+              Тренироваться ({mistakes.length})
+            </button>
+          )}
+
           {activeMove && !activeMove.explanation && (
             <button
               type="button"
@@ -952,6 +1130,17 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
           )}
           <button
             type="button"
+            onClick={() => setTrainingOpen(true)}
+            disabled={mistakes.length === 0}
+            className="btn-chess-secondary inline-flex items-center gap-1.5 rounded-[6px] font-bold text-xs py-1.5 px-2.5 whitespace-nowrap disabled:opacity-40 cursor-pointer"
+            title="Мои ошибки — тренировка"
+          >
+            <Target className="w-3.5 h-3.5 text-[#FF7769]" strokeWidth={1.85} />
+            Мои ошибки
+            <span className="font-mono tabular-nums text-[#BABABA]">{mistakes.length}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setPgnOpen((v) => !v)}
             className="btn-chess-secondary inline-flex items-center gap-1.5 rounded-[6px] font-bold text-xs py-1.5 px-2.5 whitespace-nowrap cursor-pointer"
           >
@@ -968,6 +1157,19 @@ export const GameReviewMode: React.FC<GameReviewModeProps> = ({
           </button>
         </div>
       </div>
+
+      {mistakesNotice && (
+        <div className="flex items-center justify-between gap-2 rounded-[6px] bg-[#2C3326]/75 border border-[#81B64C]/40 px-3 py-1.5 text-xs text-[#E2E0DC] shrink-0">
+          <span>{mistakesNotice}</span>
+          <button
+            type="button"
+            onClick={() => setTrainingOpen(true)}
+            className="font-bold text-[#81B64C] hover:text-[#FFFFFF] whitespace-nowrap cursor-pointer"
+          >
+            Тренироваться
+          </button>
+        </div>
+      )}
 
       {pgnOpen && (
         <div className="rounded-[6px] bg-[#262421] border border-[#3C3A37] p-2.5 space-y-2 shrink-0">

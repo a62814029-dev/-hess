@@ -1,4 +1,4 @@
-export type AppMode = 'home' | 'study' | 'play' | 'coach' | 'review';
+export type AppMode = 'home' | 'study' | 'play' | 'puzzles' | 'coach' | 'review';
 
 export type DifficultyLevel = 'beginner' | 'intermediate' | 'advanced';
 
@@ -212,6 +212,7 @@ export interface UserProgressStore {
   soundEnabled: boolean;
   highlightLastMove: boolean;
   ponderEnabled: boolean;
+  premoveEnabled?: boolean;
   preferredBotLevel: number;
   preferredStudyColor: PieceColor;
   unlockAllLessons?: boolean;

@@ -70,6 +70,7 @@ const DEFAULT_STORE: UserProgressStore = {
   soundEnabled: true,
   highlightLastMove: true,
   ponderEnabled: !isMobileDevice(),
+  premoveEnabled: true,
   preferredBotLevel: 5,
   preferredStudyColor: 'w',
   unlockAllLessons: false,
@@ -138,6 +139,8 @@ export function loadProgressStore(): UserProgressStore {
         typeof parsed.highlightLastMove === 'boolean' ? parsed.highlightLastMove : true,
       ponderEnabled:
         typeof parsed.ponderEnabled === 'boolean' ? parsed.ponderEnabled : !isMobileDevice(),
+      premoveEnabled:
+        typeof parsed.premoveEnabled === 'boolean' ? parsed.premoveEnabled : true,
       preferredBotLevel:
         typeof parsed.preferredBotLevel === 'number'
           ? Math.max(1, Math.min(20, parsed.preferredBotLevel))

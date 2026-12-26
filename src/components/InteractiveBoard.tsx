@@ -16,6 +16,8 @@ import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 
 const LAST_MOVE_YELLOW = 'rgba(255, 235, 59, 0.5)';
 const SELECTED_YELLOW = 'rgba(255, 255, 50, 0.5)';
+const PREMOVE_RED_FROM = 'rgba(235, 64, 52, 0.48)';
+const PREMOVE_RED_TO = 'rgba(235, 64, 52, 0.62)';
 const HINT_DARK = 'rgba(0, 0, 0, 0.14)';
 
 export interface InteractiveBoardProps {
@@ -32,7 +34,84 @@ export interface InteractiveBoardProps {
   customSquareStyles?: Record<string, React.CSSProperties>;
   canMoveColor?: PieceColor | 'both' | 'none';
   onUserMove?: (move: { from: string; to: string; promotion?: string }) => boolean;
+  premoveColor?: PieceColor | null;
+  premove?: { from: string; to: string; promotion?: string } | null;
+  onPremoveChange?: (move: { from: string; to: string; promotion?: string } | null) => void;
   boardId?: string;
+}
+
+function getPseudoPremoveTargets(game: Chess, from: string, color: PieceColor): Set<string> {
+  const targets = new Set<string>();
+  const piece = game.get(from as Square);
+  if (!piece || piece.color !== color) return targets;
+
+  const fileIdx = from.charCodeAt(0) - 97; // 0..7
+  const rankIdx = Number(from[1]) - 1; // 0..7
+  const addIfValid = (f: number, r: number) => {
+    if (f < 0 || f > 7 || r < 0 || r > 7) return;
+    if (f === fileIdx && r === rankIdx) return;
+    targets.add(`${String.fromCharCode(97 + f)}${r + 1}`);
+  };
+
+  switch (piece.type) {
+    case 'p': {
+      const dir = color === 'w' ? 1 : -1;
+      const startRank = color === 'w' ? 1 : 6;
+      addIfValid(fileIdx, rankIdx + dir);
+      if (rankIdx === startRank) {
+        addIfValid(fileIdx, rankIdx + 2 * dir);
+      }
+      addIfValid(fileIdx - 1, rankIdx + dir);
+      addIfValid(fileIdx + 1, rankIdx + dir);
+      break;
+    }
+    case 'n': {
+      const jumps = [
+        [1, 2], [2, 1], [2, -1], [1, -2],
+        [-1, -2], [-2, -1], [-2, 1], [-1, 2],
+      ];
+      for (const [df, dr] of jumps) addIfValid(fileIdx + df, rankIdx + dr);
+      break;
+    }
+    case 'b':
+    case 'r':
+    case 'q': {
+      for (let f = 0; f < 8; f++) {
+        for (let r = 0; r < 8; r++) {
+          const df = Math.abs(f - fileIdx);
+          const dr = Math.abs(r - rankIdx);
+          const isDiag = df === dr && df > 0;
+          const isLine = (df === 0) !== (dr === 0);
+          if (
+            (piece.type === 'b' && isDiag) ||
+            (piece.type === 'r' && isLine) ||
+            (piece.type === 'q' && (isDiag || isLine))
+          ) {
+            addIfValid(f, r);
+          }
+        }
+      }
+      break;
+    }
+    case 'k': {
+      for (let df = -1; df <= 1; df++) {
+        for (let dr = -1; dr <= 1; dr++) {
+          addIfValid(fileIdx + df, rankIdx + dr);
+        }
+      }
+      // Allow castling premoves from the king's home square
+      if (color === 'w' && from === 'e1') {
+        targets.add('g1');
+        targets.add('c1');
+      } else if (color === 'b' && from === 'e8') {
+        targets.add('g8');
+        targets.add('c8');
+      }
+      break;
+    }
+  }
+
+  return targets;
 }
 
 const EMPTY_ARROWS: Arrow[] = [];
@@ -100,6 +179,9 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
   customSquareStyles = EMPTY_STYLES,
   canMoveColor = 'both',
   onUserMove,
+  premoveColor = null,
+  premove = null,
+  onPremoveChange,
   boardId = 'main-board',
 }) => {
   const boardSettings = useBoardSettings();
@@ -170,6 +252,11 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
     return isColorAllowed(game.turn());
   }, [canMoveColor, onUserMove, isColorAllowed, game]);
 
+  const isPremoveMode = useMemo(() => {
+    if (!premoveColor || !onPremoveChange) return false;
+    return !canInteractNow && game.turn() !== premoveColor;
+  }, [premoveColor, onPremoveChange, canInteractNow, game]);
+
   // Compute legal destination squares strictly from chess.js (including en passant captures)
   const legalTargets = useMemo(() => {
     if (!selectedSquare || !canInteractNow) return new Map<string, boolean>();
@@ -187,6 +274,12 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
     }
     return map;
   }, [game, selectedSquare, canInteractNow, isColorAllowed]);
+
+  // Pseudo-legal destination squares for premove (ignores blockers so recaptures work)
+  const premoveTargets = useMemo(() => {
+    if (!selectedSquare || !isPremoveMode || !premoveColor) return new Set<string>();
+    return getPseudoPremoveTargets(game, selectedSquare, premoveColor);
+  }, [game, selectedSquare, isPremoveMode, premoveColor]);
 
   const checkNeedsPromotion = useCallback(
     (from: string, to: string): boolean => {
@@ -227,15 +320,36 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
     [onUserMove, game, isColorAllowed, fen, checkNeedsPromotion]
   );
 
+  const trySetPremove = useCallback(
+    (from: string, to: string): boolean => {
+      if (!isPremoveMode || !premoveColor || !onPremoveChange || from === to) return false;
+      const piece = game.get(from as Square);
+      if (!piece || piece.color !== premoveColor) return false;
+      const allowed = getPseudoPremoveTargets(game, from, premoveColor);
+      if (!allowed.has(to)) return false;
+      const isPromo =
+        piece.type === 'p' &&
+        ((premoveColor === 'w' && to[1] === '8') || (premoveColor === 'b' && to[1] === '1'));
+      onPremoveChange({ from, to, promotion: isPromo ? 'q' : undefined });
+      setSelectedSquare(null);
+      setHoveredSquare(null);
+      return true;
+    },
+    [isPremoveMode, premoveColor, onPremoveChange, game]
+  );
+
   const handlePieceDrag = useCallback(
     ({ square }: PieceHandlerArgs) => {
-      if (!square || !canInteractNow) return;
+      if (!square) return;
       const piece = game.get(square as Square);
-      if (piece && piece.color === game.turn() && isColorAllowed(piece.color)) {
+      if (!piece) return;
+      if (canInteractNow && piece.color === game.turn() && isColorAllowed(piece.color)) {
+        setSelectedSquare(square);
+      } else if (isPremoveMode && premoveColor && piece.color === premoveColor) {
         setSelectedSquare(square);
       }
     },
-    [canInteractNow, game, isColorAllowed]
+    [canInteractNow, isPremoveMode, premoveColor, game, isColorAllowed]
   );
 
   const handlePieceDragCancel = useCallback(() => {
@@ -248,13 +362,19 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
       if (!targetSquare || sourceSquare === targetSquare) {
         return false;
       }
+      if (isPremoveMode) {
+        trySetPremove(sourceSquare, targetSquare);
+        setSelectedSquare(null);
+        // Never move the piece visually before the bot has played
+        return false;
+      }
       const moved = tryMove(sourceSquare, targetSquare);
       if (!moved) {
         setSelectedSquare(null);
       }
       return moved;
     },
-    [tryMove]
+    [isPremoveMode, trySetPremove, tryMove]
   );
 
   const handleSquareClick = useCallback(
@@ -263,6 +383,34 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
         setPromotionPending(null);
         return;
       }
+
+      if (isPremoveMode && premoveColor && onPremoveChange) {
+        // Clicking the same selected piece clears selection
+        if (selectedSquare && selectedSquare === square) {
+          setSelectedSquare(null);
+          return;
+        }
+        // Clicking a valid premove target sets/replaces the premove
+        if (selectedSquare && premoveTargets.has(square)) {
+          trySetPremove(selectedSquare, square);
+          return;
+        }
+        // Clicking the origin piece of the active premove cancels it
+        if (premove && premove.from === square) {
+          onPremoveChange(null);
+          setSelectedSquare(null);
+          return;
+        }
+        // Clicking another own piece selects it for a new premove
+        const piece = game.get(square as Square);
+        if (piece && piece.color === premoveColor) {
+          setSelectedSquare(square);
+        } else {
+          setSelectedSquare(null);
+        }
+        return;
+      }
+
       if (!canInteractNow) {
         setSelectedSquare(null);
         return;
@@ -288,8 +436,29 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
         setSelectedSquare(null);
       }
     },
-    [promotionPending, canInteractNow, selectedSquare, legalTargets, tryMove, game, isColorAllowed]
+    [
+      promotionPending,
+      isPremoveMode,
+      premoveColor,
+      onPremoveChange,
+      premoveTargets,
+      trySetPremove,
+      premove,
+      canInteractNow,
+      selectedSquare,
+      legalTargets,
+      tryMove,
+      game,
+      isColorAllowed,
+    ]
   );
+
+  const handleSquareRightClick = useCallback(() => {
+    if (premove && onPremoveChange) {
+      onPremoveChange(null);
+      setSelectedSquare(null);
+    }
+  }, [premove, onPremoveChange]);
 
   const handleMouseOverSquare = useCallback(({ square }: SquareHandlerArgs) => {
     setHoveredSquare(square);
@@ -343,10 +512,13 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
     const Renderer: SquareRenderer = ({ square, children }) => {
       const isLastMoveFrom = shouldHighlightLastMove && lastMove?.from === square;
       const isLastMoveTo = shouldHighlightLastMove && lastMove?.to === square;
-      const isSelected = canInteractNow && selectedSquare === square;
+      const isPremoveFrom = Boolean(premove && premove.from === square);
+      const isPremoveTo = Boolean(premove && premove.to === square);
+      const isSelected = (canInteractNow || isPremoveMode) && selectedSquare === square;
       const isLegalTarget = canInteractNow && legalTargets.has(square);
+      const isPremoveTarget = isPremoveMode && premoveTargets.has(square);
       const isLegalCapture = isLegalTarget && legalTargets.get(square) === true;
-      const isHoveredLegal = isLegalTarget && hoveredSquare === square;
+      const isHoveredLegal = (isLegalTarget || isPremoveTarget) && hoveredSquare === square;
       const isInCheck = !gameOutcome.isMate && gameOutcome.inCheckKingSq === square;
       const isMatedKing = gameOutcome.isMate && gameOutcome.matedKingSq === square;
       const isDrawKing =
@@ -384,6 +556,16 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
               key={`last-to-${lastMove.from}-${lastMove.to}-${fen}`}
               className="animate-last-move-to pointer-events-none absolute inset-0 z-[1]"
               style={{ backgroundColor: LAST_MOVE_YELLOW }}
+            />
+          )}
+
+          {/* Premove origin & destination red highlight */}
+          {(isPremoveFrom || isPremoveTo) && (
+            <div
+              className="pointer-events-none absolute inset-0 z-[2]"
+              style={{
+                backgroundColor: isPremoveTo ? PREMOVE_RED_TO : PREMOVE_RED_FROM,
+              }}
             />
           )}
 
@@ -426,8 +608,9 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
             />
           )}
 
-          {/* Quiet legal move dot: 30% diameter circle centered */}
-          {isLegalTarget && !isLegalCapture && (
+          {/* Quiet legal / premove target dot: 30% diameter circle centered */}
+          {((isLegalTarget && !isLegalCapture) ||
+            (isPremoveTarget && !isPremoveFrom && !isPremoveTo)) && (
             <div className="pointer-events-none absolute inset-0 z-[15] flex items-center justify-center">
               <span
                 className="block rounded-full"
@@ -522,9 +705,12 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
   }, [
     shouldHighlightLastMove,
     lastMove,
+    premove,
     canInteractNow,
+    isPremoveMode,
     selectedSquare,
     legalTargets,
+    premoveTargets,
     hoveredSquare,
     gameOutcome,
     fen,
@@ -543,9 +729,11 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
   const canDragPiece = useCallback(
     ({ piece }: { piece: { pieceType: string } }) => {
       const pColor: PieceColor = piece.pieceType.startsWith('w') ? 'w' : 'b';
-      return pColor === game.turn() && isColorAllowed(pColor);
+      if (canInteractNow && pColor === game.turn() && isColorAllowed(pColor)) return true;
+      if (isPremoveMode && premoveColor && pColor === premoveColor) return true;
+      return false;
     },
-    [game, isColorAllowed]
+    [game, canInteractNow, isColorAllowed, isPremoveMode, premoveColor]
   );
 
   const activeTheme = BOARD_THEMES[boardSettings.boardTheme] ?? BOARD_THEMES.knightly;
@@ -584,7 +772,7 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
       animationDurationInMs: 180,
       showAnimations: true,
       showNotation: boardSettings.showCoordinates !== false,
-      allowDragging: canInteractNow,
+      allowDragging: canInteractNow || isPremoveMode,
       allowDrawingArrows: true,
       clearArrowsOnPositionChange: false,
       canDragPiece,
@@ -592,6 +780,7 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
       onPieceDragCancel: handlePieceDragCancel,
       onPieceDrop: handlePieceDrop,
       onSquareClick: handleSquareClick,
+      onSquareRightClick: handleSquareRightClick,
       onMouseOverSquare: handleMouseOverSquare,
       onMouseOutSquare: handleMouseOutSquare,
       squareRenderer,
@@ -604,11 +793,13 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
       mergedSquareStyles,
       isTouchInput,
       canInteractNow,
+      isPremoveMode,
       canDragPiece,
       handlePieceDrag,
       handlePieceDragCancel,
       handlePieceDrop,
       handleSquareClick,
+      handleSquareRightClick,
       handleMouseOverSquare,
       handleMouseOutSquare,
       squareRenderer,

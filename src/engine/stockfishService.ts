@@ -70,6 +70,7 @@ interface DynamicStopConfig {
 
 interface PendingSearch {
   id: number;
+  epoch: number;
   fen: string;
   multiPV: number;
   startedAt: number;
@@ -83,6 +84,8 @@ interface PendingSearch {
   sourceOverride?: MoveSource;
   dynamicStop?: DynamicStopConfig;
   stopInterval?: number;
+  stopAckTimer?: number;
+  watchdogTimer?: number;
   // Early-stop & complexity tracking
   lastDepthTracked: number;
   lastBestMoveUci: string;
@@ -95,6 +98,48 @@ interface PendingSearch {
   linesMap: Map<number, EngineLine>;
   lastDepth: number;
   lastNps: number;
+}
+
+interface QueuedTask {
+  epoch: number;
+  run: () => Promise<void>;
+  reject: (err: Error) => void;
+}
+
+const BOT_WATCHDOG_MS = 8000;
+const STOP_ACK_TIMEOUT_MS = 1500;
+const FALLBACK_DEPTH = 6;
+
+function normalizeFenKey4(fen: string): string {
+  return fen.trim().split(/\s+/).slice(0, 4).join(' ');
+}
+
+function isMoveLegalInFen(fen: string, uci: string): boolean {
+  if (!uci || uci.length < 4) return false;
+  try {
+    const g = new Chess(fen);
+    const moved = g.move({
+      from: uci.slice(0, 2),
+      to: uci.slice(2, 4),
+      promotion: uci.length > 4 ? uci[4] : undefined,
+    });
+    return Boolean(moved);
+  } catch {
+    return false;
+  }
+}
+
+function pickRandomLegalMoveUci(fen: string): string {
+  try {
+    const g = new Chess(fen);
+    const legal = g.moves({ verbose: true });
+    if (legal.length === 0) return '';
+    const idx = Math.floor(Math.random() * legal.length);
+    const m = legal[idx];
+    return `${m.from}${m.to}${m.promotion || ''}`;
+  } catch {
+    return '';
+  }
 }
 
 function pvUciToSan(fen: string, pvUci: string[]): string[] {
@@ -156,7 +201,8 @@ class StockfishEngine {
   private pendingStopPromise: Promise<void> | null = null;
   private resolvePendingStop: (() => void) | null = null;
   private nextSearchId = 1;
-  private queue: Array<() => Promise<void>> = [];
+  private engineEpoch = 0;
+  private queue: QueuedTask[] = [];
   private busy = false;
 
   private lastMultiPV = 1;
@@ -296,6 +342,9 @@ class StockfishEngine {
             this.hasPonderOption = ponderSupported;
             if (oldWorker && oldWorker !== worker) {
               try {
+                oldWorker.onmessage = null;
+                oldWorker.onerror = null;
+                oldWorker.onmessageerror = null;
                 oldWorker.terminate();
               } catch {
                 // ignore
@@ -316,20 +365,27 @@ class StockfishEngine {
           return;
         }
 
+        // Ignore late messages from a terminated/replaced worker
+        if (this.worker !== worker) return;
         this.handleEngineLine(line);
+      };
+
+      worker.onmessageerror = (event) => {
+        console.error(`[Stockfish] Worker messageerror (${label}):`, event);
+        if (!settled) {
+          fail(new Error(`Ошибка сообщения Worker (${label})`));
+        } else if (this.worker === worker) {
+          this.terminateAndReset(`Ошибка сообщения Worker (${label})`);
+        }
       };
 
       worker.onerror = (err) => {
         const message = err.message || `Ошибка Worker (${label})`;
+        console.error(`[Stockfish] Worker error (${label}):`, err);
         if (!settled) {
           fail(new Error(message));
-        } else if (this.currentSearch) {
-          const pending = this.currentSearch;
-          this.clearSearchTimers(pending);
-          this.currentSearch = null;
-          this.releasePendingStop();
-          this.updateDebug({ pondering: false });
-          pending.reject(new Error(message));
+        } else if (this.worker === worker) {
+          this.terminateAndReset(message);
         }
       };
 
@@ -444,6 +500,89 @@ class StockfishEngine {
       window.clearInterval(search.stopInterval);
       search.stopInterval = undefined;
     }
+    if (search.stopAckTimer !== undefined) {
+      window.clearTimeout(search.stopAckTimer);
+      search.stopAckTimer = undefined;
+    }
+    if (search.watchdogTimer !== undefined) {
+      window.clearTimeout(search.watchdogTimer);
+      search.watchdogTimer = undefined;
+    }
+  }
+
+  private terminateAndReset(reason: string) {
+    const err = new Error(reason);
+    console.error(`[Stockfish] Сброс и остановка worker: ${reason}`);
+
+    this.engineEpoch += 1;
+
+    const pending = this.currentSearch;
+    this.currentSearch = null;
+    if (pending) {
+      pending.cancelled = true;
+      this.clearSearchTimers(pending);
+      try {
+        pending.reject(err);
+      } catch {
+        // ignore
+      }
+    }
+
+    const oldQueue = this.queue;
+    this.queue = [];
+    for (const item of oldQueue) {
+      try {
+        item.reject(err);
+      } catch {
+        // ignore
+      }
+    }
+
+    this.busy = false;
+    this.ready = false;
+    this.readyPromise = null;
+    this.lastMultiPV = 1;
+    this.lastLimitStrength = null;
+    this.lastElo = null;
+    this.releasePendingStop();
+
+    const oldWorker = this.worker;
+    this.worker = null;
+    if (oldWorker) {
+      try {
+        oldWorker.onmessage = null;
+        oldWorker.onerror = null;
+        oldWorker.onmessageerror = null;
+        oldWorker.terminate();
+      } catch (e) {
+        console.error('[Stockfish] Ошибка terminate():', e);
+      }
+    }
+
+    this.updateDebug({
+      ready: false,
+      loading: false,
+      pondering: false,
+      sourceDetail: reason,
+    });
+  }
+
+  /**
+   * Terminates a stuck worker, resets active search/queue/flags, and starts a fresh worker.
+   */
+  public async resetAndRestartWorker(reason = 'Перезапуск движка'): Promise<void> {
+    this.terminateAndReset(reason);
+    await this.ensureWorker();
+  }
+
+  private armWatchdog(search: PendingSearch, timeoutMs: number) {
+    if (search.watchdogTimer !== undefined) {
+      window.clearTimeout(search.watchdogTimer);
+    }
+    search.watchdogTimer = window.setTimeout(() => {
+      if (this.currentSearch !== search || search.cancelled) return;
+      this.terminateAndReset(`Таймаут поиска Stockfish (${timeoutMs} мс)`);
+    }, timeoutMs);
   }
 
   private releasePendingStop() {
@@ -459,12 +598,33 @@ class StockfishEngine {
     if (search.stopSent || !this.worker || this.currentSearch !== search) return;
     search.stopSent = true;
     search.stopReason = reason;
-    this.clearSearchTimers(search);
-    this.worker.postMessage('stop');
+    if (search.stopInterval !== undefined) {
+      window.clearInterval(search.stopInterval);
+      search.stopInterval = undefined;
+    }
+    try {
+      this.worker.postMessage('stop');
+    } catch (e) {
+      console.error('[Stockfish] Ошибка отправки stop:', e);
+      this.terminateAndReset('Ошибка отправки stop в worker');
+      return;
+    }
+    // If Stockfish doesn't reply with bestmove promptly after `stop`, kill & reset worker instead of hanging
+    if (search.stopAckTimer !== undefined) {
+      window.clearTimeout(search.stopAckTimer);
+    }
+    search.stopAckTimer = window.setTimeout(() => {
+      if (this.currentSearch !== search) return;
+      console.error(`[Stockfish] Нет bestmove после stop (${reason}) — перезапуск worker`);
+      this.terminateAndReset('Stockfish не ответил на команду stop');
+    }, STOP_ACK_TIMEOUT_MS);
   }
 
   private startDynamicStopMonitor(search: PendingSearch, cfg: DynamicStopConfig) {
-    this.clearSearchTimers(search);
+    if (search.stopInterval !== undefined) {
+      window.clearInterval(search.stopInterval);
+      search.stopInterval = undefined;
+    }
     search.dynamicStop = cfg;
     const hardCapMs = Math.max(cfg.criticalMaxMs + 1500, 4500);
 
@@ -536,7 +696,7 @@ class StockfishEngine {
 
   private handleEngineLine(line: string) {
     const search = this.currentSearch;
-    if (!search) return;
+    if (!search || search.epoch !== this.engineEpoch) return;
 
     if (line.startsWith('info ')) {
       const depthMatch = line.match(/\bdepth\s+(\d+)/);
@@ -654,6 +814,14 @@ class StockfishEngine {
         });
       }
 
+      if (bestMoveUci && !search.cancelled && (!search.isPonder || search.hit)) {
+        if (!isMoveLegalInFen(search.fen, bestMoveUci)) {
+          console.error('[Stockfish] Получен нелегальный/устаревший bestmove:', bestMoveUci, 'FEN:', search.fen);
+          search.reject(new Error(`Нелегальный ход движка: ${bestMoveUci}`));
+          return;
+        }
+      }
+
       search.resolve({
         bestMoveUci,
         lines,
@@ -666,14 +834,23 @@ class StockfishEngine {
   }
 
   private enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const epoch = this.engineEpoch;
     return new Promise<T>((resolve, reject) => {
-      this.queue.push(async () => {
-        try {
-          const res = await task();
-          resolve(res);
-        } catch (err) {
-          reject(err);
-        }
+      this.queue.push({
+        epoch,
+        reject,
+        run: async () => {
+          if (epoch !== this.engineEpoch) {
+            reject(new Error('Поиск устарел после сброса движка'));
+            return;
+          }
+          try {
+            const res = await task();
+            resolve(res);
+          } catch (err) {
+            reject(err);
+          }
+        },
       });
       void this.drainQueue();
     });
@@ -682,19 +859,35 @@ class StockfishEngine {
   private async drainQueue() {
     if (this.busy) return;
     this.busy = true;
-    while (this.queue.length > 0) {
-      const next = this.queue.shift();
-      if (next) await next();
+    const runEpoch = this.engineEpoch;
+    try {
+      while (this.queue.length > 0 && runEpoch === this.engineEpoch) {
+        const next = this.queue.shift();
+        if (next) {
+          await next.run();
+        }
+      }
+    } finally {
+      if (runEpoch === this.engineEpoch) {
+        this.busy = false;
+      }
     }
-    this.busy = false;
   }
 
   private async waitForPendingStop() {
     if (!this.pendingStopPromise) return;
+    const epochBefore = this.engineEpoch;
     await Promise.race([
       this.pendingStopPromise,
       new Promise<void>((resolve) => window.setTimeout(resolve, 450)),
     ]);
+    // If a cancelled ponder/search STILL hasn't sent bestmove after 450ms, terminate & restart worker
+    // so a delayed stale bestmove can NEVER resolve the next position's search!
+    if (epochBefore === this.engineEpoch && this.currentSearch && this.currentSearch.cancelled) {
+      console.error('[Stockfish] Отменённый ponder не завершился за 450 мс — перезапуск worker');
+      this.terminateAndReset('Таймаут остановки ponder');
+      await this.ensureWorker();
+    }
   }
 
   public stopCurrent() {
@@ -741,7 +934,16 @@ class StockfishEngine {
   }
 
   public clearQueue() {
+    const err = new Error('Очередь поиска очищена');
+    const oldQueue = this.queue;
     this.queue = [];
+    for (const item of oldQueue) {
+      try {
+        item.reject(err);
+      } catch {
+        // ignore
+      }
+    }
     if (this.currentSearch?.isPonder && !this.currentSearch.hit) {
       this.stopPonder();
     } else {
@@ -816,6 +1018,25 @@ class StockfishEngine {
       return;
     }
 
+    // Verify movesUci matches predictedFen before starting ponder so engine never receives inconsistent state
+    let useMovesHistory = false;
+    if (opts.movesUci.length > 0) {
+      try {
+        const replay = new Chess();
+        for (const uci of opts.movesUci) {
+          const mv = replay.move({
+            from: uci.slice(0, 2),
+            to: uci.slice(2, 4),
+            promotion: uci.length > 4 ? uci[4] : undefined,
+          });
+          if (!mv) throw new Error('invalid ponder move');
+        }
+        useMovesHistory = normalizeFenKey4(replay.fen()) === normalizeFenKey4(opts.predictedFen);
+      } catch {
+        useMovesHistory = false;
+      }
+    }
+
     const worker = this.worker;
     const level = Math.max(1, Math.min(20, Math.round(opts.level1To20)));
     const multiPV = level === 20 ? 2 : 1;
@@ -828,6 +1049,7 @@ class StockfishEngine {
 
     const search: PendingSearch = {
       id: this.nextSearchId++,
+      epoch: this.engineEpoch,
       fen: opts.predictedFen,
       multiPV,
       startedAt: performance.now(),
@@ -851,16 +1073,22 @@ class StockfishEngine {
     this.currentSearch = search;
     this.updateDebug({ pondering: true });
 
-    if (opts.movesUci.length > 0) {
-      worker.postMessage(`position startpos moves ${opts.movesUci.join(' ')}`);
-    } else {
-      worker.postMessage(`position fen ${opts.predictedFen}`);
+    try {
+      if (useMovesHistory) {
+        worker.postMessage(`position startpos moves ${opts.movesUci.join(' ')}`);
+      } else {
+        worker.postMessage(`position fen ${opts.predictedFen}`);
+      }
+      worker.postMessage(this.hasPonderOption ? 'go ponder' : 'go infinite');
+    } catch (e) {
+      console.error('[Stockfish] Ошибка запуска ponder:', e);
+      this.terminateAndReset('Ошибка запуска ponder');
     }
-    worker.postMessage(this.hasPonderOption ? 'go ponder' : 'go infinite');
   }
 
   private consumePonderHit(
     userMoveUci: string,
+    expectedFen: string,
     dynamicCfg: DynamicStopConfig
   ): Promise<SearchResult> | null {
     if (!this.hasPonderHit(userMoveUci) || !this.currentSearch || !this.worker) {
@@ -868,6 +1096,11 @@ class StockfishEngine {
     }
 
     const search = this.currentSearch;
+    if (normalizeFenKey4(search.fen) !== normalizeFenKey4(expectedFen)) {
+      this.stopPonder();
+      return null;
+    }
+
     search.hit = true;
     search.hitAt = performance.now();
     search.sourceOverride = 'ponderhit';
@@ -876,14 +1109,23 @@ class StockfishEngine {
       search.resolve = resolve;
       search.reject = reject;
 
+      // Hard watchdog on ponderhit so it can never hang forever
+      this.armWatchdog(search, BOT_WATCHDOG_MS);
+
       this.updateDebug({
         source: 'ponderhit',
         sourceDetail: `ponderhit (глуб. ${search.lastDepth})`,
         pondering: false,
       });
 
-      if (this.hasPonderOption) {
-        this.worker!.postMessage('ponderhit');
+      try {
+        if (this.hasPonderOption) {
+          this.worker!.postMessage('ponderhit');
+        }
+      } catch (e) {
+        console.error('[Stockfish] Ошибка отправки ponderhit:', e);
+        this.terminateAndReset('Ошибка отправки ponderhit');
+        return;
       }
 
       if (search.lastDepth >= dynamicCfg.minDepth) {
@@ -907,6 +1149,7 @@ class StockfishEngine {
       fullStrength?: boolean;
       level1To20?: number;
       sourceOverride?: MoveSource;
+      watchdogMs?: number;
       onProgress?: PendingSearch['onProgress'];
     }
   ): Promise<SearchResult> {
@@ -954,6 +1197,7 @@ class StockfishEngine {
         const searchId = this.nextSearchId++;
         const search: PendingSearch = {
           id: searchId,
+          epoch: this.engineEpoch,
           fen,
           multiPV,
           startedAt: performance.now(),
@@ -976,24 +1220,33 @@ class StockfishEngine {
         };
         this.currentSearch = search;
 
-        // Proper UCI position command with move history when available
-        if (opts.movesUci && opts.movesUci.length > 0) {
-          const base =
-            opts.startFen && opts.startFen !== DEFAULT_START_FEN ? `fen ${opts.startFen}` : 'startpos';
-          worker.postMessage(`position ${base} moves ${opts.movesUci.join(' ')}`);
-        } else {
-          worker.postMessage(`position fen ${fen}`);
+        if (opts.watchdogMs && opts.watchdogMs > 0) {
+          this.armWatchdog(search, opts.watchdogMs);
         }
 
-        if (opts.dynamicStop) {
-          worker.postMessage('go infinite');
-          this.startDynamicStopMonitor(search, opts.dynamicStop);
-        } else if (opts.depth && !opts.movetime) {
-          worker.postMessage(`go depth ${opts.depth}`);
-        } else if (opts.movetime) {
-          worker.postMessage(`go movetime ${opts.movetime}`);
-        } else {
-          worker.postMessage(`go depth ${opts.depth ?? 18}`);
+        try {
+          // Proper UCI position command with move history when available
+          if (opts.movesUci && opts.movesUci.length > 0) {
+            const base =
+              opts.startFen && opts.startFen !== DEFAULT_START_FEN ? `fen ${opts.startFen}` : 'startpos';
+            worker.postMessage(`position ${base} moves ${opts.movesUci.join(' ')}`);
+          } else {
+            worker.postMessage(`position fen ${fen}`);
+          }
+
+          if (opts.dynamicStop) {
+            worker.postMessage('go infinite');
+            this.startDynamicStopMonitor(search, opts.dynamicStop);
+          } else if (opts.depth && !opts.movetime) {
+            worker.postMessage(`go depth ${opts.depth}`);
+          } else if (opts.movetime) {
+            worker.postMessage(`go movetime ${opts.movetime}`);
+          } else {
+            worker.postMessage(`go depth ${opts.depth ?? 18}`);
+          }
+        } catch (e) {
+          console.error('[Stockfish] Ошибка запуска поиска:', e);
+          this.terminateAndReset('Ошибка запуска поиска Stockfish');
         }
       });
     });
@@ -1046,6 +1299,10 @@ class StockfishEngine {
       remainingMs?: number;
       incrementMs?: number;
       lastUserMoveUci?: string;
+      skipExternal?: boolean;
+      skipPonder?: boolean;
+      forceMovetime?: boolean;
+      watchdogMs?: number;
     }
   ): Promise<{
     uci: string;
@@ -1058,6 +1315,7 @@ class StockfishEngine {
     const plyCount = context?.movesUci?.length ?? 0;
     const pieces = countPieces(fen);
     const mobile = isMobileDevice();
+    const watchdogMs = context?.watchdogMs ?? BOT_WATCHDOG_MS;
 
     // 1. Forced single legal move: play immediately with zero search
     try {
@@ -1111,11 +1369,12 @@ class StockfishEngine {
     };
 
     // 2. Syzygy Tablebase (<= 7 pieces, strict 400ms timeout)
-    if (pieces <= 7) {
+    if (!context?.skipExternal && pieces <= 7) {
       const t0 = performance.now();
       const tb = await queryLichessTablebase(fen, { timeoutMs: 400 });
       if (
         tb &&
+        isMoveLegalInFen(fen, tb.uci) &&
         (tb.category === 'win' ||
           tb.category === 'maybe-win' ||
           tb.category === 'cursed-win' ||
@@ -1141,10 +1400,10 @@ class StockfishEngine {
     }
 
     // 3. Opening book (first 12 plies, 400ms timeout): Lichess Masters Explorer -> local ECO database
-    if (plyCount <= 12) {
+    if (!context?.skipExternal && plyCount <= 12) {
       const t0 = performance.now();
       const lichessBook = await queryLichessOpeningBook(fen, { pickBest: level === 20, timeoutMs: 400 });
-      if (lichessBook) {
+      if (lichessBook && isMoveLegalInFen(fen, lichessBook.uci)) {
         this.stopPonder();
         this.updateDebug({
           source: 'book',
@@ -1162,7 +1421,7 @@ class StockfishEngine {
       }
 
       const ecoMove = getEcoBookMove(fen);
-      if (ecoMove) {
+      if (ecoMove && isMoveLegalInFen(fen, ecoMove.uci)) {
         this.stopPonder();
         this.updateDebug({
           source: 'book',
@@ -1181,25 +1440,31 @@ class StockfishEngine {
     }
 
     // 4. Active ponder hit (skip cloud latency when we already have deep engine analysis)
-    const userMoveUci = context?.lastUserMoveUci ?? '';
-    const ponderPromise = userMoveUci ? this.consumePonderHit(userMoveUci, dynamicCfg) : null;
-    if (ponderPromise) {
-      this.updateDebug({ phase: timing.phase, pieces: timing.pieces, tablebaseLabel: '—' });
-      const res = await ponderPromise;
-      if (res.bestMoveUci) {
-        return {
-          uci: res.bestMoveUci,
-          source: 'ponderhit',
-          pvUci: res.lines[0]?.pvUci,
-        };
+    if (!context?.skipPonder) {
+      const userMoveUci = context?.lastUserMoveUci ?? '';
+      const ponderPromise = userMoveUci ? this.consumePonderHit(userMoveUci, fen, dynamicCfg) : null;
+      if (ponderPromise) {
+        this.updateDebug({ phase: timing.phase, pieces: timing.pieces, tablebaseLabel: '—' });
+        try {
+          const res = await ponderPromise;
+          if (res.bestMoveUci && isMoveLegalInFen(fen, res.bestMoveUci)) {
+            return {
+              uci: res.bestMoveUci,
+              source: 'ponderhit',
+              pvUci: res.lines[0]?.pvUci,
+            };
+          }
+        } catch (err) {
+          console.error('[Stockfish] Ошибка ponderhit — переход к обычному поиску:', err);
+        }
       }
     }
 
     // 5. Lichess Cloud Eval (400 ms timeout; use immediately if depth > 30)
-    if (level >= 16) {
+    if (!context?.skipExternal && level >= 16) {
       const t0 = performance.now();
       const cloud = await queryLichessCloudEval(fen);
-      if (cloud && cloud.depth > 30) {
+      if (cloud && cloud.depth > 30 && isMoveLegalInFen(fen, cloud.uci)) {
         this.stopPonder();
         this.updateDebug({
           source: 'cloud',
@@ -1221,7 +1486,7 @@ class StockfishEngine {
       }
     }
 
-    // 6. Stockfish NNUE with dynamic budget
+    // 6. Stockfish NNUE with dynamic budget (or explicit movetime on retry)
     this.updateDebug({
       source: 'stockfish',
       sourceDetail: timing.sharpBonus
@@ -1233,17 +1498,19 @@ class StockfishEngine {
     });
 
     const isFullStrength = level === 20;
+    const useDynamic = isFullStrength && !context?.forceMovetime;
     const res = await this.runSearch(fen, {
       movesUci: context?.movesUci,
-      movetime: isFullStrength ? undefined : timing.movetime,
-      dynamicStop: isFullStrength ? dynamicCfg : undefined,
-      multiPV: isFullStrength ? 2 : 1,
+      movetime: useDynamic ? undefined : Math.min(timing.movetime, 4500),
+      dynamicStop: useDynamic ? dynamicCfg : undefined,
+      multiPV: useDynamic ? 2 : 1,
       fullStrength: isFullStrength,
       level1To20: level,
       sourceOverride: 'stockfish',
+      watchdogMs,
     });
 
-    if (res.bestMoveUci) {
+    if (res.bestMoveUci && isMoveLegalInFen(fen, res.bestMoveUci)) {
       return {
         uci: res.bestMoveUci,
         source: 'stockfish',
@@ -1251,10 +1518,34 @@ class StockfishEngine {
       };
     }
 
-    const game = new Chess(fen);
-    const legal = game.moves({ verbose: true });
-    if (legal.length === 0) return { uci: '', source: 'stockfish' };
-    return { uci: `${legal[0].from}${legal[0].to}${legal[0].promotion || ''}`, source: 'stockfish' };
+    throw new Error('Stockfish не вернул легальный ход');
+  }
+
+  /**
+   * Emergency fallback move: tries a fast low-depth search; if that fails too, picks a random legal move.
+   */
+  public async getFallbackMove(
+    fen: string,
+    level1To20: number
+  ): Promise<{ uci: string; kind: 'low_depth' | 'random' }> {
+    try {
+      const res = await this.runSearch(fen, {
+        depth: FALLBACK_DEPTH,
+        multiPV: 1,
+        fullStrength: level1To20 >= 20,
+        level1To20,
+        sourceOverride: 'stockfish',
+        watchdogMs: 4000,
+      });
+      if (res.bestMoveUci && isMoveLegalInFen(fen, res.bestMoveUci)) {
+        return { uci: res.bestMoveUci, kind: 'low_depth' };
+      }
+    } catch (err) {
+      console.error('[Stockfish] Резервный поиск на малой глубине не удался:', err);
+    }
+
+    const randomUci = pickRandomLegalMoveUci(fen);
+    return { uci: randomUci, kind: 'random' };
   }
 }
 

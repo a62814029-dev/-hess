@@ -30,6 +30,7 @@ interface SettingsModalProps {
   onSetBoardTheme: (theme: BoardThemeId) => void;
   onToggleSound: () => void;
   onSetPonderEnabled: (enabled: boolean) => void;
+  onSetPremoveEnabled: (enabled: boolean) => void;
   onSetPreferredBotLevel: (level: number) => void;
   onSetUnlockAllLessons: (enabled: boolean) => void;
   onSetMascotEnabled: (enabled: boolean) => void;
@@ -60,6 +61,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSetBoardTheme,
   onToggleSound,
   onSetPonderEnabled,
+  onSetPremoveEnabled,
   onSetPreferredBotLevel,
   onSetUnlockAllLessons,
   onSetMascotEnabled,
@@ -306,6 +308,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     onChange={onSetPonderEnabled}
                     label="Думать во время хода соперника (Ponder)"
                     description="Ускоряет ответ бота, но использует больше ресурсов устройства."
+                  />
+                  <KnSwitch
+                    checked={progress.premoveEnabled !== false}
+                    onChange={onSetPremoveEnabled}
+                    label="Предварительные ходы"
+                    description="Позволяет выбрать свой ход заранее, пока думает бот."
                   />
                 </div>
               </div>
