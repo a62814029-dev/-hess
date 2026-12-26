@@ -3,11 +3,13 @@ import {
   BarChart3,
   BookOpen,
   Compass,
+  Crosshair,
   Flame,
   MoreHorizontal,
   Puzzle,
   Settings,
   Swords,
+  TrendingUp,
   Volume2,
   VolumeX,
   X,
@@ -26,6 +28,8 @@ import { PlayMode } from './components/PlayMode';
 import { StudyMode } from './components/StudyMode';
 import { CoachMode } from './components/CoachMode';
 import { PuzzlesMode } from './components/PuzzlesMode';
+import { StatsMode } from './components/StatsMode';
+import { CoordinatesMode } from './components/CoordinatesMode';
 import { KnightlyLogo } from './components/KnightlyLogo';
 import { GameReviewMode, type ReviewSessionInput } from './components/GameReviewMode';
 import { DebugPanel } from './components/DebugPanel';
@@ -213,6 +217,7 @@ export default function App() {
 
   const handleSaveGame = useCallback(
     (record: {
+      id?: string;
       playerColor: PieceColor;
       botLevel: number;
       result: string;
@@ -221,11 +226,12 @@ export default function App() {
       movesCount: number;
       openingName?: string;
     }) => {
+      const gameId = record.id || `${Date.now()}`;
       setProgress((prev) =>
         addSavedGame(prev, {
-          id: `${Date.now()}`,
-          date: new Date().toISOString(),
           ...record,
+          id: gameId,
+          date: new Date().toISOString(),
         })
       );
     },
@@ -242,20 +248,23 @@ export default function App() {
   }, []);
 
   const sidebarItems: Array<{
-    id: 'play' | 'study' | 'puzzles' | 'coach' | 'review';
+    id: 'play' | 'study' | 'puzzles' | 'coords' | 'coach' | 'review' | 'stats';
     label: string;
     icon: React.FC<{ className?: string; strokeWidth?: number }>;
   }> = [
     { id: 'play', label: 'Играть', icon: Swords },
     { id: 'study', label: 'Учёба', icon: BookOpen },
     { id: 'puzzles', label: 'Задачи', icon: Puzzle },
+    { id: 'coords', label: 'Координаты', icon: Crosshair },
     { id: 'coach', label: 'Подсказки', icon: Compass },
     { id: 'review', label: 'Разбор', icon: BarChart3 },
+    { id: 'stats', label: 'Статистика', icon: TrendingUp },
   ];
 
   const isViewportLocked =
     mode === 'play' ||
     mode === 'puzzles' ||
+    mode === 'coords' ||
     mode === 'coach' ||
     mode === 'review' ||
     (mode === 'study' && studyLessonLocked);
@@ -433,6 +442,7 @@ export default function App() {
                 initialBotLevel={progress.preferredBotLevel}
                 ponderEnabled={progress.ponderEnabled}
                 premoveEnabled={progress.premoveEnabled !== false}
+                ratingStats={progress.ratingStats}
                 onBotLevelChange={handleBotLevelChange}
                 onOpenReview={handleOpenReview}
                 onSaveGame={handleSaveGame}
@@ -442,12 +452,22 @@ export default function App() {
 
             {mode === 'puzzles' && <PuzzlesMode />}
 
+            {mode === 'coords' && <CoordinatesMode />}
+
             {mode === 'coach' && <CoachMode onSwitchMode={handleSwitchMode} />}
 
             {mode === 'review' && (
               <GameReviewMode
                 initialSession={reviewSession}
                 savedGames={progress.savedGames}
+              />
+            )}
+
+            {mode === 'stats' && progress.ratingStats && (
+              <StatsMode
+                ratingStats={progress.ratingStats}
+                onStartPlay={() => setMode('play')}
+                onOpenPuzzles={() => setMode('puzzles')}
               />
             )}
           </div>
@@ -460,7 +480,7 @@ export default function App() {
             className="fixed bottom-0 inset-x-0 z-40 grid grid-cols-5 h-[calc(56px+env(safe-area-inset-bottom))] pb-[env(safe-area-inset-bottom)] bg-[#262421] border-t border-[#3C3A37] shadow-[0_-2px_10px_rgba(0,0,0,0.3)]"
           >
             {sidebarItems
-              .filter((item) => item.id !== 'puzzles')
+              .filter((item) => item.id !== 'puzzles' && item.id !== 'stats' && item.id !== 'coords')
               .map((item) => {
                 const Icon = item.icon;
                 const active = mode === item.id && !moreOpen;
@@ -485,17 +505,24 @@ export default function App() {
               type="button"
               onClick={() => setMoreOpen((v) => !v)}
               className={`flex min-h-[48px] flex-col items-center justify-center gap-0.5 text-[11px] font-bold transition-[color,transform,opacity] duration-200 active:scale-[0.97] cursor-pointer ${
-                moreOpen || mode === 'puzzles' ? 'text-[#81B64C] bg-[#312E2B]/55' : 'text-[#BABABA]'
+                moreOpen || mode === 'puzzles' || mode === 'stats' || mode === 'coords'
+                  ? 'text-[#81B64C] bg-[#312E2B]/55'
+                  : 'text-[#BABABA]'
               }`}
             >
-              <MoreHorizontal className="w-[22px] h-[22px]" strokeWidth={moreOpen || mode === 'puzzles' ? 2.1 : 1.75} />
+              <MoreHorizontal
+                className="w-[22px] h-[22px]"
+                strokeWidth={
+                  moreOpen || mode === 'puzzles' || mode === 'stats' || mode === 'coords' ? 2.1 : 1.75
+                }
+              />
               <span>Ещё</span>
             </button>
           </nav>
         ) : (
           <nav
             aria-label="Мобильная навигация"
-            className="lg:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-5 h-14 bg-[#262421] border-t border-[#3C3A37] shadow-[0_-2px_10px_rgba(0,0,0,0.3)]"
+            className="lg:hidden fixed bottom-0 inset-x-0 z-40 grid grid-cols-7 h-14 bg-[#262421] border-t border-[#3C3A37] shadow-[0_-2px_10px_rgba(0,0,0,0.3)]"
           >
             {sidebarItems.map((item) => {
               const Icon = item.icon;
@@ -542,21 +569,53 @@ export default function App() {
                 </button>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setMoreOpen(false);
-                  setMode('puzzles');
-                }}
-                className={`flex min-h-[48px] w-full items-center gap-3 rounded-[8px] border px-3 text-[14px] font-bold transition-colors cursor-pointer ${
-                  mode === 'puzzles'
-                    ? 'bg-[#2C3326]/75 border-[#81B64C]/45 text-[#FFFFFF]'
-                    : 'bg-[#312E2B] border-[#3C3A37] text-[#FFFFFF] active:bg-[#3C3A37]'
-                }`}
-              >
-                <Puzzle className="w-5 h-5 text-[#81B64C] shrink-0" strokeWidth={1.9} />
-                <span>Задачи</span>
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    setMode('puzzles');
+                  }}
+                  className={`flex min-h-[48px] w-full items-center gap-2 rounded-[8px] border px-3 text-[13.5px] font-bold transition-colors cursor-pointer ${
+                    mode === 'puzzles'
+                      ? 'bg-[#2C3326]/75 border-[#81B64C]/45 text-[#FFFFFF]'
+                      : 'bg-[#312E2B] border-[#3C3A37] text-[#FFFFFF] active:bg-[#3C3A37]'
+                  }`}
+                >
+                  <Puzzle className="w-4 h-4 text-[#81B64C] shrink-0" strokeWidth={1.9} />
+                  <span>Задачи</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    setMode('coords');
+                  }}
+                  className={`flex min-h-[48px] w-full items-center gap-2 rounded-[8px] border px-3 text-[13.5px] font-bold transition-colors cursor-pointer ${
+                    mode === 'coords'
+                      ? 'bg-[#2C3326]/75 border-[#81B64C]/45 text-[#FFFFFF]'
+                      : 'bg-[#312E2B] border-[#3C3A37] text-[#FFFFFF] active:bg-[#3C3A37]'
+                  }`}
+                >
+                  <Crosshair className="w-4 h-4 text-[#81B64C] shrink-0" strokeWidth={1.9} />
+                  <span className="truncate">Координаты</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    setMode('stats');
+                  }}
+                  className={`col-span-2 flex min-h-[46px] w-full items-center justify-center gap-2 rounded-[8px] border px-3 text-[13.5px] font-bold transition-colors cursor-pointer ${
+                    mode === 'stats'
+                      ? 'bg-[#2C3326]/75 border-[#81B64C]/45 text-[#FFFFFF]'
+                      : 'bg-[#312E2B] border-[#3C3A37] text-[#FFFFFF] active:bg-[#3C3A37]'
+                  }`}
+                >
+                  <TrendingUp className="w-4 h-4 text-[#81B64C] shrink-0" strokeWidth={1.9} />
+                  <span>Статистика</span>
+                </button>
+              </div>
 
               {/* Real Streak & Game Statistics */}
               {(() => {

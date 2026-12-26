@@ -14,15 +14,20 @@ import {
   Circle,
   ChevronLeft,
   ChevronRight,
+  Eye,
+  EyeOff,
   Settings,
   Undo2,
   Users,
+  LayoutGrid,
+  AlertTriangle,
 } from 'lucide-react';
 import type {
   AnalyzedMove,
   EngineLine,
   EvalScore,
   PieceColor,
+  PlayerRatingStats,
   TimeControl,
 } from '../types/chess';
 import { InteractiveBoard } from './InteractiveBoard';
@@ -30,7 +35,8 @@ import { CapturedPieces } from './CapturedPieces';
 import { MoveList } from './MoveList';
 import { MoveNavBar } from './MoveNavBar';
 import { MobileBottomSheet } from './MobileBottomSheet';
-import { CheckmateBadge, ClassificationBadge, ClassificationCard } from './ClassificationUI';
+import { GameOverModal } from './GameOverModal';
+import { ClassificationBadge, ClassificationCard } from './ClassificationUI';
 import { useBoardSize } from '../hooks/useBoardSize';
 import { useIsMobileViewport } from '../hooks/useIsMobileViewport';
 import {
@@ -39,11 +45,25 @@ import {
   MOVE_CLASSIFICATIONS,
 } from '../engine/classification';
 import { estimateBotElo, getBotTitle, stockfishEngine } from '../engine/stockfishService';
+import { INITIAL_PLAYER_ELO } from '../utils/ratingStats';
 import { analysisEngine } from '../engine/analysisEngine';
 import { lookupOpeningByFen } from '../data/ecoBook';
 import { chessSounds } from '../utils/sounds';
 import { callGemini } from '../utils/aiExplain';
 import { useBoardSettings } from '../contexts/BoardSettingsContext';
+import {
+  PositionEditorBoard,
+  PositionEditorControls,
+  type PositionEditorTool,
+} from './PositionEditor';
+import {
+  BoardMap,
+  SideColor,
+  STANDARD_START_FEN,
+  boardMapToFen,
+  getStandardStartBoard,
+  validatePositionForBot,
+} from '../utils/positionValidation';
 
 const TIME_CONTROLS: TimeControl[] = [
   { id: 'none', label: 'Без часов', initialSeconds: 0, incrementSeconds: 0 },
@@ -59,8 +79,9 @@ interface SavedPlayPrefs {
   botLevel?: number;
   colorChoice?: 'w' | 'b' | 'random';
   timeControlId?: string;
-  playOpponent?: 'bot' | 'local';
+  playOpponent?: 'bot' | 'local' | 'position';
   flipAfterMove?: boolean;
+  blindfoldMode?: boolean;
 }
 
 function loadPlayPrefs(): SavedPlayPrefs {
@@ -131,6 +152,7 @@ interface PlayModeProps {
   initialBotLevel: number;
   ponderEnabled: boolean;
   premoveEnabled: boolean;
+  ratingStats?: PlayerRatingStats;
   onBotLevelChange: (level: number) => void;
   onOpenReview: (payload: {
     moves: AnalyzedMove[];
@@ -142,6 +164,7 @@ interface PlayModeProps {
     openingName?: string;
   }) => void;
   onSaveGame: (record: {
+    id?: string;
     playerColor: PieceColor;
     botLevel: number;
     result: string;
@@ -157,6 +180,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
   initialBotLevel,
   ponderEnabled,
   premoveEnabled,
+  ratingStats,
   onBotLevelChange,
   onOpenReview,
   onSaveGame,
@@ -165,13 +189,35 @@ export const PlayMode: React.FC<PlayModeProps> = ({
   const { playerDisplayName } = useBoardSettings();
   const displayName = playerDisplayName?.trim() || 'Вы';
   const initialPrefs = useRef<SavedPlayPrefs>(loadPlayPrefs()).current;
-  const [playOpponent, setPlayOpponent] = useState<'bot' | 'local'>(
-    initialPrefs.playOpponent === 'local' ? 'local' : 'bot'
+  const [playOpponent, setPlayOpponent] = useState<'bot' | 'local' | 'position'>(
+    initialPrefs.playOpponent === 'local'
+      ? 'local'
+      : initialPrefs.playOpponent === 'position'
+      ? 'position'
+      : 'bot'
   );
   const isLocal = playOpponent === 'local';
+  const isPositionMode = playOpponent === 'position';
+  const [editorBoard, setEditorBoard] = useState<BoardMap>(() => getStandardStartBoard());
+  const [editorTurn, setEditorTurn] = useState<SideColor>('w');
+  const [editorOrientation, setEditorOrientation] = useState<'white' | 'black'>('white');
+  const [editorTool, setEditorTool] = useState<PositionEditorTool>('wQ');
+  const [editorMeta, setEditorMeta] = useState<{
+    castling?: string;
+    enPassant?: string;
+    halfMove?: number;
+    fullMove?: number;
+  }>({ castling: 'KQkq', enPassant: '-', halfMove: 0, fullMove: 1 });
+  const [positionStartError, setPositionStartError] = useState<string>('');
   const [flipAfterMove, setFlipAfterMove] = useState<boolean>(
     typeof initialPrefs.flipAfterMove === 'boolean' ? initialPrefs.flipAfterMove : true
   );
+  const [blindfoldMode, setBlindfoldMode] = useState<boolean>(
+    Boolean(initialPrefs.blindfoldMode)
+  );
+  const [peekActive, setPeekActive] = useState<boolean>(false);
+  const [peekSecondsLeft, setPeekSecondsLeft] = useState<number>(0);
+  const [blindfoldNotice, setBlindfoldNotice] = useState<string>('');
   const [phase, setPhase] = useState<'setup' | 'playing' | 'ended'>('setup');
   const [botLevel, setBotLevel] = useState<number>(
     typeof initialPrefs.botLevel === 'number'
@@ -194,14 +240,22 @@ export const PlayMode: React.FC<PlayModeProps> = ({
   );
 
   const gameRef = useRef<Chess>(new Chess());
-  const startFen = useRef<string>(new Chess().fen()).current;
+  const customStartFenRef = useRef<string | null>(null);
+  const [startFen, setStartFen] = useState<string>(STANDARD_START_FEN);
   const [fen, setFen] = useState<string>(gameRef.current.fen());
   const [moves, setMoves] = useState<AnalyzedMove[]>([]);
   const [viewedPly, setViewedPly] = useState<number | null>(null); // null = live latest, 0 = start, 1..N
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
   const { isMobile } = useIsMobileViewport();
   // Exact vertical reserve for mobile with ~18px safety margin so short phones fit with spare room
-  const mobileReservedPx = phase === 'setup' ? 426 : 356;
+  const mobileReservedPx =
+    phase === 'setup'
+      ? isPositionMode
+        ? 300
+        : 426
+      : !isLocal && blindfoldMode && phase === 'playing'
+      ? 416
+      : 356;
   const { containerRef, boardSize } = useBoardSize({
     // No desktop top header: main py (20) + top/bottom player bars (88) + MoveNavBar (40) + gap (22)
     reservedVerticalPx: 170,
@@ -218,8 +272,9 @@ export const PlayMode: React.FC<PlayModeProps> = ({
   const [drawMessage, setDrawMessage] = useState<string>('');
   const [drawConfirm, setDrawConfirm] = useState(false);
   const [resignConfirm, setResignConfirm] = useState(false);
-  const [mateModalOpen, setMateModalOpen] = useState(false);
-  const [mateWinner, setMateWinner] = useState<PieceColor | null>(null);
+  const [gameOverModalOpen, setGameOverModalOpen] = useState(false);
+  const [gameOverIsCheckmate, setGameOverIsCheckmate] = useState(false);
+  const [lastSavedGameId, setLastSavedGameId] = useState<string>('');
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
 
   const [whiteTime, setWhiteTime] = useState(timeControl.initialSeconds);
@@ -232,8 +287,9 @@ export const PlayMode: React.FC<PlayModeProps> = ({
       timeControlId: timeControl.id,
       playOpponent,
       flipAfterMove,
+      blindfoldMode,
     });
-  }, [botLevel, colorChoice, timeControl.id, playOpponent, flipAfterMove]);
+  }, [botLevel, colorChoice, timeControl.id, playOpponent, flipAfterMove, blindfoldMode]);
 
   useEffect(() => {
     return stockfishEngine.subscribeDebug((snap) => {
@@ -247,6 +303,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
   const lastLinesBeforeRef = useRef<EngineLine[]>([]);
   const lastEvalBeforeRef = useRef<EvalScore>({ cp: 20, mate: null });
   const gameSessionIdRef = useRef(0);
+  const gameRecordIdRef = useRef('');
   const botMoveTokenRef = useRef(0);
   const savedEndRef = useRef(false);
   const whiteTimeRef = useRef(whiteTime);
@@ -258,6 +315,57 @@ export const PlayMode: React.FC<PlayModeProps> = ({
     ((move: { from: string; to: string; promotion?: string }) => boolean) | null
   >(null);
   const flipTimerRef = useRef<number | null>(null);
+  const peekTimerRef = useRef<number | null>(null);
+  const peekIntervalRef = useRef<number | null>(null);
+  const blindfoldNoticeTimerRef = useRef<number | null>(null);
+
+  const clearPeekTimers = useCallback(() => {
+    if (peekTimerRef.current !== null) {
+      window.clearTimeout(peekTimerRef.current);
+      peekTimerRef.current = null;
+    }
+    if (peekIntervalRef.current !== null) {
+      window.clearInterval(peekIntervalRef.current);
+      peekIntervalRef.current = null;
+    }
+    setPeekActive(false);
+    setPeekSecondsLeft(0);
+  }, []);
+
+  const clearBlindfoldNotice = useCallback(() => {
+    if (blindfoldNoticeTimerRef.current !== null) {
+      window.clearTimeout(blindfoldNoticeTimerRef.current);
+      blindfoldNoticeTimerRef.current = null;
+    }
+    setBlindfoldNotice('');
+  }, []);
+
+  const handlePeekStart = useCallback(() => {
+    if (peekActive) return;
+    clearPeekTimers();
+    chessSounds.uiClick();
+    setPeekActive(true);
+    setPeekSecondsLeft(3);
+    const endsAt = Date.now() + 3000;
+    peekIntervalRef.current = window.setInterval(() => {
+      const left = Math.max(0, Math.ceil((endsAt - Date.now()) / 1000));
+      setPeekSecondsLeft(left);
+    }, 150);
+    peekTimerRef.current = window.setTimeout(() => {
+      clearPeekTimers();
+    }, 3000);
+  }, [peekActive, clearPeekTimers]);
+
+  const handleBlindfoldIllegalMove = useCallback((from: string, to: string) => {
+    if (blindfoldNoticeTimerRef.current !== null) {
+      window.clearTimeout(blindfoldNoticeTimerRef.current);
+    }
+    setBlindfoldNotice(`Ход ${from}–${to} невозможен`);
+    blindfoldNoticeTimerRef.current = window.setTimeout(() => {
+      setBlindfoldNotice('');
+      blindfoldNoticeTimerRef.current = null;
+    }, 2200);
+  }, []);
 
   const clearPremove = useCallback(() => {
     premoveRef.current = null;
@@ -311,10 +419,19 @@ export const PlayMode: React.FC<PlayModeProps> = ({
       botMoveTokenRef.current += 1;
       clearPremove();
       clearFlipTimer();
+      clearPeekTimers();
+      clearBlindfoldNotice();
       stockfishEngine.stopPonder();
       analysisEngine.cancelAll();
     };
-  }, [clearFlipTimer, clearPremove]);
+  }, [clearFlipTimer, clearPremove, clearPeekTimers, clearBlindfoldNotice]);
+
+  useEffect(() => {
+    if (!blindfoldMode || isLocal) {
+      clearPeekTimers();
+      clearBlindfoldNotice();
+    }
+  }, [blindfoldMode, isLocal, clearPeekTimers, clearBlindfoldNotice]);
 
   const endGame = useCallback(
     (result: string, reason: string, finalMoves: AnalyzedMove[], currentOpening?: string) => {
@@ -323,6 +440,8 @@ export const PlayMode: React.FC<PlayModeProps> = ({
       botMoveTokenRef.current += 1;
       clearPremove();
       clearFlipTimer();
+      clearPeekTimers();
+      clearBlindfoldNotice();
       if (!isLocal) {
         stockfishEngine.stopPonder();
       }
@@ -340,7 +459,12 @@ export const PlayMode: React.FC<PlayModeProps> = ({
         gameRef.current.header('Result', result);
       }
       if (!isLocal || finalMoves.length > 0) {
+        if (!gameRecordIdRef.current) {
+          gameRecordIdRef.current = `g_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        }
+        setLastSavedGameId(gameRecordIdRef.current);
         onSaveGame({
+          id: gameRecordIdRef.current,
           playerColor: isLocal ? 'w' : playerColor,
           botLevel: isLocal ? 0 : botLevel,
           result,
@@ -353,9 +477,13 @@ export const PlayMode: React.FC<PlayModeProps> = ({
               : 'Партия вдвоём'
             : currentOpening,
         });
+      } else {
+        setLastSavedGameId('');
       }
+      setGameOverIsCheckmate(gameRef.current.isCheckmate());
+      setGameOverModalOpen(true);
     },
-    [playerColor, botLevel, onSaveGame, isLocal, clearFlipTimer, clearPremove]
+    [playerColor, botLevel, onSaveGame, isLocal, clearFlipTimer, clearPremove, clearPeekTimers, clearBlindfoldNotice]
   );
 
   // Chess clock timer
@@ -394,8 +522,6 @@ export const PlayMode: React.FC<PlayModeProps> = ({
         const winnerColor: PieceColor = g.turn() === 'w' ? 'b' : 'w';
         const winner = winnerColor === 'w' ? '1-0' : '0-1';
         const reason = winnerColor === 'w' ? 'Мат! Победили белые' : 'Мат! Победили чёрные';
-        setMateWinner(winnerColor);
-        setMateModalOpen(true);
         endGame(winner, reason, updatedMoves, currentOpening);
       } else if (g.isStalemate()) {
         endGame('1/2-1/2', 'Пат — ничья', updatedMoves, currentOpening);
@@ -483,6 +609,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
   const tryStartPonder = useCallback(
     (sessionId: number, expectedFen: string, level: number, pvUci?: string[]) => {
       if (!ponderEnabledRef.current) return;
+      if (customStartFenRef.current) return;
       if (!pvUci || pvUci.length < 2) return;
       if (sessionId !== gameSessionIdRef.current) return;
       const g = gameRef.current;
@@ -599,15 +726,20 @@ export const PlayMode: React.FC<PlayModeProps> = ({
           }
         };
 
+        const isCustomStart = Boolean(customStartFenRef.current);
+        const searchMovesUci = isCustomStart ? undefined : movesUci;
+
         // Attempt 1: normal search with strict 8s watchdog
         try {
           const res1 = await withTimeout(
             stockfishEngine.getBotMove(requestedFen, level, {
-              movesUci,
+              movesUci: searchMovesUci,
               lastMoveWasCapture,
               remainingMs,
               incrementMs,
               lastUserMoveUci,
+              skipExternal: isCustomStart,
+              skipPonder: isCustomStart,
               watchdogMs: 8000,
             }),
             8000,
@@ -633,7 +765,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
 
             const res2 = await withTimeout(
               stockfishEngine.getBotMove(requestedFen, level, {
-                movesUci,
+                movesUci: searchMovesUci,
                 lastMoveWasCapture,
                 remainingMs,
                 incrementMs,
@@ -804,12 +936,29 @@ export const PlayMode: React.FC<PlayModeProps> = ({
   );
 
   const startGame = () => {
+    let customFenToUse: string | null = null;
+    if (isPositionMode) {
+      const validation = validatePositionForBot(editorBoard, editorTurn, editorMeta);
+      if (!validation.ok) {
+        setPositionStartError(validation.error);
+        chessSounds.uiClick();
+        return;
+      }
+      customFenToUse = validation.fen;
+      setPositionStartError('');
+    } else {
+      setPositionStartError('');
+    }
+
     botMoveTokenRef.current += 1;
     clearPremove();
     clearFlipTimer();
+    clearPeekTimers();
+    clearBlindfoldNotice();
     stockfishEngine.clearQueue();
     analysisEngine.cancelAll();
     const sessionId = ++gameSessionIdRef.current;
+    gameRecordIdRef.current = `g_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     savedEndRef.current = false;
 
     const assigned: PieceColor = isLocal
@@ -823,12 +972,23 @@ export const PlayMode: React.FC<PlayModeProps> = ({
     if (!isLocal) {
       onBotLevelChange(botLevel);
     }
-    gameRef.current = new Chess();
-    if (isLocal) {
-      gameRef.current.header('Event', 'Партия вдвоём');
-      gameRef.current.header('White', 'Белые');
-      gameRef.current.header('Black', 'Чёрные');
+
+    if (customFenToUse) {
+      customStartFenRef.current = customFenToUse;
+      setStartFen(customFenToUse);
+      gameRef.current = new Chess(customFenToUse);
+      gameRef.current.header('Event', 'Партия с позиции');
+    } else {
+      customStartFenRef.current = null;
+      setStartFen(STANDARD_START_FEN);
+      gameRef.current = new Chess();
+      if (isLocal) {
+        gameRef.current.header('Event', 'Партия вдвоём');
+        gameRef.current.header('White', 'Белые');
+        gameRef.current.header('Black', 'Чёрные');
+      }
     }
+
     lastLinesBeforeRef.current = [];
     lastEvalBeforeRef.current = { cp: 20, mate: null };
 
@@ -844,8 +1004,9 @@ export const PlayMode: React.FC<PlayModeProps> = ({
     setDrawMessage('');
     setDrawConfirm(false);
     setResignConfirm(false);
-    setMateModalOpen(false);
-    setMateWinner(null);
+    setGameOverModalOpen(false);
+    setGameOverIsCheckmate(false);
+    setLastSavedGameId('');
     setExplainError('');
     setEvaluating(false);
     setBotThinking(false);
@@ -856,7 +1017,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
     if (!isLocal) {
       void stockfishEngine.newGame().catch(() => {});
 
-      if (assigned === 'b') {
+      if (gameRef.current.turn() !== assigned) {
         void makeBotMove(sessionId, botLevel);
       }
     }
@@ -864,7 +1025,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
 
   const handleUserMove = ({ from, to, promotion }: { from: string; to: string; promotion?: string }): boolean => {
     // Allow live move on initial board in mobile setup phase -> starts clockless game immediately
-    const startingFromSetup = phase === 'setup' && isMobile;
+    const startingFromSetup = phase === 'setup' && isMobile && !isPositionMode;
     if (!startingFromSetup && (phase !== 'playing' || (!isLocal && botThinking))) return false;
 
     const g = startingFromSetup ? new Chess() : gameRef.current;
@@ -887,7 +1048,10 @@ export const PlayMode: React.FC<PlayModeProps> = ({
       stockfishEngine.clearQueue();
       analysisEngine.cancelAll();
       sessionId = ++gameSessionIdRef.current;
+      gameRecordIdRef.current = `g_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       savedEndRef.current = false;
+      customStartFenRef.current = null;
+      setStartFen(STANDARD_START_FEN);
       gameRef.current = g;
       if (isLocal) {
         gameRef.current.header('Event', 'Партия вдвоём');
@@ -910,8 +1074,9 @@ export const PlayMode: React.FC<PlayModeProps> = ({
       setDrawMessage('');
       setDrawConfirm(false);
       setResignConfirm(false);
-      setMateModalOpen(false);
-      setMateWinner(null);
+      setGameOverModalOpen(false);
+      setGameOverIsCheckmate(false);
+      setLastSavedGameId('');
       setExplainError('');
       setEvaluating(false);
       setBotThinking(false);
@@ -1235,6 +1400,37 @@ export const PlayMode: React.FC<PlayModeProps> = ({
   const topColor: PieceColor = orientation === 'w' ? 'b' : 'w';
   const bottomColor: PieceColor = orientation;
 
+  const renderBlindfoldToggle = (idSuffix: string) => (
+    <button
+      id={`blindfold-mode-${idSuffix}`}
+      type="button"
+      role="switch"
+      aria-checked={blindfoldMode}
+      onClick={() => {
+        chessSounds.uiClick();
+        setBlindfoldMode((prev) => !prev);
+      }}
+      className="kn-subcard flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors hover:bg-[#312E2B] cursor-pointer"
+    >
+      <span className="flex items-center gap-2 text-[13px] font-medium text-[#FFFFFF] leading-snug">
+        <EyeOff className="w-4 h-4 text-[#81B64C] shrink-0" strokeWidth={1.85} />
+        Слепая игра
+      </span>
+      <span
+        aria-hidden="true"
+        className={`relative inline-flex h-[24px] w-[42px] shrink-0 items-center rounded-full transition-colors duration-150 ${
+          blindfoldMode ? 'bg-[#81B64C]' : 'bg-[#3C3A37]'
+        }`}
+      >
+        <span
+          className={`inline-block h-[18px] w-[18px] rounded-full bg-[#FFFFFF] shadow transition-transform duration-150 ${
+            blindfoldMode ? 'translate-x-[21px]' : 'translate-x-[3px]'
+          }`}
+        />
+      </span>
+    </button>
+  );
+
   const renderFlipAfterMoveToggle = (idSuffix: string) => (
     <button
       id={`flip-after-move-${idSuffix}`}
@@ -1265,17 +1461,53 @@ export const PlayMode: React.FC<PlayModeProps> = ({
     </button>
   );
 
+  const editorFen = boardMapToFen(editorBoard, editorTurn, editorMeta);
+  const editorValidation = validatePositionForBot(editorBoard, editorTurn, editorMeta);
+  const displayedPositionError =
+    positionStartError || (!editorValidation.ok ? editorValidation.error : null);
+
+  const handleEditorBoardChange = (
+    nextBoard: BoardMap,
+    meta?: { turn?: SideColor; castling?: string; enPassant?: string; halfMove?: number; fullMove?: number }
+  ) => {
+    setEditorBoard(nextBoard);
+    if (meta) {
+      setEditorMeta({
+        castling: meta.castling,
+        enPassant: meta.enPassant,
+        halfMove: meta.halfMove,
+        fullMove: meta.fullMove,
+      });
+      if (meta.turn) {
+        setEditorTurn(meta.turn);
+      }
+    } else {
+      // Clear stale en passant square after manual piece edits
+      setEditorMeta((prev) => ({
+        ...prev,
+        castling: undefined,
+        enPassant: '-',
+      }));
+    }
+    setPositionStartError('');
+  };
+
+  const handleEditorTurnChange = (nextTurn: SideColor) => {
+    setEditorTurn(nextTurn);
+    setEditorMeta((prev) => ({ ...prev, enPassant: '-' }));
+    setPositionStartError('');
+  };
+
   const renderOpponentSwitcher = (compact?: boolean) => (
     <div
       role="tablist"
       aria-label="Режим игры"
-      className={`grid grid-cols-2 gap-1 rounded-[8px] bg-[#262421] border border-[#3C3A37] ${
-        compact ? 'p-1' : 'p-1'
-      }`}
+      className={`grid grid-cols-3 gap-1 rounded-[8px] bg-[#262421] border border-[#3C3A37] p-1`}
     >
       {([
         { id: 'bot', label: 'С ботом', icon: Bot },
         { id: 'local', label: 'Вдвоём', icon: Users },
+        { id: 'position', label: 'С позиции', icon: LayoutGrid },
       ] as const).map((opt) => {
         const Icon = opt.icon;
         const active = playOpponent === opt.id;
@@ -1288,17 +1520,18 @@ export const PlayMode: React.FC<PlayModeProps> = ({
             onClick={() => {
               chessSounds.uiClick();
               setPlayOpponent(opt.id);
+              setPositionStartError('');
             }}
-            className={`flex items-center justify-center gap-1.5 rounded-[6px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
-              compact ? 'h-[36px] text-[13px]' : 'h-[38px] text-[13px]'
+            className={`flex items-center justify-center gap-1 rounded-[6px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
+              compact ? 'h-[35px] px-1 text-[11.5px]' : 'h-[38px] px-1.5 text-[12px]'
             } ${
               active
                 ? 'bg-[#81B64C] text-[#FFFFFF]'
                 : 'text-[#BABABA] hover:text-[#FFFFFF]'
             }`}
           >
-            <Icon className="w-4 h-4 shrink-0" strokeWidth={1.85} />
-            {opt.label}
+            <Icon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.85} />
+            <span className="truncate">{opt.label}</span>
           </button>
         );
       })}
@@ -1307,6 +1540,51 @@ export const PlayMode: React.FC<PlayModeProps> = ({
 
   const currentTurnColor: PieceColor = gameRef.current.turn();
   const localTurnText = currentTurnColor === 'w' ? 'Ход белых' : 'Ход чёрных';
+  const blindfoldActive = !isLocal && blindfoldMode && phase === 'playing';
+  const blindfoldHidden = blindfoldActive && !peekActive;
+  const lastBotMove = !isLocal
+    ? [...moves].reverse().find((m) => m.color === opponentColor) ?? null
+    : null;
+  const lastBotMoveText = lastBotMove
+    ? `${lastBotMove.moveNumber}${lastBotMove.color === 'b' ? '…' : '.'} ${lastBotMove.san}`
+    : '—';
+
+  const renderBlindfoldBar = (compact?: boolean) => (
+    <div
+      style={compact ? { width: `${boardSize}px` } : undefined}
+      className={`rounded-[8px] bg-[#262421] border border-[#3C3A37] px-3 py-2 flex items-center justify-between gap-2 shrink-0 ${
+        compact ? '' : 'w-full'
+      }`}
+    >
+      <div className="min-w-0">
+        <div className="text-[11px] font-semibold text-[#9A9690] leading-tight">
+          Последний ход бота
+        </div>
+        <div className="font-mono text-[14px] font-bold text-[#FFFFFF] leading-tight truncate mt-0.5">
+          {lastBotMoveText}
+        </div>
+        {blindfoldNotice && (
+          <div className="text-[11.5px] font-semibold text-[#E06C69] leading-tight mt-0.5">
+            {blindfoldNotice}
+          </div>
+        )}
+      </div>
+      <button
+        type="button"
+        onClick={handlePeekStart}
+        disabled={peekActive}
+        className={`flex items-center justify-center gap-1.5 rounded-[7px] px-3 min-h-[36px] text-[12.5px] font-bold shrink-0 whitespace-nowrap transition-colors cursor-pointer ${
+          peekActive
+            ? 'bg-[#81B64C]/20 border border-[#81B64C]/50 text-[#9AD15C]'
+            : 'btn-chess-secondary text-[#FFFFFF]'
+        }`}
+      >
+        <Eye className="w-3.5 h-3.5" strokeWidth={2} />
+        {peekActive ? `${peekSecondsLeft || 1} с` : 'Подсмотреть'}
+      </button>
+    </div>
+  );
+
   const activePremoveColor: PieceColor | null =
     !isLocal &&
     premoveEnabled &&
@@ -1496,6 +1774,100 @@ export const PlayMode: React.FC<PlayModeProps> = ({
     return (
       <div className="flex h-full w-full flex-col overflow-hidden">
         {phase === 'setup' ? (
+          <>
+          {isPositionMode ? (
+            <div
+              ref={containerRef}
+              className="flex h-full w-full flex-col items-center gap-2.5 overflow-y-auto pb-4 px-1"
+            >
+              <div className="w-full max-w-[380px] shrink-0">
+                {renderOpponentSwitcher(true)}
+              </div>
+
+              <div className="shrink-0">
+                <PositionEditorBoard
+                  board={editorBoard}
+                  orientation={editorOrientation}
+                  selectedTool={editorTool}
+                  onBoardChange={(next) => handleEditorBoardChange(next)}
+                  size={Math.min(340, Math.max(250, boardSize))}
+                />
+              </div>
+
+              <div className="w-full max-w-[380px] shrink-0 kn-subcard p-2.5 space-y-2.5">
+                <PositionEditorControls
+                  board={editorBoard}
+                  turn={editorTurn}
+                  orientation={editorOrientation}
+                  selectedTool={editorTool}
+                  fen={editorFen}
+                  validationError={displayedPositionError}
+                  onSelectTool={setEditorTool}
+                  onBoardChange={handleEditorBoardChange}
+                  onTurnChange={handleEditorTurnChange}
+                  onOrientationChange={setEditorOrientation}
+                  compact
+                />
+
+                {/* Time control horizontal chips */}
+                <div className="flex gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+                  {TIME_CONTROLS.map((tc) => {
+                    const selected = timeControl.id === tc.id;
+                    return (
+                      <button
+                        key={tc.id}
+                        type="button"
+                        onClick={() => {
+                          chessSounds.uiClick();
+                          setTimeControl(tc);
+                        }}
+                        className={`h-[34px] shrink-0 rounded-[8px] px-2.5 text-[12px] font-bold font-mono tabular-nums whitespace-nowrap transition-colors cursor-pointer ${
+                          selected
+                            ? 'bg-[#81B64C] text-[#FFFFFF] border-b-2 border-[#45753C]'
+                            : 'bg-[#262421] text-[#BABABA] border border-[#3C3A37]'
+                        }`}
+                      >
+                        {tc.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={startGame}
+                  className={`btn-chess-primary flex h-[48px] w-full items-center justify-center gap-2 rounded-[10px] border-b-[4px] border-[#45753C] text-[16px] font-bold transition-[transform,opacity] duration-150 active:scale-[0.97] cursor-pointer ${
+                    !editorValidation.ok ? 'opacity-65' : ''
+                  }`}
+                >
+                  {engineLoading ? (
+                    <span
+                      aria-label="Загрузка движка"
+                      className="h-4 w-4 rounded-full border-2 border-white/40 border-t-white animate-spin"
+                    />
+                  ) : (
+                    <Play className="w-5 h-5 fill-current" strokeWidth={1.75} />
+                  )}
+                  Играть с позиции
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    chessSounds.uiClick();
+                    setQuickSettingsOpen(true);
+                  }}
+                  className="flex h-[30px] w-full items-center justify-center gap-1.5 text-[12.5px] font-semibold text-[#BABABA] active:text-[#FFFFFF] cursor-pointer"
+                >
+                  <Settings className="w-3.5 h-3.5" strokeWidth={1.8} />
+                  <span>
+                    Уровень {botLevel} · {colorLabel}
+                    {blindfoldMode ? ' · Слепая' : ''}
+                  </span>
+                </button>
+              </div>
+            </div>
+          ) : (
           <div
             ref={containerRef}
             className="flex h-full w-full flex-col items-center justify-between gap-1.5 overflow-hidden py-0.5"
@@ -1620,13 +1992,15 @@ export const PlayMode: React.FC<PlayModeProps> = ({
                 <span>
                   {isLocal
                     ? `Переворот: ${flipAfterMove ? 'вкл' : 'выкл'} · ${timeControl.label}`
-                    : `Уровень ${botLevel} · ${colorLabel}`}
+                    : `Уровень ${botLevel} · ${colorLabel}${blindfoldMode ? ' · Слепая' : ''}`}
                 </span>
               </button>
             </div>
+          </div>
+          )}
 
-            {/* 60% height quick settings bottom sheet (swipe down to close) */}
-            <MobileBottomSheet
+          {/* 60% height quick settings bottom sheet (swipe down to close) */}
+          <MobileBottomSheet
               open={quickSettingsOpen}
               onOpenChange={setQuickSettingsOpen}
               hideCollapsedBar
@@ -1701,6 +2075,8 @@ export const PlayMode: React.FC<PlayModeProps> = ({
                       })}
                     </div>
                   </div>
+
+                  {renderBlindfoldToggle('mobile-setup')}
                 </>
               )}
 
@@ -1741,6 +2117,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
                     timeControlId: timeControl.id,
                     playOpponent,
                     flipAfterMove,
+                    blindfoldMode,
                   });
                   if (!isLocal) {
                     onBotLevelChange(botLevel);
@@ -1752,7 +2129,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
                 Готово
               </button>
             </MobileBottomSheet>
-          </div>
+          </>
         ) : (
           <div ref={containerRef} className="flex h-full w-full flex-col items-center justify-between gap-1 overflow-hidden">
             {/* 1. Horizontal moves ribbon above board */}
@@ -1787,8 +2164,13 @@ export const PlayMode: React.FC<PlayModeProps> = ({
               premoveColor={activePremoveColor}
               premove={!isLocal && isViewingLatest ? premove : null}
               onPremoveChange={!isLocal ? handlePremoveChange : undefined}
+              hidePieces={blindfoldHidden}
+              onBlindfoldIllegalMove={handleBlindfoldIllegalMove}
               onUserMove={handleUserMove}
             />
+
+            {/* Blindfold status & 3s peek button (bot mode only) */}
+            {blindfoldActive && renderBlindfoldBar(true)}
 
             {/* 4. Player bar */}
             {renderMobilePlayerBar(bottomColor)}
@@ -2163,63 +2545,36 @@ export const PlayMode: React.FC<PlayModeProps> = ({
           </div>
         )}
 
-        {/* Checkmate modal window (>= 48px dialog buttons) */}
-        {mateModalOpen && mateWinner && (
-          <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4"
-            onClick={() => setMateModalOpen(false)}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Мат"
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-sm rounded-[8px] bg-[#262421] border border-[#D9534F]/70 shadow-[0_8px_32px_rgba(0,0,0,0.55)] p-5 text-center animate-badge-pop space-y-3.5"
-            >
-              <div className="flex justify-center">
-                <CheckmateBadge size="lg" />
-              </div>
-              <div className="space-y-1">
-                <h3 className="text-[19px] font-bold text-[#FFFFFF]">
-                  Мат! Победили {mateWinner === 'w' ? 'белые' : 'чёрные'}
-                </h3>
-                <p className="text-[14px] text-[#BABABA] font-mono tabular-nums">
-                  {resultText} · {Math.ceil(moves.length / 2)} ходов
-                </p>
-              </div>
-              <div className="grid grid-cols-1 gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMateModalOpen(false);
-                    handleOpenReviewClick();
-                  }}
-                  className="btn-chess-primary flex min-h-[48px] items-center justify-center gap-2 rounded-[6px] font-bold text-[14px] px-4 cursor-pointer"
-                >
-                  <BarChart3 className="w-4 h-4" strokeWidth={1.75} />
-                  Разбор партии
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMateModalOpen(false);
-                    setPhase('setup');
-                  }}
-                  className="btn-chess-secondary flex min-h-[48px] items-center justify-center gap-2 rounded-[6px] font-bold text-[14px] px-4 cursor-pointer"
-                >
-                  Новая партия
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMateModalOpen(false)}
-                className="min-h-[44px] w-full text-[14px] text-[#BABABA] active:text-[#FFFFFF] cursor-pointer"
-              >
-                Посмотреть доску
-              </button>
-            </div>
-          </div>
-        )}
+        <GameOverModal
+          open={gameOverModalOpen && phase === 'ended'}
+          onClose={() => setGameOverModalOpen(false)}
+          isLocal={isLocal}
+          isCheckmate={gameOverIsCheckmate}
+          result={resultText}
+          resultReason={resultReason}
+          playerColor={playerColor}
+          playerDisplayName={displayName}
+          botLevel={botLevel}
+          moves={moves}
+          ratingEntry={
+            lastSavedGameId
+              ? ratingStats?.history.find((h) => h.gameId === lastSavedGameId) ?? null
+              : null
+          }
+          currentRating={ratingStats?.rating ?? INITIAL_PLAYER_ELO}
+          onReview={() => {
+            setGameOverModalOpen(false);
+            handleOpenReviewClick();
+          }}
+          onRematch={() => {
+            setGameOverModalOpen(false);
+            startGame();
+          }}
+          onNewBot={() => {
+            setGameOverModalOpen(false);
+            setPhase('setup');
+          }}
+        />
       </div>
     );
   }
@@ -2228,55 +2583,79 @@ export const PlayMode: React.FC<PlayModeProps> = ({
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-3 lg:gap-4 lg:h-full lg:overflow-hidden items-start">
       {/* Left: Chessboard column */}
       <div ref={containerRef} className="flex flex-col items-center justify-center w-full lg:h-full min-h-0">
-        <div style={{ width: `${boardSize}px` }} className="max-w-full">
-          {renderPlayerBar(topColor)}
-
-          <InteractiveBoard
-            boardId="play-board"
-            fen={displayedFen}
-            orientation={orientation}
-            size={boardSize}
-            lastMove={displayedLastMove}
-            lastMoveClassification={isLocal ? null : activeViewedMove?.classification ?? null}
-            classificationSquare={isLocal ? null : activeViewedMove?.to ?? null}
-            classificationPending={isLocal ? false : Boolean(activeViewedMove?.isEvaluating)}
-            isDrawPosition={phase === 'ended' && isViewingLatest && resultText === '1/2-1/2'}
-            canMoveColor={
-              phase === 'playing' && isViewingLatest && (isLocal || !botThinking)
-                ? isLocal
-                  ? currentTurnColor
-                  : playerColor
-                : 'none'
-            }
-            premoveColor={activePremoveColor}
-            premove={!isLocal && isViewingLatest ? premove : null}
-            onPremoveChange={!isLocal ? handlePremoveChange : undefined}
-            onUserMove={handleUserMove}
-          />
-
-          {renderPlayerBar(bottomColor)}
-
-          {phase !== 'setup' && (
-            <div className="mt-1">
-              <MoveNavBar
-                currentPly={effectivePly}
-                totalPlies={moves.length}
-                onJumpToPly={handleJumpToPly}
-                showReturnButton={!isViewingLatest}
-                onReturnToLive={() => setViewedPly(null)}
-                compact={true}
-              />
+        {phase === 'setup' && isPositionMode ? (
+          <div className="flex flex-col items-center gap-2">
+            <div className="flex items-center justify-between w-full px-1 text-[12px] font-semibold text-[#BABABA]">
+              <span>Редактор позиции</span>
+              <span className="font-mono text-[11px]">
+                {editorTurn === 'w' ? 'Ход белых' : 'Ход чёрных'}
+              </span>
             </div>
-          )}
-        </div>
+            <PositionEditorBoard
+              board={editorBoard}
+              orientation={editorOrientation}
+              selectedTool={editorTool}
+              onBoardChange={(next) => handleEditorBoardChange(next)}
+              size={boardSize}
+            />
+          </div>
+        ) : (
+          <div style={{ width: `${boardSize}px` }} className="max-w-full">
+            {renderPlayerBar(topColor)}
+
+            <InteractiveBoard
+              boardId="play-board"
+              fen={displayedFen}
+              orientation={orientation}
+              size={boardSize}
+              lastMove={displayedLastMove}
+              lastMoveClassification={isLocal ? null : activeViewedMove?.classification ?? null}
+              classificationSquare={isLocal ? null : activeViewedMove?.to ?? null}
+              classificationPending={isLocal ? false : Boolean(activeViewedMove?.isEvaluating)}
+              isDrawPosition={phase === 'ended' && isViewingLatest && resultText === '1/2-1/2'}
+              canMoveColor={
+                phase === 'playing' && isViewingLatest && (isLocal || !botThinking)
+                  ? isLocal
+                    ? currentTurnColor
+                    : playerColor
+                  : 'none'
+              }
+              premoveColor={activePremoveColor}
+              premove={!isLocal && isViewingLatest ? premove : null}
+              onPremoveChange={!isLocal ? handlePremoveChange : undefined}
+              hidePieces={blindfoldHidden}
+              onBlindfoldIllegalMove={handleBlindfoldIllegalMove}
+              onUserMove={handleUserMove}
+            />
+
+            {renderPlayerBar(bottomColor)}
+
+            {phase !== 'setup' && (
+              <div className="mt-1">
+                <MoveNavBar
+                  currentPly={effectivePly}
+                  totalPlies={moves.length}
+                  onJumpToPly={handleJumpToPly}
+                  showReturnButton={!isViewingLatest}
+                  onReturnToLive={() => setViewedPly(null)}
+                  compact={true}
+                />
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Right panel */}
       <aside className="kn-panel flex flex-col lg:h-full lg:max-h-full lg:overflow-hidden min-h-0">
-        <div className="p-4 flex flex-col gap-4 flex-1 min-h-0 overflow-hidden">
+        <div
+          className={`p-4 flex flex-col gap-3.5 flex-1 min-h-0 ${
+            phase === 'setup' ? 'overflow-y-auto' : 'overflow-hidden'
+          }`}
+        >
           {phase === 'setup' ? (
             <>
-              <div className="pb-3 border-b border-[#3C3A37] space-y-2.5">
+              <div className="pb-3 border-b border-[#3C3A37] space-y-2.5 shrink-0">
                 <div className="space-y-1">
                   <h2 className="text-[19px] font-bold tracking-tight text-[#FFFFFF] leading-tight">
                     Новая партия
@@ -2284,11 +2663,30 @@ export const PlayMode: React.FC<PlayModeProps> = ({
                   <p className="text-[12.5px] text-[#BABABA]">
                     {isLocal
                       ? 'Два игрока на одном устройстве без подсказок движка.'
+                      : isPositionMode
+                      ? 'Расставьте фигуры или вставьте FEN и сыграйте со Stockfish.'
                       : 'Игра со Stockfish — настройте уровень, цвет и время.'}
                   </p>
                 </div>
                 {renderOpponentSwitcher(false)}
               </div>
+
+              {isPositionMode && (
+                <div className="pb-3 border-b border-[#3C3A37] shrink-0">
+                  <PositionEditorControls
+                    board={editorBoard}
+                    turn={editorTurn}
+                    orientation={editorOrientation}
+                    selectedTool={editorTool}
+                    fen={editorFen}
+                    validationError={displayedPositionError}
+                    onSelectTool={setEditorTool}
+                    onBoardChange={handleEditorBoardChange}
+                    onTurnChange={handleEditorTurnChange}
+                    onOrientationChange={setEditorOrientation}
+                  />
+                </div>
+              )}
 
               {!isLocal ? (
                 <>
@@ -2354,6 +2752,8 @@ export const PlayMode: React.FC<PlayModeProps> = ({
                       ))}
                     </div>
                   </div>
+
+                  {renderBlindfoldToggle('desktop-setup')}
                 </>
               ) : (
                 <div className="space-y-2">
@@ -2383,13 +2783,25 @@ export const PlayMode: React.FC<PlayModeProps> = ({
                 </div>
               </div>
 
+              {isPositionMode && !editorValidation.ok && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-rose-500/40 bg-rose-500/12 px-2.5 py-2 text-[11.5px] leading-snug text-rose-200 shrink-0"
+                >
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-300" />
+                  <span>Запуск недоступен: {editorValidation.error}</span>
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={startGame}
-                className="btn-chess-primary mt-auto flex items-center justify-center gap-2 w-full rounded-[8px] font-bold text-[17px] h-[52px] cursor-pointer"
+                className={`btn-chess-primary mt-auto shrink-0 flex items-center justify-center gap-2 w-full rounded-[8px] font-bold text-[17px] h-[52px] cursor-pointer ${
+                  isPositionMode && !editorValidation.ok ? 'opacity-60' : ''
+                }`}
               >
                 <Play className="w-5 h-5 fill-current" strokeWidth={1.75} />
-                Играть
+                {isPositionMode ? 'Играть с позиции' : 'Играть'}
               </button>
             </>
           ) : (
@@ -2437,6 +2849,9 @@ export const PlayMode: React.FC<PlayModeProps> = ({
                   <RefreshCw className="w-4 h-4" strokeWidth={1.75} />
                 </button>
               </div>
+
+              {/* Blindfold status & 3s peek button (bot mode only) */}
+              {blindfoldActive && renderBlindfoldBar(false)}
 
               {/* Game end banner */}
               {phase === 'ended' && (
@@ -2600,63 +3015,36 @@ export const PlayMode: React.FC<PlayModeProps> = ({
         </div>
       </aside>
 
-      {/* Checkmate modal window */}
-      {mateModalOpen && mateWinner && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4"
-          onClick={() => setMateModalOpen(false)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Мат"
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-[6px] bg-[#262421] border border-[#D9534F]/70 shadow-[0_8px_32px_rgba(0,0,0,0.55)] p-5 text-center animate-badge-pop space-y-3.5"
-          >
-            <div className="flex justify-center">
-              <CheckmateBadge size="lg" />
-            </div>
-            <div className="space-y-1">
-              <h3 className="text-[19px] font-bold text-[#FFFFFF]">
-                Мат! Победили {mateWinner === 'w' ? 'белые' : 'чёрные'}
-              </h3>
-              <p className="text-xs text-[#BABABA] font-mono tabular-nums">
-                {resultText} · {Math.ceil(moves.length / 2)} ходов
-              </p>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setMateModalOpen(false);
-                  handleOpenReviewClick();
-                }}
-                className="btn-chess-primary flex items-center justify-center gap-1.5 rounded-[6px] font-bold text-xs py-2.5 px-3 cursor-pointer"
-              >
-                <BarChart3 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                Разбор партии
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMateModalOpen(false);
-                  setPhase('setup');
-                }}
-                className="btn-chess-secondary flex items-center justify-center gap-1.5 rounded-[6px] font-bold text-xs py-2.5 px-3 cursor-pointer"
-              >
-                Новая партия
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={() => setMateModalOpen(false)}
-              className="text-xs text-[#BABABA] hover:text-[#FFFFFF] transition-colors cursor-pointer"
-            >
-              Посмотреть доску
-            </button>
-          </div>
-        </div>
-      )}
+      <GameOverModal
+        open={gameOverModalOpen && phase === 'ended'}
+        onClose={() => setGameOverModalOpen(false)}
+        isLocal={isLocal}
+        isCheckmate={gameOverIsCheckmate}
+        result={resultText}
+        resultReason={resultReason}
+        playerColor={playerColor}
+        playerDisplayName={displayName}
+        botLevel={botLevel}
+        moves={moves}
+        ratingEntry={
+          lastSavedGameId
+            ? ratingStats?.history.find((h) => h.gameId === lastSavedGameId) ?? null
+            : null
+        }
+        currentRating={ratingStats?.rating ?? INITIAL_PLAYER_ELO}
+        onReview={() => {
+          setGameOverModalOpen(false);
+          handleOpenReviewClick();
+        }}
+        onRematch={() => {
+          setGameOverModalOpen(false);
+          startGame();
+        }}
+        onNewBot={() => {
+          setGameOverModalOpen(false);
+          setPhase('setup');
+        }}
+      />
     </div>
   );
 };

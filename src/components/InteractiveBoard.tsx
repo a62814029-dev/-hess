@@ -37,6 +37,8 @@ export interface InteractiveBoardProps {
   premoveColor?: PieceColor | null;
   premove?: { from: string; to: string; promotion?: string } | null;
   onPremoveChange?: (move: { from: string; to: string; promotion?: string } | null) => void;
+  hidePieces?: boolean;
+  onBlindfoldIllegalMove?: (from: string, to: string) => void;
   boardId?: string;
 }
 
@@ -182,6 +184,8 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
   premoveColor = null,
   premove = null,
   onPremoveChange,
+  hidePieces = false,
+  onBlindfoldIllegalMove,
   boardId = 'main-board',
 }) => {
   const boardSettings = useBoardSettings();
@@ -189,6 +193,7 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
   const boardWrapperRef = useRef<HTMLDivElement | null>(null);
   const [isTouchInput, setIsTouchInput] = useState(false);
   const shouldHighlightLastMove =
+    !hidePieces &&
     (highlightLastMoveProp ?? boardSettings.highlightLastMove) &&
     Boolean(lastMove && lastMove.from && lastMove.to);
 
@@ -390,6 +395,21 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
           setSelectedSquare(null);
           return;
         }
+        // In blindfold mode, allow tapping any two squares for premove without leaking pieces
+        if (hidePieces) {
+          if (selectedSquare) {
+            const setOk = trySetPremove(selectedSquare, square);
+            if (!setOk) setSelectedSquare(square);
+            return;
+          }
+          if (premove && premove.from === square) {
+            onPremoveChange(null);
+            setSelectedSquare(null);
+            return;
+          }
+          setSelectedSquare(square);
+          return;
+        }
         // Clicking a valid premove target sets/replaces the premove
         if (selectedSquare && premoveTargets.has(square)) {
           trySetPremove(selectedSquare, square);
@@ -416,8 +436,34 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
         return;
       }
 
-      // Clicking the same selected piece clears selection
+      // Clicking the same selected square clears selection
       if (selectedSquare && selectedSquare === square) {
+        setSelectedSquare(null);
+        return;
+      }
+
+      // Blindfold mode: moves are entered strictly by clicking/tapping two squares
+      if (hidePieces) {
+        if (!selectedSquare) {
+          setSelectedSquare(square);
+          return;
+        }
+        const from = selectedSquare;
+        const fromPiece = game.get(from as Square);
+        if (fromPiece && fromPiece.color === game.turn() && isColorAllowed(fromPiece.color)) {
+          const testGame = new Chess(fen);
+          let legal = null;
+          try {
+            legal = testGame.move({ from, to: square, promotion: 'q' });
+          } catch {
+            legal = null;
+          }
+          if (legal) {
+            tryMove(from, square);
+            return;
+          }
+        }
+        onBlindfoldIllegalMove?.(from, square);
         setSelectedSquare(null);
         return;
       }
@@ -441,6 +487,9 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
       isPremoveMode,
       premoveColor,
       onPremoveChange,
+      hidePieces,
+      onBlindfoldIllegalMove,
+      fen,
       premoveTargets,
       trySetPremove,
       premove,
@@ -515,23 +564,26 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
       const isPremoveFrom = Boolean(premove && premove.from === square);
       const isPremoveTo = Boolean(premove && premove.to === square);
       const isSelected = (canInteractNow || isPremoveMode) && selectedSquare === square;
-      const isLegalTarget = canInteractNow && legalTargets.has(square);
-      const isPremoveTarget = isPremoveMode && premoveTargets.has(square);
+      const isLegalTarget = !hidePieces && canInteractNow && legalTargets.has(square);
+      const isPremoveTarget = !hidePieces && isPremoveMode && premoveTargets.has(square);
       const isLegalCapture = isLegalTarget && legalTargets.get(square) === true;
       const isHoveredLegal = (isLegalTarget || isPremoveTarget) && hoveredSquare === square;
-      const isInCheck = !gameOutcome.isMate && gameOutcome.inCheckKingSq === square;
-      const isMatedKing = gameOutcome.isMate && gameOutcome.matedKingSq === square;
+      const isInCheck = !hidePieces && !gameOutcome.isMate && gameOutcome.inCheckKingSq === square;
+      const isMatedKing = !hidePieces && gameOutcome.isMate && gameOutcome.matedKingSq === square;
       const isDrawKing =
+        !hidePieces &&
         gameOutcome.isDraw &&
         (gameOutcome.whiteKingSq === square || gameOutcome.blackKingSq === square);
-      const isMateMoveSquare = gameOutcome.isMate && lastMove?.to === square;
+      const isMateMoveSquare = !hidePieces && gameOutcome.isMate && lastMove?.to === square;
       const showPendingBadge =
+        !hidePieces &&
         classificationPending &&
         badgeTargetSquare === square &&
         !isMatedKing &&
         !isDrawKing &&
         !isMateMoveSquare;
       const showMoveBadge =
+        !hidePieces &&
         !showPendingBadge &&
         lastMoveClassification &&
         badgeTargetSquare === square &&
@@ -633,7 +685,9 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
             />
           )}
 
-          <div className="relative z-10 w-full h-full">{children}</div>
+          <div className={`relative z-10 w-full h-full ${hidePieces ? 'opacity-0' : ''}`}>
+            {children}
+          </div>
 
           {/* Checkmate # sticker */}
           {isMatedKing && (
@@ -708,6 +762,7 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
     premove,
     canInteractNow,
     isPremoveMode,
+    hidePieces,
     selectedSquare,
     legalTargets,
     premoveTargets,
@@ -728,12 +783,13 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
 
   const canDragPiece = useCallback(
     ({ piece }: { piece: { pieceType: string } }) => {
+      if (hidePieces) return false;
       const pColor: PieceColor = piece.pieceType.startsWith('w') ? 'w' : 'b';
       if (canInteractNow && pColor === game.turn() && isColorAllowed(pColor)) return true;
       if (isPremoveMode && premoveColor && pColor === premoveColor) return true;
       return false;
     },
-    [game, canInteractNow, isColorAllowed, isPremoveMode, premoveColor]
+    [hidePieces, game, canInteractNow, isColorAllowed, isPremoveMode, premoveColor]
   );
 
   const activeTheme = BOARD_THEMES[boardSettings.boardTheme] ?? BOARD_THEMES.knightly;
@@ -772,7 +828,7 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
       animationDurationInMs: 180,
       showAnimations: true,
       showNotation: boardSettings.showCoordinates !== false,
-      allowDragging: canInteractNow || isPremoveMode,
+      allowDragging: !hidePieces && (canInteractNow || isPremoveMode),
       allowDrawingArrows: true,
       clearArrowsOnPositionChange: false,
       canDragPiece,
@@ -792,6 +848,7 @@ const InteractiveBoardInner: React.FC<InteractiveBoardProps> = ({
       arrows,
       mergedSquareStyles,
       isTouchInput,
+      hidePieces,
       canInteractNow,
       isPremoveMode,
       canDragPiece,

@@ -1,4 +1,4 @@
-export type AppMode = 'home' | 'study' | 'play' | 'puzzles' | 'coach' | 'review';
+export type AppMode = 'home' | 'study' | 'play' | 'puzzles' | 'coach' | 'review' | 'stats' | 'coords';
 
 export type DifficultyLevel = 'beginner' | 'intermediate' | 'advanced';
 
@@ -221,6 +221,31 @@ export interface UserProgressStore {
   boardTheme?: BoardThemeId;
   showCoordinates?: boolean;
   playerDisplayName?: string;
+  ratingStats?: PlayerRatingStats;
+}
+
+export interface RatingHistoryPoint {
+  gameId: string;
+  date: string;
+  botLevel: number;
+  botRating: number;
+  playerColor: PieceColor;
+  result: string;
+  outcome: 'win' | 'draw' | 'loss';
+  movesCount: number;
+  ratingBefore: number;
+  ratingAfter: number;
+  delta: number;
+}
+
+export interface PlayerRatingStats {
+  rating: number;
+  peakRating: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  processedGameIds: string[];
+  history: RatingHistoryPoint[];
 }
 
 export type BoardThemeId = 'knightly' | 'walnut' | 'slate' | 'olive';

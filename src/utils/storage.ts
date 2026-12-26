@@ -8,6 +8,11 @@ import type {
   TopicStat,
   UserProgressStore,
 } from '../types/chess';
+import {
+  applyRatedGameToStats,
+  createEmptyRatingStats,
+  normalizeRatingStats,
+} from './ratingStats';
 
 const STORAGE_KEY = 'chess_trainer_ru_v1';
 const HINT_MODE_STORAGE_KEY = 'chess_trainer_hint_mode_v1';
@@ -79,6 +84,7 @@ const DEFAULT_STORE: UserProgressStore = {
   boardTheme: 'knightly',
   showCoordinates: true,
   playerDisplayName: '',
+  ratingStats: createEmptyRatingStats(),
 };
 
 function normalizeActiveDates(dates: unknown, fallbackLastDate: string): string[] {
@@ -158,9 +164,13 @@ export function loadProgressStore(): UserProgressStore {
       showCoordinates: typeof parsed.showCoordinates === 'boolean' ? parsed.showCoordinates : true,
       playerDisplayName:
         typeof parsed.playerDisplayName === 'string' ? parsed.playerDisplayName.slice(0, 28) : '',
+      ratingStats: normalizeRatingStats(
+        parsed.ratingStats,
+        Array.isArray(parsed.savedGames) ? parsed.savedGames.slice(0, 30) : []
+      ),
     };
   } catch {
-    return { ...DEFAULT_STORE };
+    return { ...DEFAULT_STORE, ratingStats: createEmptyRatingStats() };
   }
 }
 
@@ -320,9 +330,12 @@ export function addSavedGame(
   store: UserProgressStore,
   game: SavedGameRecord
 ): UserProgressStore {
+  const prevStats = normalizeRatingStats(store.ratingStats, store.savedGames);
+  const nextStats = applyRatedGameToStats(prevStats, game);
   const next: UserProgressStore = {
     ...store,
     savedGames: [game, ...store.savedGames.filter((g) => g.id !== game.id)].slice(0, 20),
+    ratingStats: nextStats,
   };
   saveProgressStore(next);
   return next;
