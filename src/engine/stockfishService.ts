@@ -19,6 +19,7 @@ import {
   warmFullNnueInBackground,
 } from './stockfishAssetCache';
 import type { BotBehaviorConfig, BotStyleId } from '../data/bots';
+import { getBotOpeningBookMove, type GreatPlayerBookId } from '../data/botOpeningBooks';
 import {
   getChess960LegalMovesUci,
   isChess960GameOver,
@@ -58,6 +59,209 @@ function pickStyledRandomMoveUci(fen: string, style: BotStyleId, plyCount: numbe
   }
 }
 
+function scoreCandidateForGreatPlayer(
+  profile: GreatPlayerBookId,
+  fen: string,
+  move: ReturnType<Chess['move']>,
+  topSideCp: number,
+  plyCount: number,
+  pieces: number
+): number {
+  let bonus = 0;
+  const fromRank = Number(move.from[1]);
+  const toRank = Number(move.to[1]);
+  const isWhite = move.color === 'w';
+  const advance = isWhite ? toRank - fromRank : fromRank - toRank;
+  const isCheck = move.san.includes('+') || move.san.includes('#');
+  const isCastle = move.flags.includes('k') || move.flags.includes('q');
+  const isCapture = Boolean(move.captured);
+  const isMinor = move.piece === 'n' || move.piece === 'b';
+  const isBackRank = isWhite ? fromRank === 1 : fromRank === 8;
+  const isCenter =
+    move.to === 'd4' ||
+    move.to === 'e4' ||
+    move.to === 'd5' ||
+    move.to === 'e5' ||
+    move.to === 'c4' ||
+    move.to === 'c5' ||
+    move.to === 'f4' ||
+    move.to === 'f5';
+  const isQueenTrade = move.piece === 'q' && move.captured === 'q';
+  const isPieceTrade = isCapture && move.captured !== 'p' && move.piece !== 'p';
+  const isEndgame = pieces <= 16;
+
+  switch (profile) {
+    case 'morphy':
+      // Rapid development, open lines, sacrifices/initiative, center & king safety
+      if (plyCount <= 22 && isMinor && isBackRank) bonus += 28;
+      if (isCastle) bonus += 24;
+      if (isCheck) bonus += 26;
+      if (isCapture) bonus += 14;
+      if (move.piece === 'r' && (move.to[0] === 'd' || move.to[0] === 'e')) bonus += 18;
+      if (isCenter) bonus += 14;
+      if (advance > 0 && move.piece !== 'p') bonus += 6;
+      break;
+
+    case 'anderssen':
+      // Gambits, combinations, king attack
+      if (isCheck) bonus += 34;
+      if (isCapture) bonus += 20;
+      if (move.piece === 'q' || move.piece === 'b' || move.piece === 'n') {
+        if ((isWhite && toRank >= 5) || (!isWhite && toRank <= 4)) bonus += 18;
+      }
+      if (move.piece === 'p' && (move.to[0] === 'f' || move.to[0] === 'g' || move.to[0] === 'h')) {
+        bonus += 16;
+      }
+      if (isQueenTrade) bonus -= 22;
+      break;
+
+    case 'steinitz':
+      // Positional play, solid defense, pawn grabs & holding tight
+      if (move.captured === 'p') bonus += 30;
+      if (isCastle) bonus += 22;
+      if (move.piece === 'p' && !isCapture && advance === 1) bonus += 12;
+      if (isCenter) bonus += 10;
+      if (advance < 0 && move.piece !== 'k') bonus += 10; // solid regrouping
+      if (isCheck && !isCapture) bonus -= 4;
+      break;
+
+    case 'lasker':
+      // Stubborn defense, practical moves, complicates worse positions
+      if (topSideCp < -30) {
+        if (isQueenTrade) bonus -= 32;
+        if (isPieceTrade) bonus -= 18;
+        if (isCheck) bonus += 22;
+        if (move.piece === 'p' && isCenter) bonus += 18;
+        if (move.piece === 'n') bonus += 14;
+      } else {
+        if (isCenter) bonus += 14;
+        if (isCastle) bonus += 16;
+        if (isCapture) bonus += 10;
+        if (isCheck) bonus += 12;
+      }
+      break;
+
+    case 'capablanca':
+      // Simple play, exchanges, strong endgame
+      if (isQueenTrade && topSideCp >= -20) bonus += 34;
+      if (isPieceTrade && topSideCp >= -20) bonus += 22;
+      if (isEndgame && move.piece === 'k') bonus += 24;
+      if (isCastle) bonus += 18;
+      if (move.piece === 'r' && (move.to[0] === 'c' || move.to[0] === 'd' || move.to[0] === 'e')) {
+        bonus += 14;
+      }
+      if (isCenter && !isCapture) bonus += 10;
+      break;
+
+    case 'alekhine':
+      // Dynamic attack, long combinations, keeping tension
+      if (isCheck) bonus += 28;
+      if (isCapture && move.captured !== 'p') bonus += 14;
+      if (isQueenTrade && topSideCp >= -30 && topSideCp < 180) bonus -= 20;
+      if (isMinor && isCenter) bonus += 20;
+      if (move.piece === 'p' && advance >= 1 && isCenter) bonus += 16;
+      if (move.piece === 'r' && ((isWhite && toRank >= 5) || (!isWhite && toRank <= 4))) bonus += 16;
+      break;
+
+    case 'tal': {
+      // Bold sacrifices, sharp tangled positions, king attack, no passive queen trades
+      const pieceVal: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
+      if (isCheck) bonus += 38;
+      if (isCapture) {
+        bonus += 20;
+        const movedVal = pieceVal[move.piece] ?? 0;
+        const capVal = pieceVal[move.captured ?? ''] ?? 0;
+        if (movedVal > capVal) bonus += 34; // exchange/piece sacrifice tension
+      }
+      if (isQueenTrade && topSideCp < 220) bonus -= 32;
+      if (move.piece === 'q' || move.piece === 'r' || move.piece === 'b' || move.piece === 'n') {
+        if ((isWhite && toRank >= 5) || (!isWhite && toRank <= 4)) bonus += 18;
+      }
+      if (advance < 0 && move.piece !== 'k' && !isCapture) bonus -= 10;
+      if (isCenter) bonus += 12;
+      if (move.piece === 'p' && (move.to[0] === 'f' || move.to[0] === 'g' || move.to[0] === 'h')) {
+        bonus += 14;
+      }
+      // Bonus for attacking squares near the opponent's king (king-ring pressure)
+      try {
+        const after = new Chess(fen);
+        const applied = after.move({ from: move.from, to: move.to, promotion: move.promotion });
+        if (applied) {
+          const enemyColor = isWhite ? 'b' : 'w';
+          const board = after.board();
+          let enemyKing: { file: number; rank: number } | null = null;
+          for (let r = 0; r < 8; r++) {
+            for (let f = 0; f < 8; f++) {
+              const sq = board[r][f];
+              if (sq && sq.type === 'k' && sq.color === enemyColor) {
+                enemyKing = { file: f, rank: 8 - r };
+                break;
+              }
+            }
+            if (enemyKing) break;
+          }
+          if (enemyKing) {
+            let ringHits = 0;
+            const ourColor = isWhite ? 'w' : 'b';
+            for (let df = -1; df <= 1; df++) {
+              for (let dr = -1; dr <= 1; dr++) {
+                if (df === 0 && dr === 0) continue;
+                const nf = enemyKing.file + df;
+                const nr = enemyKing.rank + dr;
+                if (nf < 0 || nf > 7 || nr < 1 || nr > 8) continue;
+                const sqName = `${'abcdefgh'[nf]}${nr}` as Parameters<Chess['isAttacked']>[0];
+                if (after.isAttacked(sqName, ourColor)) ringHits++;
+              }
+            }
+            bonus += Math.min(28, ringHits * 7);
+          }
+        }
+      } catch {
+        // Ignore transient chess.js error
+      }
+      break;
+    }
+
+    case 'bob_fisher':
+      // Precise & aggressive initiative, sharp central control
+      if (isCheck) bonus += 22;
+      if (isCapture) bonus += 14;
+      if (isCastle) bonus += 18;
+      if (isCenter) bonus += 16;
+      if (move.piece === 'q' || move.piece === 'r' || move.piece === 'b') {
+        if ((isWhite && toRank >= 5) || (!isWhite && toRank <= 4)) bonus += 12;
+      }
+      break;
+
+    case 'endgame_mage':
+      // Long pressure, favorable transitions, superb endgame
+      if (isEndgame) {
+        if (move.piece === 'k') bonus += 28;
+        if (move.piece === 'p' && advance >= 1) bonus += 20;
+        if (move.piece === 'r' && (toRank === 7 || toRank === 2)) bonus += 24;
+      } else {
+        if (isQueenTrade && topSideCp >= 10) bonus += 26;
+        if (isPieceTrade && topSideCp >= 15) bonus += 18;
+        if (isCastle) bonus += 14;
+        if (move.piece === 'r' && (move.to[0] === 'c' || move.to[0] === 'd' || move.to[0] === 'e')) {
+          bonus += 12;
+        }
+      }
+      break;
+
+    case 'blitz_ninja':
+      // Sharp tactics, tenacious defense, fast maneuvering
+      if (isCheck) bonus += 26;
+      if (isCapture) bonus += 18;
+      if (move.piece === 'n') bonus += 16;
+      if (topSideCp < -20 && isQueenTrade) bonus -= 18;
+      if (isCenter) bonus += 10;
+      break;
+  }
+
+  return bonus;
+}
+
 function selectMultiPvMoveWithPersonality(
   fen: string,
   lines: EngineLine[],
@@ -67,8 +271,17 @@ function selectMultiPvMoveWithPersonality(
 ): { uci: string; pvUci?: string[]; chosenDetail?: string } | null {
   if (!lines.length) return null;
 
-  // Deliberate blunder roll for weaker bots: pick one of the suboptimal candidate lines
-  if (behavior.blunderChance > 0 && lines.length >= 2 && Math.random() < behavior.blunderChance) {
+  const turn = fen.split(' ')[1];
+  const toSideCp = (score: EvalScore): number =>
+    turn === 'b' ? -scoreToComparableCp(score) : scoreToComparableCp(score);
+
+  // Deliberate blunder roll ONLY for weaker bots without a Great Player styleProfile
+  if (
+    !behavior.styleProfile &&
+    behavior.blunderChance > 0 &&
+    lines.length >= 2 &&
+    Math.random() < behavior.blunderChance
+  ) {
     const maxIdx = Math.min(lines.length - 1, behavior.rating < 650 ? 3 : 2);
     const pickIdx = 1 + Math.floor(Math.random() * maxIdx);
     const cand = lines[pickIdx];
@@ -78,58 +291,105 @@ function selectMultiPvMoveWithPersonality(
     }
   }
 
-  // Personality style bias among near-equal MultiPV candidates (standard chess)
-  if (!isChess960 && behavior.style !== 'balanced' && lines.length >= 2) {
-    const topLine = lines[0];
-    const topCp = scoreToComparableCp(topLine.score);
-    const hasForcedMate = topLine.score.mate !== null && topLine.score.mate > 0;
-    const maxCpDrop = behavior.rating < 1300 ? 120 : behavior.rating < 1900 ? 60 : 35;
+  const topLine = lines[0];
+  const topSideCp = toSideCp(topLine.score);
+  const hasForcedMateForUs = topSideCp > 90000;
 
-    if (!hasForcedMate) {
-      try {
+  // Dedicated fine-grained MultiPV style scorer for Great Players (never picks bad moves)
+  if (!isChess960 && behavior.styleProfile && lines.length >= 2 && !hasForcedMateForUs) {
+    const maxCpDrop = behavior.maxCpDrop ?? 38;
+    const pieces = countPieces(fen);
+    try {
+      let bestChoice: { line: EngineLine; totalScore: number } | null = null;
+      for (const line of lines) {
+        const uci = line.pvUci?.[0];
+        if (!uci || !isMoveLegalForVariant(fen, uci, false)) continue;
+        const sideCp = toSideCp(line.score);
+        if (sideCp < -90000) continue;
+        const cpDrop = topSideCp - sideCp;
+        if (cpDrop > maxCpDrop) continue;
+
         const g = new Chess(fen);
-        const candidates = lines.filter((line) => {
-          const uci = line.pvUci?.[0];
-          if (!uci || !isMoveLegalForVariant(fen, uci, false)) return false;
-          if (line.score.mate !== null && line.score.mate < 0) return false;
-          const cp = scoreToComparableCp(line.score);
-          return topCp - cp <= maxCpDrop;
+        const moved = g.move({
+          from: uci.slice(0, 2),
+          to: uci.slice(2, 4),
+          promotion: uci.length > 4 ? uci[4] : undefined,
         });
+        if (!moved) continue;
 
-        for (const line of candidates) {
-          const uci = line.pvUci[0];
-          const from = uci.slice(0, 2) as 'a1';
-          const to = uci.slice(2, 4);
-          const promotion = uci.length > 4 ? uci[4] : undefined;
-          const piece = g.get(from);
-
-          if (behavior.style === 'knight_lover' && piece?.type === 'n') {
-            return { uci, pvUci: line.pvUci };
-          }
-          if (behavior.style === 'early_queen' && plyCount <= 12 && piece?.type === 'q') {
-            return { uci, pvUci: line.pvUci };
-          }
-
-          const testG = new Chess(fen);
-          const moved = testG.move({ from, to, promotion });
-          if (!moved) continue;
-
-          if (
-            behavior.style === 'aggressive' &&
-            (Boolean(moved.captured) || moved.san.includes('+'))
-          ) {
-            return { uci, pvUci: line.pvUci };
-          }
-          if (
-            behavior.style === 'defensive' &&
-            (moved.flags.includes('k') || moved.flags.includes('q'))
-          ) {
-            return { uci, pvUci: line.pvUci };
-          }
+        const styleBonus = scoreCandidateForGreatPlayer(
+          behavior.styleProfile,
+          fen,
+          moved,
+          topSideCp,
+          plyCount,
+          pieces
+        );
+        // Penalize evaluation loss gently while letting style tip near-equal moves
+        const totalScore = styleBonus - cpDrop * 0.55;
+        if (!bestChoice || totalScore > bestChoice.totalScore) {
+          bestChoice = { line, totalScore };
         }
-      } catch {
-        // Ignore style introspection failures
       }
+
+      if (bestChoice && bestChoice.line.pvUci?.[0]) {
+        return {
+          uci: bestChoice.line.pvUci[0],
+          pvUci: bestChoice.line.pvUci,
+          chosenDetail: `Стиль: ${behavior.styleProfile}`,
+        };
+      }
+    } catch {
+      // Fallback to top engine move below
+    }
+  }
+
+  // Standard character style bias among near-equal MultiPV candidates (standard chess)
+  if (!isChess960 && behavior.style !== 'balanced' && lines.length >= 2 && !hasForcedMateForUs) {
+    const maxCpDrop = behavior.rating < 1300 ? 120 : behavior.rating < 1900 ? 60 : 35;
+    try {
+      const g = new Chess(fen);
+      const candidates = lines.filter((line) => {
+        const uci = line.pvUci?.[0];
+        if (!uci || !isMoveLegalForVariant(fen, uci, false)) return false;
+        const sideCp = toSideCp(line.score);
+        if (sideCp < -90000) return false;
+        return topSideCp - sideCp <= maxCpDrop;
+      });
+
+      for (const line of candidates) {
+        const uci = line.pvUci[0];
+        const from = uci.slice(0, 2) as 'a1';
+        const to = uci.slice(2, 4);
+        const promotion = uci.length > 4 ? uci[4] : undefined;
+        const piece = g.get(from);
+
+        if (behavior.style === 'knight_lover' && piece?.type === 'n') {
+          return { uci, pvUci: line.pvUci };
+        }
+        if (behavior.style === 'early_queen' && plyCount <= 12 && piece?.type === 'q') {
+          return { uci, pvUci: line.pvUci };
+        }
+
+        const testG = new Chess(fen);
+        const moved = testG.move({ from, to, promotion });
+        if (!moved) continue;
+
+        if (
+          behavior.style === 'aggressive' &&
+          (Boolean(moved.captured) || moved.san.includes('+'))
+        ) {
+          return { uci, pvUci: line.pvUci };
+        }
+        if (
+          behavior.style === 'defensive' &&
+          (moved.flags.includes('k') || moved.flags.includes('q'))
+        ) {
+          return { uci, pvUci: line.pvUci };
+        }
+      }
+    } catch {
+      // Ignore style introspection failures
     }
   }
 
@@ -1490,6 +1750,7 @@ class StockfishEngine {
       forceMovetime?: boolean;
       watchdogMs?: number;
       isChess960?: boolean;
+      disableBotBook?: boolean;
       botBehavior?: BotBehaviorConfig;
     }
   ): Promise<{
@@ -1501,10 +1762,16 @@ class StockfishEngine {
   }> {
     const level = Math.max(1, Math.min(20, Math.round(level1To20)));
     const botBehavior = context?.botBehavior;
+    const hasStyleProfile = Boolean(botBehavior?.styleProfile);
     const isWeakCharacterBot = Boolean(botBehavior && botBehavior.rating < 1100);
     const isChess960 = Boolean(context?.isChess960);
-    const skipExternal = Boolean(context?.skipExternal || isChess960 || isWeakCharacterBot);
-    const skipPonder = Boolean(context?.skipPonder || isChess960 || isWeakCharacterBot);
+    const disableBotBook = Boolean(context?.disableBotBook || isChess960);
+    const skipExternal = Boolean(
+      context?.skipExternal || isChess960 || isWeakCharacterBot || hasStyleProfile
+    );
+    const skipPonder = Boolean(
+      context?.skipPonder || isChess960 || isWeakCharacterBot || hasStyleProfile
+    );
     const plyCount = context?.movesUci?.length ?? 0;
     const pieces = countPieces(fen);
     const mobile = isMobileDevice();
@@ -1643,6 +1910,31 @@ class StockfishEngine {
       }
     }
 
+    // 2b. Dedicated Great Players opening book (disabled in Chess960 & custom positions)
+    if (!disableBotBook && botBehavior?.openingBookId && plyCount <= 22) {
+      const bookHit = getBotOpeningBookMove(botBehavior.openingBookId, fen);
+      if (bookHit && isMoveLegalInFen(fen, bookHit.uci)) {
+        this.stopPonder();
+        const delayMs = botBehavior.fastMoves
+          ? 140 + Math.floor(Math.random() * 120)
+          : 260 + Math.floor(Math.random() * 200);
+        await new Promise((r) => window.setTimeout(r, delayMs));
+        this.updateDebug({
+          source: 'book',
+          sourceDetail: bookHit.name,
+          phase: 'opening',
+          pieces,
+          depth: 0,
+          nps: 0,
+          timeMs: delayMs,
+          lastMoveUci: bookHit.uci,
+          lastEvalText: 'Дебютная книга',
+          tablebaseLabel: '—',
+        });
+        return { uci: bookHit.uci, source: 'book', bookLabel: bookHit.name };
+      }
+    }
+
     // 3. Opening book (first 12 plies, 400ms timeout): Lichess Masters Explorer -> local ECO database
     if (!skipExternal && plyCount <= 12) {
       const t0 = performance.now();
@@ -1742,18 +2034,21 @@ class StockfishEngine {
     });
 
     const isFullStrength = level === 20;
-    const useDynamic = isFullStrength && !context?.forceMovetime;
+    const useDynamic = isFullStrength && !context?.forceMovetime && !hasStyleProfile;
     const wantStyledMultiPv =
       !useDynamic &&
       Boolean(
         botBehavior &&
-          (botBehavior.blunderChance > 0 || botBehavior.style !== 'balanced')
+          (hasStyleProfile || botBehavior.blunderChance > 0 || botBehavior.style !== 'balanced')
       );
     const searchMultiPv = useDynamic ? 2 : wantStyledMultiPv ? 4 : 1;
-    const movetimeBudget =
-      botBehavior && botBehavior.rating < 1100
-        ? Math.min(timing.movetime, 750)
-        : Math.min(timing.movetime, 4500);
+    const movetimeBudget = botBehavior?.fastMoves
+      ? Math.min(timing.movetime, 700)
+      : hasStyleProfile
+        ? Math.min(timing.movetime, 2400)
+        : botBehavior && botBehavior.rating < 1100
+          ? Math.min(timing.movetime, 750)
+          : Math.min(timing.movetime, 4500);
 
     const res = await this.runSearch(fen, {
       startFen: context?.startFen,

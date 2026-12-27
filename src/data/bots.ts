@@ -1,10 +1,11 @@
+import type { GreatPlayerBookId } from './botOpeningBooks';
+
 export type BotCategoryId =
   | 'holiday'
   | 'streamers'
-  | 'chess_stars'
+  | 'great_players'
   | 'celebrities'
-  | 'athletes'
-  | 'musicians';
+  | 'athletes';
 
 export type BotStyleId =
   | 'aggressive'
@@ -39,13 +40,17 @@ export type BotAvatarVariant =
   | 'streamer_vlogger'
   | 'streamer_night'
   | 'streamer_pink_hair'
-  // Звёзды шахмат
-  | 'chess_prodigy'
-  | 'chess_gm'
-  | 'chess_endgame_queen'
-  | 'chess_attack_master'
-  | 'chess_professor'
-  | 'chess_blitz_champ'
+  // Великие шахматисты
+  | 'gp_morphy'
+  | 'gp_anderssen'
+  | 'gp_steinitz'
+  | 'gp_lasker'
+  | 'gp_capablanca'
+  | 'gp_alekhine'
+  | 'gp_tal'
+  | 'gp_bob_fisher'
+  | 'gp_endgame_mage'
+  | 'gp_blitz_ninja'
   // Знаменитости
   | 'celeb_actor'
   | 'celeb_chef'
@@ -59,14 +64,7 @@ export type BotAvatarVariant =
   | 'athlete_boxer'
   | 'athlete_tennis'
   | 'athlete_swimmer'
-  | 'athlete_runner'
-  // Музыканты
-  | 'musician_rapper'
-  | 'musician_guitarist'
-  | 'musician_dj'
-  | 'musician_pianist'
-  | 'musician_drummer'
-  | 'musician_singer';
+  | 'athlete_runner';
 
 export interface BotAvatarConfig {
   variant: BotAvatarVariant;
@@ -82,6 +80,14 @@ export interface BotBehaviorConfig {
   randomMoveChance: number;
   /** Probability [0..1] of choosing a noticeably weaker MultiPV candidate move */
   blunderChance: number;
+  /** Dedicated 8–10 full-move opening repertoire ID (disabled in Chess960 / custom position) */
+  openingBookId?: GreatPlayerBookId;
+  /** Fine-grained MultiPV style scorer among close-evaluation moves */
+  styleProfile?: GreatPlayerBookId;
+  /** Maximum centipawn drop allowed when picking a stylistic MultiPV move */
+  maxCpDrop?: number;
+  /** If true, bot plays noticeably faster */
+  fastMoves?: boolean;
 }
 
 export interface BotProfile {
@@ -89,6 +95,12 @@ export interface BotProfile {
   name: string;
   /** Clear archetype label shown prominently under the bot's name */
   role: string;
+  /** Optional life years for historical players */
+  lifeYears?: string;
+  /** Optional disclaimer subtitle (e.g. «Тренировочный бот по мотивам партий») */
+  subtitle?: string;
+  /** When true, no quotes/speech bubbles are shown on behalf of this bot */
+  noQuotes?: boolean;
   category: BotCategoryId;
   rating: number;
   stockfishLevel: number;
@@ -109,10 +121,9 @@ export interface BotCategoryMeta {
 export const BOT_CATEGORIES: BotCategoryMeta[] = [
   { id: 'holiday', label: 'Праздничные' },
   { id: 'streamers', label: 'Стримеры' },
-  { id: 'chess_stars', label: 'Звёзды шахмат' },
+  { id: 'great_players', label: 'Великие шахматисты' },
   { id: 'celebrities', label: 'Знаменитости' },
   { id: 'athletes', label: 'Спортсмены' },
-  { id: 'musicians', label: 'Музыканты' },
 ];
 
 export const BOT_STYLE_LABELS: Record<BotStyleId, string> = {
@@ -507,194 +518,302 @@ export const BOTS: BotProfile[] = [
   },
 
   // =========================================================================
-  // 3. ЗВЁЗДЫ ШАХМАТ (6): юный вундеркинд, гроссмейстер в костюме,
-  //    королева эндшпиля, мастер атаки, старый профессор, чемпионка блица
+  // 3. ВЕЛИКИЕ ШАХМАТИСТЫ (9):
+  //    6 исторических мастеров (без выдуманных цитат) + 3 вымышленных легенды
   // =========================================================================
   {
-    id: 'chess-prodigy',
-    name: 'Тимофей',
-    role: 'Юный вундеркинд',
-    category: 'chess_stars',
-    rating: 650,
-    stockfishLevel: 3,
-    style: 'balanced',
-    stylePhrase: 'Быстро развивает фигуры и ищет простые ловушки.',
-    description: 'Талантливый школьник с блокнотом и деревянным конём в руке.',
-    behavior: { rating: 650, style: 'balanced', randomMoveChance: 0.24, blunderChance: 0.22 },
-    speeches: {
-      start: 'Я вчера выучил новую ловушку! Проверим?',
-      capture: [
-        'Ура! Прямо как в задачнике!',
-        'Я увидел, что фигура без защиты!',
-      ],
-      check: [
-        'Шах! Это я сам посчитал!',
-        'Смотри, какая классная диагональ — шах!',
-      ],
-      playerMistake: [
-        'Кажется, ты зевнул!',
-        'О! Я знаю, как тут побить!',
-      ],
-      win: 'Ура! Бегу записывать партию в тетрадь!',
-      loss: 'Здорово сыграно! Покажешь, где я ошибся?',
-      draw: 'Классная ничья! Сыграем ещё?',
-    },
-    avatar: { variant: 'chess_prodigy', bgFrom: '#38BDF8', bgTo: '#0284C7', accent: '#FDE047' },
-  },
-  {
-    id: 'chess-gm',
-    name: 'Виктор Строгий',
-    role: 'Гроссмейстер в костюме',
-    category: 'chess_stars',
-    rating: 2450,
-    stockfishLevel: 17,
-    style: 'tactical',
-    stylePhrase: 'Холодный расчёт и железная позиционная логика.',
-    description: 'Серьёзный гроссмейстер в тёмном костюме с галстуком и золотой ладьёй.',
-    behavior: { rating: 2450, style: 'tactical', randomMoveChance: 0, blunderChance: 0 },
-    speeches: {
-      start: 'Сосредоточьтесь. Партия начинается.',
-      capture: [
-        'Преимущество становится осязаемым.',
-        'Точное упрощение позиции.',
-      ],
-      check: [
-        'Неотвратимый шах.',
-        'План реализуется по графику — шах.',
-      ],
-      playerMistake: [
-        'С этого хода защита становится крайне трудной.',
-        'Неточность зафиксирована.',
-      ],
-      win: 'Чистая гроссмейстерская реализация.',
-      loss: 'Впечатляющая точность. Мои поздравления.',
-      draw: 'Достойная турнирная ничья.',
-    },
-    avatar: { variant: 'chess_gm', bgFrom: '#475569', bgTo: '#1E293B', accent: '#81B64C' },
-  },
-  {
-    id: 'chess-endgame-queen',
-    name: 'Ирина Ладья',
-    role: 'Королева эндшпиля',
-    category: 'chess_stars',
-    rating: 1900,
-    stockfishLevel: 12,
-    style: 'defensive',
-    stylePhrase: 'Стремится к разменам и идеально ведёт концовку.',
-    description: 'Утончённая чемпионка в золотой короне с фигурой ферзя.',
-    behavior: { rating: 1900, style: 'defensive', randomMoveChance: 0, blunderChance: 0 },
-    speeches: {
-      start: 'Если дойдём до эндшпиля — там я королева.',
-      capture: [
-        'Чем меньше фигур, тем яснее путь к победе.',
-        'Прекрасный переход в выгодное окончание.',
-      ],
-      check: [
-        'Оттесняю твоего короля — шах.',
-        'Король должен уступить ключ к позиции.',
-      ],
-      playerMistake: [
-        'Это пешечное ослабление решит исход партии.',
-        'В эндшпиле каждый темп на вес золота.',
-      ],
-      win: 'Проходная пешка сказала последнее слово.',
-      loss: 'Блестящая техника! Ты обыграл королеву эндшпиля.',
-      draw: 'Идеальное равновесие до самого конца.',
-    },
-    avatar: { variant: 'chess_endgame_queen', bgFrom: '#A855F7', bgTo: '#581C87', accent: '#FACC15' },
-  },
-  {
-    id: 'chess-attack-master',
-    name: 'Руслан Штурм',
-    role: 'Мастер атаки',
-    category: 'chess_stars',
-    rating: 1700,
-    stockfishLevel: 11,
+    id: 'gp-morphy',
+    name: 'Пол Морфи',
+    role: '1837–1884',
+    lifeYears: '1837–1884',
+    subtitle: 'Тренировочный бот по мотивам партий',
+    noQuotes: true,
+    category: 'great_players',
+    rating: 2600,
+    stockfishLevel: 18,
     style: 'aggressive',
-    stylePhrase: 'Жертвует пешки ради стремительной атаки на короля.',
-    description: 'Азартный атакующий мастер в красном жакете на фоне пламени.',
-    behavior: { rating: 1700, style: 'aggressive', randomMoveChance: 0, blunderChance: 0.03 },
-    speeches: {
-      start: 'Забудь про скуку — идём на штурм короля!',
-      capture: [
-        'Открываем линии для тяжёлой артиллерии!',
-        'Инициатива горит ярче всего!',
-      ],
-      check: [
-        'Огненный шах! Пора спасаться!',
-        'Залп по открытой вертикали — шах!',
-      ],
-      playerMistake: [
-        'Чуть-чуть замешкался — и я уже внутри крепости!',
-        'Нельзя так пассивно встречать штурм!',
-      ],
-      win: 'Штурм прошёл на ура! Красивый финал!',
-      loss: 'Железная оборона! Ты сдержал весь огонь.',
-      draw: 'Жаркий поединок завершился миром.',
+    stylePhrase: '1.e4, открытые позиции, быстрое развитие, жертвы.',
+    description: 'Тренировочный бот по мотивам партий Пола Морфи (1837–1884).',
+    behavior: {
+      rating: 2600,
+      style: 'aggressive',
+      randomMoveChance: 0,
+      blunderChance: 0,
+      openingBookId: 'morphy',
+      styleProfile: 'morphy',
+      maxCpDrop: 48,
     },
-    avatar: { variant: 'chess_attack_master', bgFrom: '#EF4444', bgTo: '#991B1B', accent: '#FDE047' },
+    speeches: { start: '', capture: [], check: [], playerMistake: [], win: '', loss: '', draw: '' },
+    avatar: { variant: 'gp_morphy', bgFrom: '#B48B62', bgTo: '#5C3D24', accent: '#F3E5D0' },
   },
   {
-    id: 'chess-professor',
-    name: 'Профессор Глеб',
-    role: 'Старый профессор',
-    category: 'chess_stars',
-    rating: 1450,
-    stockfishLevel: 8,
-    style: 'knight_lover',
-    stylePhrase: 'Ценит классику, порядок и хитрые манёвры конями.',
-    description: 'Мудрый шахматный педагог с седой бородой, в очках и с книгой.',
-    behavior: { rating: 1450, style: 'knight_lover', randomMoveChance: 0.02, blunderChance: 0.07 },
-    speeches: {
-      start: 'Помните, коллега: конь любит уютные опорные поля.',
-      capture: [
-        'Классический пример тактической внимательности.',
-        'Материал возвращается с научной точностью.',
-      ],
-      check: [
-        'Обратите внимание на шаховую геометрию!',
-        'Весьма поучительный шах.',
-      ],
-      playerMistake: [
-        'Хм… этот ход стоит занести в конспект для разбора.',
-        'Немного поспешили, дорогой ученик.',
-      ],
-      win: 'Теория вновь подтверждена практикой.',
-      loss: 'Превосходно! Вы готовы сдавать экзамен досрочно!',
-      draw: 'Академическая ничья — отрадно видеть.',
+    id: 'gp-anderssen',
+    name: 'Адольф Андерсен',
+    role: '1818–1879',
+    lifeYears: '1818–1879',
+    subtitle: 'Тренировочный бот по мотивам партий',
+    noQuotes: true,
+    category: 'great_players',
+    rating: 2550,
+    stockfishLevel: 18,
+    style: 'aggressive',
+    stylePhrase: 'Гамбиты, комбинации, атака на короля.',
+    description: 'Тренировочный бот по мотивам партий Адольфа Андерсена (1818–1879).',
+    behavior: {
+      rating: 2550,
+      style: 'aggressive',
+      randomMoveChance: 0,
+      blunderChance: 0,
+      openingBookId: 'anderssen',
+      styleProfile: 'anderssen',
+      maxCpDrop: 55,
     },
-    avatar: { variant: 'chess_professor', bgFrom: '#14B8A6', bgTo: '#115E59', accent: '#FEF3C7' },
+    speeches: { start: '', capture: [], check: [], playerMistake: [], win: '', loss: '', draw: '' },
+    avatar: { variant: 'gp_anderssen', bgFrom: '#9C734B', bgTo: '#47301C', accent: '#EFE0C9' },
   },
   {
-    id: 'chess-blitz-champ',
-    name: 'Алина Темп',
-    role: 'Чемпионка блица',
-    category: 'chess_stars',
+    id: 'gp-steinitz',
+    name: 'Вильгельм Стейниц',
+    role: '1836–1900',
+    lifeYears: '1836–1900',
+    subtitle: 'Тренировочный бот по мотивам партий',
+    noQuotes: true,
+    category: 'great_players',
+    rating: 2600,
+    stockfishLevel: 18,
+    style: 'defensive',
+    stylePhrase: 'Позиционная игра, крепкая защита, берёт пешки и отбивается.',
+    description: 'Тренировочный бот по мотивам партий Вильгельма Стейница (1836–1900).',
+    behavior: {
+      rating: 2600,
+      style: 'defensive',
+      randomMoveChance: 0,
+      blunderChance: 0,
+      openingBookId: 'steinitz',
+      styleProfile: 'steinitz',
+      maxCpDrop: 40,
+    },
+    speeches: { start: '', capture: [], check: [], playerMistake: [], win: '', loss: '', draw: '' },
+    avatar: { variant: 'gp_steinitz', bgFrom: '#8A7968', bgTo: '#3D3128', accent: '#EDE3D5' },
+  },
+  {
+    id: 'gp-lasker',
+    name: 'Эмануил Ласкер',
+    role: '1868–1941',
+    lifeYears: '1868–1941',
+    subtitle: 'Тренировочный бот по мотивам партий',
+    noQuotes: true,
+    category: 'great_players',
+    rating: 2700,
+    stockfishLevel: 19,
+    style: 'defensive',
+    stylePhrase: 'Упорная защита, практичные ходы, осложняет плохие позиции.',
+    description: 'Тренировочный бот по мотивам партий Эмануила Ласкера (1868–1941).',
+    behavior: {
+      rating: 2700,
+      style: 'defensive',
+      randomMoveChance: 0,
+      blunderChance: 0,
+      openingBookId: 'lasker',
+      styleProfile: 'lasker',
+      maxCpDrop: 38,
+    },
+    speeches: { start: '', capture: [], check: [], playerMistake: [], win: '', loss: '', draw: '' },
+    avatar: { variant: 'gp_lasker', bgFrom: '#7D746A', bgTo: '#362F2A', accent: '#EAE0D2' },
+  },
+  {
+    id: 'gp-capablanca',
+    name: 'Хосе Рауль Капабланка',
+    role: '1888–1942',
+    lifeYears: '1888–1942',
+    subtitle: 'Тренировочный бот по мотивам партий',
+    noQuotes: true,
+    category: 'great_players',
+    rating: 2750,
+    stockfishLevel: 19,
+    style: 'balanced',
+    stylePhrase: 'Простая игра, размены, сильный эндшпиль.',
+    description: 'Тренировочный бот по мотивам партий Хосе Рауля Капабланки (1888–1942).',
+    behavior: {
+      rating: 2750,
+      style: 'balanced',
+      randomMoveChance: 0,
+      blunderChance: 0,
+      openingBookId: 'capablanca',
+      styleProfile: 'capablanca',
+      maxCpDrop: 32,
+    },
+    speeches: { start: '', capture: [], check: [], playerMistake: [], win: '', loss: '', draw: '' },
+    avatar: { variant: 'gp_capablanca', bgFrom: '#A38B71', bgTo: '#4A3A2B', accent: '#F2E7D8' },
+  },
+  {
+    id: 'gp-alekhine',
+    name: 'Александр Алехин',
+    role: '1892–1946',
+    lifeYears: '1892–1946',
+    subtitle: 'Тренировочный бот по мотивам партий',
+    noQuotes: true,
+    category: 'great_players',
+    rating: 2750,
+    stockfishLevel: 19,
+    style: 'tactical',
+    stylePhrase: 'Динамичная атака, длинные комбинации, защита Алехина против 1.e4.',
+    description: 'Тренировочный бот по мотивам партий Александра Алехина (1892–1946).',
+    behavior: {
+      rating: 2750,
+      style: 'tactical',
+      randomMoveChance: 0,
+      blunderChance: 0,
+      openingBookId: 'alekhine',
+      styleProfile: 'alekhine',
+      maxCpDrop: 38,
+    },
+    speeches: { start: '', capture: [], check: [], playerMistake: [], win: '', loss: '', draw: '' },
+    avatar: { variant: 'gp_alekhine', bgFrom: '#8D735E', bgTo: '#3B2C22', accent: '#F0E2CE' },
+  },
+  {
+    id: 'gp-tal',
+    name: 'Михаил Таль',
+    role: '1936–1992',
+    lifeYears: '1936–1992',
+    subtitle: 'Тренировочный бот по мотивам партий',
+    noQuotes: true,
+    category: 'great_players',
+    rating: 2750,
+    stockfishLevel: 19,
+    style: 'aggressive',
+    stylePhrase: 'Белыми 1.e4, чёрными сицилианская и Бенони; смелые жертвы фигур и атака на короля.',
+    description: 'Тренировочный бот по мотивам партий Михаила Таля (1936–1992).',
+    behavior: {
+      rating: 2750,
+      style: 'aggressive',
+      randomMoveChance: 0,
+      blunderChance: 0,
+      openingBookId: 'tal',
+      styleProfile: 'tal',
+      maxCpDrop: 75,
+    },
+    speeches: { start: '', capture: [], check: [], playerMistake: [], win: '', loss: '', draw: '' },
+    avatar: { variant: 'gp_tal', bgFrom: '#7D6753', bgTo: '#2F251C', accent: '#EEDCC6' },
+  },
+  {
+    id: 'gp-bob-fisher',
+    name: 'Бобби Фишер',
+    role: 'Вымышленный мастер',
+    category: 'great_players',
+    rating: 2700,
+    stockfishLevel: 19,
+    style: 'aggressive',
+    stylePhrase: '1.e4 и испанская; чёрными Найдорф и староиндийская. Точная и агрессивная игра.',
+    description: 'Рыбак в жёлтой панаме с крючками, тельняшке и с удочкой. Точная и острая игра.',
+    behavior: {
+      rating: 2700,
+      style: 'aggressive',
+      randomMoveChance: 0,
+      blunderChance: 0,
+      openingBookId: 'bob_fisher',
+      styleProfile: 'bob_fisher',
+      maxCpDrop: 35,
+    },
+    speeches: {
+      start: 'Червяк на крючке, 1.e4 в воде — посмотрим, кто поймает крупную рыбу!',
+      capture: [
+        'Клюёт! Вытащил фигуру прямо из центра!',
+        'Вот это улов! Подсёк чисто!',
+        'Есть поклёвка — прямо в мой садок!',
+      ],
+      check: [
+        'Леска натянулась — твоему королю шах!',
+        'Точный заброс на самую глубину — шах!',
+      ],
+      playerMistake: [
+        'Ого, поплавок ушёл под воду — ты сам подплыл под крючок!',
+        'На такую наживку даже щука бы не попалась!',
+      ],
+      win: 'Отличная рыбалка! Самый крупный трофей сегодня у меня!',
+      loss: 'Ну и борьба! Ты сорвался с крючка и переиграл рыбака!',
+      draw: 'Клёв равный — по рукам и по чашке ухи!',
+    },
+    avatar: { variant: 'gp_bob_fisher', bgFrom: '#26402B', bgTo: '#26402B', accent: '#81B64C' },
+  },
+  {
+    id: 'gp-endgame-mage',
+    name: 'Магнус Карлсен',
+    role: 'Вымышленный чародей',
+    category: 'great_players',
+    rating: 2850,
+    stockfishLevel: 20,
+    style: 'balanced',
+    stylePhrase: 'Разные дебюты, долгое давление и безупречный эндшпиль.',
+    description: 'Волшебник с белой косой в синей мантии и посохом, увенчанным ладьёй.',
+    behavior: {
+      rating: 2850,
+      style: 'balanced',
+      randomMoveChance: 0,
+      blunderChance: 0,
+      openingBookId: 'endgame_mage',
+      styleProfile: 'endgame_mage',
+      maxCpDrop: 25,
+    },
+    speeches: {
+      start: 'Посох ладьи указывает путь к чистому эндшпилю.',
+      capture: [
+        'Заклинание упрощения сработало точно.',
+        'Чем меньше фигур, тем яснее магия окончания.',
+      ],
+      check: [
+        'Твоё поле под силой ладьи — шах.',
+        'Королевская защита дала трещину — шах.',
+      ],
+      playerMistake: [
+        'Одна неточность — и эндшпиль уже не спасти.',
+        'Я вижу проходную пешку на десять ходов вперёд.',
+      ],
+      win: 'Чары эндшпиля довели партию до точного финала.',
+      loss: 'Невероятная точность! Ты превзошёл самого мага!',
+      draw: 'Равновесие стихий — достойная ничья.',
+    },
+    avatar: { variant: 'gp_endgame_mage', bgFrom: '#26402B', bgTo: '#26402B', accent: '#81B64C' },
+  },
+  {
+    id: 'gp-blitz-ninja',
+    name: 'Хикару Накамура',
+    role: 'Вымышленный мастер блица',
+    category: 'great_players',
     rating: 2800,
     stockfishLevel: 20,
     style: 'tactical',
-    stylePhrase: 'Абсолютный темп и безупречный счёт в каждом ходе.',
-    description: 'Легенда молниеносных шахмат с золотым секундомером и короной.',
-    behavior: { rating: 2800, style: 'tactical', randomMoveChance: 0, blunderChance: 0 },
+    stylePhrase: 'Ходит быстро, острая тактика, цепкая защита, необычные дебюты.',
+    description: 'Стремительный ниндзя в фиолетовой маске, повязке с молнией и с шахматными часами.',
+    behavior: {
+      rating: 2800,
+      style: 'tactical',
+      randomMoveChance: 0,
+      blunderChance: 0,
+      openingBookId: 'blitz_ninja',
+      styleProfile: 'blitz_ninja',
+      maxCpDrop: 30,
+      fastMoves: true,
+    },
     speeches: {
-      start: 'Часы пущены. Успеешь ли за моим темпом?',
+      start: 'Часы пошли — моргнуть не успеешь!',
       capture: [
-        'Молниеносный расчёт — фигура снята.',
-        'Ни секунды сомнений.',
+        'Быстрее тени — фигура исчезла!',
+        'Вспышка тактики — забрано!',
       ],
       check: [
-        'Шах в один клик.',
-        'Вариант просчитан до самого мата.',
+        'Молния прямо по королю — шах!',
+        'Удар из тени — шах!',
       ],
       playerMistake: [
-        'Одно мгновение — и партия решена.',
-        'На уровне 2800 это уже решающая ошибка.',
+        'Медлить нельзя — я уже перехватил темп!',
+        'Острая контратака сработала мгновенно!',
       ],
-      win: 'Безупречная скорость и точность.',
-      loss: 'Фантастика! Ты покорил вершину 2800!',
-      draw: 'Легендарная ничья на равных!',
+      win: 'Победа до того, как стрелка дрогнула!',
+      loss: 'Твоя реакция быстрее молнии! Поклон мастера!',
+      draw: 'Схватка на полной скорости закончилась миром!',
     },
-    avatar: { variant: 'chess_blitz_champ', bgFrom: '#84CC16', bgTo: '#365314', accent: '#FACC15' },
+    avatar: { variant: 'gp_blitz_ninja', bgFrom: '#26402B', bgTo: '#26402B', accent: '#81B64C' },
   },
 
   // =========================================================================
@@ -1078,195 +1197,6 @@ export const BOTS: BotProfile[] = [
     avatar: { variant: 'athlete_runner', bgFrom: '#EAB308', bgTo: '#854D0E', accent: '#1E293B' },
   },
 
-  // =========================================================================
-  // 6. МУЗЫКАНТЫ (6): рэпер, рок-гитарист, диджей, пианистка, барабанщик, певица
-  // =========================================================================
-  {
-    id: 'musician-rapper',
-    name: 'Дэн Бит',
-    role: 'Рэпер',
-    category: 'musicians',
-    rating: 700,
-    stockfishLevel: 3,
-    style: 'early_queen',
-    stylePhrase: 'Импровизирует на ходу и смело бросается вперёд.',
-    description: 'Стильный рэпер в кепке, с золотой цепью и микрофоном.',
-    behavior: { rating: 700, style: 'early_queen', randomMoveChance: 0.22, blunderChance: 0.22 },
-    speeches: {
-      start: 'Йо! Лови мой ритм — начинаем фристайл!',
-      capture: [
-        'БАМ! Вот это панчлайн по твоей фигуре!',
-        'Прямо в бит забираю материал!',
-      ],
-      check: [
-        'Держи острый куплет — шах!',
-        'Микрофон горит — шах королю!',
-      ],
-      playerMistake: [
-        'Йо, кажется, ты сбился с рифмы!',
-        'Лёгкий ход — я забираю!',
-      ],
-      win: 'Трек в топе, победа за мной!',
-      loss: 'Крутой флоу! Ты переиграл меня по делу!',
-      draw: 'Идеальный фит — ничья!',
-    },
-    avatar: { variant: 'musician_rapper', bgFrom: '#F59E0B', bgTo: '#78350F', accent: '#18181B' },
-  },
-  {
-    id: 'musician-guitarist',
-    name: 'Рокко Рифф',
-    role: 'Рок-гитарист',
-    category: 'musicians',
-    rating: 1300,
-    stockfishLevel: 7,
-    style: 'aggressive',
-    stylePhrase: 'Играет громко, дерзко и без лишней осторожности.',
-    description: 'Харизматичный рокер с красной электрогитарой за плечом.',
-    behavior: { rating: 1300, style: 'aggressive', randomMoveChance: 0.03, blunderChance: 0.10 },
-    speeches: {
-      start: 'Громче звук! Врываемся в соло!',
-      capture: [
-        'Драйвовый аккорд — минус фигура!',
-        'Мощный рифф прямо по центру!',
-      ],
-      check: [
-        'Соло на всю арену — шах!',
-        'Держи громкий перегруз — шах!',
-      ],
-      playerMistake: [
-        'Ой, струна звякнула мимо ноты!',
-        'Сейчас будет громкая контратака!',
-      ],
-      win: 'Толпа ревёт — победный концерт!',
-      loss: 'Вот это драйв! Ты сыграл круче!',
-      draw: 'Легендарный джем закончился ничьей!',
-    },
-    avatar: { variant: 'musician_guitarist', bgFrom: '#DC2626', bgTo: '#3B0764', accent: '#FACC15' },
-  },
-  {
-    id: 'musician-dj',
-    name: 'Диджей Пульт',
-    role: 'Диджей',
-    category: 'musicians',
-    rating: 1650,
-    stockfishLevel: 10,
-    style: 'knight_lover',
-    stylePhrase: 'Миксует неожиданные ходы конями, меняя ритм игры.',
-    description: 'Электронный музыкант в наушниках с виниловой пластинкой.',
-    behavior: { rating: 1650, style: 'knight_lover', randomMoveChance: 0, blunderChance: 0.04 },
-    speeches: {
-      start: 'Вертушки крутятся — поехали на полной громкости!',
-      capture: [
-        'БУМ! Вот и бас накрыл твою фигуру!',
-        'Чистый переход без пауз!',
-      ],
-      check: [
-        'Резкий скрэтч по диагонали — шах!',
-        'Дроп прямо на твоего короля!',
-      ],
-      playerMistake: [
-        'Сбой ритма! Включаю атаку на максимум.',
-        'На пульте загорелся сигнал ошибки!',
-      ],
-      win: 'Весь танцпол празднует победу!',
-      loss: 'Крутой ремикс моей партии! Снимаю наушники.',
-      draw: 'Треки сведены идеально ровно!',
-    },
-    avatar: { variant: 'musician_dj', bgFrom: '#8B5CF6', bgTo: '#1E1B4B', accent: '#22D3EE' },
-  },
-  {
-    id: 'musician-pianist',
-    name: 'Елена Клавиша',
-    role: 'Пианистка',
-    category: 'musicians',
-    rating: 2050,
-    stockfishLevel: 14,
-    style: 'defensive',
-    stylePhrase: 'Ведёт партию стройно, чисто и без единого срыва.',
-    description: 'Утончённая пианистка в вечернем образе на фоне клавиш рояля.',
-    behavior: { rating: 2050, style: 'defensive', randomMoveChance: 0, blunderChance: 0 },
-    speeches: {
-      start: 'Чистое звучание и гармония в каждом ходе.',
-      capture: [
-        'Точный аккорд — материал взят.',
-        'Фигура уходит с безупречной паузой.',
-      ],
-      check: [
-        'Яркий пассаж прямо к королю — шах.',
-        'Кульминация сонаты: шах.',
-      ],
-      playerMistake: [
-        'Лёгкий диссонанс нарушил вашу гармонию.',
-        'Эта неточность будет звучать до конца.',
-      ],
-      win: 'Концерт завершён овациями.',
-      loss: 'Виртуозное исполнение с вашей стороны!',
-      draw: 'Прекрасный дуэт в равной тональности.',
-    },
-    avatar: { variant: 'musician_pianist', bgFrom: '#64748B', bgTo: '#0F172A', accent: '#F8FAFC' },
-  },
-  {
-    id: 'musician-drummer',
-    name: 'Тим Ритм',
-    role: 'Барабанщик',
-    category: 'musicians',
-    rating: 1400,
-    stockfishLevel: 8,
-    style: 'aggressive',
-    stylePhrase: 'Задаёт жёсткий темп и постоянно давит на центр.',
-    description: 'Энергичный барабанщик в бандане с палочками в руках.',
-    behavior: { rating: 1400, style: 'aggressive', randomMoveChance: 0.02, blunderChance: 0.08 },
-    speeches: {
-      start: 'Раз, два, три, четыре — держи мой ритм!',
-      capture: [
-        'ТА-ДАМ! Тарелки гремят — фигура моя!',
-        'Чёткий удар прямо в цель!',
-      ],
-      check: [
-        'Дробь по королевскому флангу — шах!',
-        'Соло на ударных у твоего короля!',
-      ],
-      playerMistake: [
-        'Выпал из такта — ускоряю атаку!',
-        'Слышу ошибку даже сквозь бас-бочку!',
-      ],
-      win: 'Бурные аплодисменты! Битва за мной!',
-      loss: 'Отличное чувство ритма — ты победил!',
-      draw: 'Сыграли в один такт — ничья!',
-    },
-    avatar: { variant: 'musician_drummer', bgFrom: '#F97316', bgTo: '#7C2D12', accent: '#FEF08A' },
-  },
-  {
-    id: 'musician-singer',
-    name: 'Ария',
-    role: 'Певица',
-    category: 'musicians',
-    rating: 2500,
-    stockfishLevel: 18,
-    style: 'tactical',
-    stylePhrase: 'Покоряет сцену точнейшей тактикой и сильным финалом.',
-    description: 'Яркая звезда сцены с блестящим микрофоном и нотами вокруг.',
-    behavior: { rating: 2500, style: 'tactical', randomMoveChance: 0, blunderChance: 0 },
-    speeches: {
-      start: 'Сцена освещена! Посмотрим, как зазвучит эта партия.',
-      capture: [
-        'Безупречная нота — фигура взята.',
-        'Чистая техника и сильный припев!',
-      ],
-      check: [
-        'Высокая нота по главной диагонали — шах!',
-        'Финальная кульминация — шах.',
-      ],
-      playerMistake: [
-        'Я сразу слышу, когда партия теряет темп.',
-        'Теперь главная мелодия за мной.',
-      ],
-      win: 'Зал стоя аплодирует победе!',
-      loss: 'Потрясающий талант! Ты спел эту партию идеально!',
-      draw: 'Великолепный дуэт равных голосов!',
-    },
-    avatar: { variant: 'musician_singer', bgFrom: '#D946EF', bgTo: '#701A75', accent: '#FDE047' },
-  },
 ];
 
 export const DEFAULT_BOT_ID = 'holiday-snowman';
@@ -1338,12 +1268,13 @@ export function pickBotSpeechLine(
   bot: BotProfile,
   trigger: 'start' | 'capture' | 'check' | 'playerMistake' | 'win' | 'loss' | 'draw'
 ): string {
+  if (bot.noQuotes) return '';
   const s = bot.speeches;
   if (trigger === 'start') return s.start;
   if (trigger === 'win') return s.win;
   if (trigger === 'loss') return s.loss;
   if (trigger === 'draw') return s.draw;
   const pool = s[trigger];
-  if (!Array.isArray(pool) || pool.length === 0) return s.start;
+  if (!Array.isArray(pool) || pool.length === 0) return '';
   return pool[Math.floor(Math.random() * pool.length)];
 }

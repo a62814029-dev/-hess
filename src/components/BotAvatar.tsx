@@ -481,136 +481,835 @@ const PortraitArtwork: React.FC<{ variant: BotAvatarVariant }> = ({ variant }) =
       );
 
     // =======================================================================
-    // 3. ЗВЁЗДЫ ШАХМАТ
+    // 3. ВЕЛИКИЕ ШАХМАТИСТЫ (7 исторических по фото в мультяшном стиле + 3 вымышленных)
     // =======================================================================
-    case 'chess_prodigy':
+    case 'gp_morphy':
+      // Пол Морфи (1837–1884): очень молодое гладкое лицо, высокий чистый лоб, пробор справа и пышные волны по бокам, большой широкий галстук-бабочка
       return (
         <g>
-          <HumanBase skin="#FDE0CB" shirt="#0284C7" shirtAccent="#FDE047">
-            {/* Boyish fluffy hair */}
-            <path d="M27 42 C25 22 39 14 52 15 C64 16 74 26 72 42 C66 32 58 31 50 31 C40 31 33 34 27 42 Z" fill="#B45309" stroke={INK} strokeWidth="2.3" />
-            <circle cx="38" cy="51" r="1.1" fill="#B45309" opacity="0.5" />
-            <circle cx="62" cy="51" r="1.1" fill="#B45309" opacity="0.5" />
-            <Blush lx={35} rx={65} y={53} />
-            <Eyes lx={42} rx={58} y={46} r={3.3} mood="wide" />
-            <path d="M42 56 Q50 64 58 56 Z" fill="#FFFFFF" stroke={INK} strokeWidth="2" />
-          </HumanBase>
-          {/* Prominent Chess Knight figure held bottom-right */}
+          {/* Warm sepia vignette */}
+          <ellipse cx="50" cy="48" rx="45" ry="47" fill="#F2E2C9" opacity="0.22" />
+          {/* Dark Victorian tweed jacket */}
+          <path d="M4 104 C7 81 24 72 50 72 C76 72 93 81 96 104 Z" fill="#2A2420" stroke={INK} strokeWidth={SW} />
+          {/* Subtle shoulder highlights & lapels */}
+          <path d="M16 104 C18 89 24 81 31 76 L39 104 Z" fill="#3B332C" opacity="0.6" />
+          <path d="M84 104 C82 89 76 81 69 76 L61 104 Z" fill="#201B17" opacity="0.6" />
+          {/* Tall crisp white upturned collar flaring wide */}
+          <polygon points="27,76 37,65 50,76 63,65 73,76 58,92 42,92" fill="#F7EFE0" stroke={INK} strokeWidth="2.1" strokeLinejoin="round" />
+          <path d="M35 69 L44 82" stroke="#D8C8AE" strokeWidth="1.4" opacity="0.8" />
+          <path d="M65 69 L56 82" stroke="#D8C8AE" strokeWidth="1.4" opacity="0.8" />
+          {/* Very large wide dark striped Victorian bow tie */}
+          <path d="M50 81 C42 75 29 73 26 83 C25 91 31 99 39 98 C44 97 47 91 50 86 Z" fill="#463C34" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+          <path d="M50 81 C58 75 71 73 74 83 C75 91 69 99 61 98 C56 97 53 91 50 86 Z" fill="#3A312A" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+          {/* Vertical subtle stripes on big bow */}
+          <path d="M33 77 L31 96 M39 77 L38 97 M44 79 L44 93" stroke="#6E6053" strokeWidth="1.5" opacity="0.55" />
+          <path d="M56 79 L56 93 M61 77 L62 97 M67 77 L69 96" stroke="#6E6053" strokeWidth="1.5" opacity="0.55" />
+          {/* Center bow knot */}
+          <rect x="44.5" y="79.5" width="11" height="10.5" rx="3" fill="#2B231D" stroke={INK} strokeWidth="1.9" />
+          {/* Back voluminous soft hair puffs flaring wide behind ears */}
           <path
-            d="M66 96 L88 96 L88 90 L83 87 C84 74 82 64 73 59 L74 54 L67 59 L62 68 L69 72 L66 77 L69 87 L66 90 Z"
-            fill="#FDE047"
+            d="M21 51 C16 40 19 25 26 19 C32 13 42 8 53 9 C65 10 76 19 80 30 C86 38 87 51 77 56 C70 59 64 56 64 56 L30 56 C26 57 23 55 21 51 Z"
+            fill="#5D4838"
             stroke={INK}
-            strokeWidth="2.4"
+            strokeWidth="2.3"
             strokeLinejoin="round"
           />
-          <circle cx="71" cy="64" r="1.8" fill={INK} />
+          {/* Young smooth neck with soft chin shadow */}
+          <path d="M40 60 L40 73 C44 77 56 77 60 73 L60 60 Z" fill="#E8CCB0" stroke={INK} strokeWidth="2" />
+          <ellipse cx="48" cy="65" rx="9" ry="5" fill="#C9A383" opacity="0.55" />
+          {/* Right ear peeking beneath puffy curls */}
+          <path d="M68 47 C74 44 77 51 73 56 C70 59 66 57 66 54" fill="#E5C5A7" stroke={INK} strokeWidth="1.9" />
+          <path d="M70 49 C73 49 73 54 70 54" fill="none" stroke="#BD9675" strokeWidth="1.3" strokeLinecap="round" />
+          {/* Youthful soft oval-heart face, tall smooth forehead, slight 3/4 turn left */}
+          <path
+            d="M28 38 C28 22 36 16 49 16 C62 16 70 24 70 39 C70 52 62 67 48 68 C34 67 28 53 28 38 Z"
+            fill="#F4DEC6"
+            stroke={INK}
+            strokeWidth={SW}
+          />
+          {/* Soft cheek & temple shading for youthful volume */}
+          <path d="M58 29 C67 33 69 48 61 60 C57 65 51 67 46 67 C54 64 59 56 61 46 C62 38 61 32 58 29 Z" fill="#DFBE9F" opacity="0.45" />
+          <ellipse cx="38" cy="27" rx="8" ry="6" fill="#FBF0E2" opacity="0.45" />
+          <ellipse cx="35" cy="49" rx="5.5" ry="3.2" fill="#E6A994" opacity="0.22" />
+          <ellipse cx="57" cy="49" rx="5" ry="3" fill="#E6A994" opacity="0.18" />
+          {/* Swept wavy hair with distinctive deep side part on viewer's right */}
+          <path
+            d="M26 39 C24 27 28 19 33 17 C31 12 39 8 50 9 C59 10 66 14 66 19 C61 17 51 17 42 19 C34 21 29 25 28 33 Z"
+            fill="#6B533F"
+            stroke={INK}
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          {/* Deep side-part hair curling out over viewer's right ear */}
+          <path
+            d="M65 18 C73 20 80 30 82 43 C83 50 79 55 73 55 C71 48 70 43 68 38 C66 32 66 25 65 18 Z"
+            fill="#564131"
+            stroke={INK}
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          {/* Soft wavy sheen lines on top and sides */}
+          <path d="M35 14 Q46 11 58 15" fill="none" stroke="#9B7E64" strokeWidth="2.1" opacity="0.7" strokeLinecap="round" />
+          <path d="M32 19 Q45 15 61 19" fill="none" stroke="#9B7E64" strokeWidth="1.5" opacity="0.55" strokeLinecap="round" />
+          <path d="M72 28 Q78 36 77 48" fill="none" stroke="#8C7159" strokeWidth="1.7" opacity="0.6" strokeLinecap="round" />
+          <path d="M23 36 Q22 44 25 50" fill="none" stroke="#8C7159" strokeWidth="1.6" opacity="0.55" strokeLinecap="round" />
+          {/* Gentle arched eyebrows */}
+          <path d="M31 38 Q36.5 34.8 42.5 37.5" fill="none" stroke="#5A4535" strokeWidth="2.1" strokeLinecap="round" />
+          <path d="M51 37 Q57 34 63.5 37.5" fill="none" stroke="#5A4535" strokeWidth="2.1" strokeLinecap="round" />
+          {/* Calm dreamy young eyes with eyelid folds */}
+          <path d="M31.5 40.5 Q37 38 42 40.5" fill="none" stroke="#9C7A60" strokeWidth="1.1" opacity="0.7" />
+          <path d="M51.5 40 Q57 37.8 62.5 40.5" fill="none" stroke="#9C7A60" strokeWidth="1.1" opacity="0.7" />
+          <ellipse cx="37" cy="43.5" rx="4.2" ry="2.7" fill="#FAF4EA" stroke={INK} strokeWidth="1.4" />
+          <ellipse cx="57" cy="43.2" rx="4.2" ry="2.7" fill="#FAF4EA" stroke={INK} strokeWidth="1.4" />
+          <circle cx="36.6" cy="43.5" r="2.1" fill="#2A2018" />
+          <circle cx="56.6" cy="43.2" r="2.1" fill="#2A2018" />
+          <circle cx="35.9" cy="42.7" r="0.8" fill="#FFFFFF" />
+          <circle cx="55.9" cy="42.4" r="0.8" fill="#FFFFFF" />
+          {/* Soft straight nose with slight shadow & nostrils */}
+          <path d="M46.5 43.5 C46 47.5 44.5 51.5 43.5 53 C43 54.5 46 55.2 48.5 54.6 C50.5 54.2 51.5 53 50.5 51.5" fill="#E8C7A8" opacity="0.6" />
+          <path d="M47 43 L45 52.5 Q48.2 55 51.5 52.5" fill="none" stroke="#AE8667" strokeWidth="1.5" strokeLinecap="round" />
+          <circle cx="45.2" cy="52.8" r="1.1" fill="#7D5A43" opacity="0.75" />
+          <circle cx="49.7" cy="52.7" r="1.1" fill="#7D5A43" opacity="0.75" />
+          {/* Small composed closed lips */}
+          <path d="M41.5 59.5 Q47.2 58.6 53.5 59.2" fill="none" stroke="#754D3D" strokeWidth="1.9" strokeLinecap="round" />
+          <path d="M43 59.2 Q47.2 61 52 59.2" fill="#C98A7A" opacity="0.45" />
+          <path d="M44.5 63 Q47.5 63.8 50.5 63" fill="none" stroke="#C9A283" strokeWidth="1.2" opacity="0.6" strokeLinecap="round" />
         </g>
       );
 
-    case 'chess_gm':
+    case 'gp_anderssen':
+      // Адольф Андерсен (1818–1879): лысая макушка, высокий лоб, пучки волос по бокам и густые бакенбарды под подбородком (чистые щёки/подбородок)
       return (
         <g>
-          {/* Sharp dark suit + white shirt + green Knightly tie */}
-          <path d="M12 104 C13 76 28 69 50 69 C72 69 87 76 88 104 Z" fill="#0F172A" stroke={INK} strokeWidth={SW} />
-          <polygon points="37,70 50,96 63,70" fill="#FFFFFF" stroke={INK} strokeWidth="2" />
-          <polygon points="47,72 53,72 55,93 50,100 45,93" fill="#81B64C" stroke={INK} strokeWidth="2" />
-          {/* Head */}
-          <rect x="43" y="62" width="14" height="12" rx="4" fill="#F0C5A4" stroke={INK} strokeWidth="2.2" />
-          <ellipse cx="50" cy="45" rx="21.5" ry="22.5" fill="#F0C5A4" stroke={INK} strokeWidth={SW} />
-          {/* Slicked-back dark hair */}
-          <path d="M28 40 C27 19 40 13 54 14 C67 15 73 24 72 40 C65 29 54 26 42 29 C35 31 31 34 28 40 Z" fill="#1E293B" stroke={INK} strokeWidth="2.4" />
-          <Eyes lx={42} rx={58} y={45} r={3} mood="focused" />
-          <path d="M44 56 Q51 58 57 54" fill="none" stroke={INK} strokeWidth="2.5" strokeLinecap="round" />
-          {/* Golden Rook badge/piece bottom-right */}
-          <path d="M68 96 L88 96 L88 90 L84 86 L84 71 L88 67 L88 60 L82 60 L82 64 L79 64 L79 60 L75 60 L75 64 L72 64 L72 60 L68 60 L68 67 L72 71 L72 86 L68 90 Z" fill="#FACC15" stroke={INK} strokeWidth="2.3" strokeLinejoin="round" />
+          <ellipse cx="50" cy="49" rx="45" ry="47" fill="#EAE0D1" opacity="0.2" />
+          {/* Broad 1860s grey-brown frock coat & dark waistcoat */}
+          <path d="M4 104 C6 79 22 69 50 69 C78 69 94 79 96 104 Z" fill="#4E4A44" stroke={INK} strokeWidth={SW} />
+          {/* Coat lapels */}
+          <path d="M27 72 L38 104 L22 104 C18 89 20 79 27 72 Z" fill="#635D55" stroke={INK} strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M73 72 L62 104 L78 104 C82 89 80 79 73 72 Z" fill="#433F3A" stroke={INK} strokeWidth="1.8" strokeLinejoin="round" />
+          {/* Dark waistcoat V-front */}
+          <polygon points="36,72 50,104 64,72 58,72 50,94 42,72" fill="#302C28" stroke={INK} strokeWidth="1.6" />
+          {/* Wide crisp white shirt front */}
+          <polygon points="41,72 50,104 59,72" fill="#F2ECE0" stroke={INK} strokeWidth="1.5" />
+          {/* Necktie / dark throat cravat */}
+          <path d="M36 69 Q50 77 64 69 L60 76 Q50 81 40 76 Z" fill="#231F1C" stroke={INK} strokeWidth="1.8" strokeLinejoin="round" />
+          <ellipse cx="50" cy="74" rx="4.5" ry="3.2" fill="#171412" />
+          {/* Fluffy dark side hair tufts STRICTLY around ears (bald crown!) */}
+          <path
+            d="M27 32 C22 36 19 42 20 48 C18 52 21 56 26 57 L32 54 L31 37 Z"
+            fill="#3B312A"
+            stroke={INK}
+            strokeWidth="2.1"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M73 33 C77 37 78 43 76 49 L70 49 L70 36 Z"
+            fill="#3B312A"
+            stroke={INK}
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          {/* Iconic fluffy chin-curtain / sideburns (бакенбарды) wrapping under the chin */}
+          <path
+            d="M27 48 C25 58 29 70 40 74 C46 76 56 76 62 73 C71 69 75 58 73 46 L68 50 C68 61 61 67 52 67 C42 67 34 61 32 49 Z"
+            fill="#3E322A"
+            stroke={INK}
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          {/* Soft fuzzy beard edge texture lines */}
+          <path d="M33 65 L35 71 M40 69 L41 74 M48 70 L49 75 M56 69 L57 74 M63 66 L64 72 M69 60 L72 64" stroke="#5A4A3E" strokeWidth="1.5" strokeLinecap="round" opacity="0.7" />
+          {/* Visible left ear (viewer's left) */}
+          <path d="M27 45 C22 44 21 51 25 55 C27 57 30 56 30 53" fill="#E1C3A7" stroke={INK} strokeWidth="1.9" />
+          <path d="M26 48 C24 49 25 53 27 53" fill="none" stroke="#B69374" strokeWidth="1.3" strokeLinecap="round" />
+          {/* Wide sturdy head with HIGH BALD glossy dome, turned slightly right */}
+          <path
+            d="M29 39 C29 19 37 11 52 11 C67 11 73 21 73 39 C73 54 66 66 53 67 C38 67 29 55 29 39 Z"
+            fill="#EED6BE"
+            stroke={INK}
+            strokeWidth={SW}
+          />
+          {/* High bald crown highlight & subtle right-side cheek shade */}
+          <ellipse cx="47" cy="21" rx="13" ry="7.5" fill="#FFF6EA" opacity="0.55" />
+          <path d="M32 39 C30 51 37 64 47 66 C39 62 35 53 35 42 C35 33 36 25 39 20 C34 25 32 32 32 39 Z" fill="#D5B293" opacity="0.45" />
+          {/* Subtle forehead horizontal age lines */}
+          <path d="M40 28 Q52 26.5 64 28.5" fill="none" stroke="#CFA988" strokeWidth="1.2" opacity="0.5" strokeLinecap="round" />
+          {/* Straight thick low-set eyebrows */}
+          <path d="M39 39.2 Q45 37.5 50.5 39.2" fill="none" stroke="#3B3027" strokeWidth="2.8" strokeLinecap="round" />
+          <path d="M56.5 39.2 Q62.5 37.5 69.5 39.5" fill="none" stroke="#3B3027" strokeWidth="2.6" strokeLinecap="round" />
+          {/* Shrewd calm deep-set eyes */}
+          <path d="M39.5 42.2 Q45 40.2 50 42.2" fill="none" stroke="#A68265" strokeWidth="1.2" opacity="0.7" />
+          <path d="M57 42.2 Q62.5 40.2 68 42.2" fill="none" stroke="#A68265" strokeWidth="1.2" opacity="0.7" />
+          <ellipse cx="45" cy="44.2" rx="4.1" ry="2.6" fill="#FBF5EC" stroke={INK} strokeWidth="1.4" />
+          <ellipse cx="62.5" cy="44" rx="3.9" ry="2.6" fill="#FBF5EC" stroke={INK} strokeWidth="1.4" />
+          <circle cx="45.8" cy="44.2" r="2.1" fill="#231D19" />
+          <circle cx="63.3" cy="44" r="2.1" fill="#231D19" />
+          <circle cx="45.1" cy="43.5" r="0.75" fill="#FFFFFF" />
+          <circle cx="62.6" cy="43.3" r="0.75" fill="#FFFFFF" />
+          {/* Sturdy straight nose facing slightly right */}
+          <path d="M54 43 L56.5 52.5 Q53 54.8 49.5 53" fill="#E0BC9B" opacity="0.55" />
+          <path d="M54.5 42.5 L57 52.5 Q53.5 55.2 49.5 52.8" fill="none" stroke="#A67E5D" strokeWidth="1.7" strokeLinecap="round" />
+          <circle cx="51" cy="52.9" r="1.1" fill="#78563D" opacity="0.7" />
+          <circle cx="55.7" cy="52.8" r="1.1" fill="#78563D" opacity="0.7" />
+          {/* Composed thin mouth with slight warm curve */}
+          <path d="M47 59.5 Q54 61 60.5 58.6" fill="none" stroke="#614233" strokeWidth="2" strokeLinecap="round" />
+          <path d="M50 63 Q54 64 58 62.6" fill="none" stroke="#C7A081" strokeWidth="1.2" opacity="0.55" strokeLinecap="round" />
+          {/* Tiny hair tufts sticking over right temple */}
+          <path d="M71 42 Q75 41 75 45" fill="none" stroke="#3B312A" strokeWidth="1.6" strokeLinecap="round" />
         </g>
       );
 
-    case 'chess_endgame_queen':
+    case 'gp_steinitz':
+      // Вильгельм Стейниц (1836–1900): высокий лысеющий лоб, поворот влево 3/4, огромная густая рыжеватая борода и пышные усы
       return (
         <g>
-          <HumanBase skin="#F9D5BD" shirt="#6B21A8" shirtAccent="#FACC15">
-            {/* Dark elegant hair */}
-            <path d="M27 46 C24 22 36 16 50 16 C64 16 76 22 73 46 L73 68 L27 68 Z" fill="#1E1B4B" stroke={INK} strokeWidth="2.3" />
-            <ellipse cx="50" cy="48" rx="20.5" ry="21" fill="#F9D5BD" stroke={INK} strokeWidth={SW} />
-            <path d="M30 40 C34 28 46 27 56 30 C64 32 69 36 70 40 C62 34 50 33 38 37 Z" fill="#1E1B4B" />
-            <Eyes lx={42} rx={58} y={47} r={3} mood="happy" />
-            <Blush lx={36} rx={64} y={53} color="#F472B6" />
-            <path d="M44 57 Q50 61 57 56" fill="none" stroke="#9F1239" strokeWidth="2.4" strokeLinecap="round" />
-          </HumanBase>
-          {/* Large golden queen crown */}
-          <path d="M28 29 L26 11 L40 20 L50 6 L60 20 L74 11 L72 29 Z" fill="#FACC15" stroke={INK} strokeWidth={SW} strokeLinejoin="round" />
-          <circle cx="26" cy="10" r="3" fill="#FACC15" stroke={INK} strokeWidth="1.8" />
-          <circle cx="50" cy="5.5" r="3.4" fill="#FDE047" stroke={INK} strokeWidth="1.8" />
-          <circle cx="74" cy="10" r="3" fill="#FACC15" stroke={INK} strokeWidth="1.8" />
-          <circle cx="50" cy="23" r="2.8" fill="#EC4899" stroke={INK} strokeWidth="1.5" />
-          {/* Chess queen silhouette on bottom right */}
-          <path d="M68 96 L88 96 L86 89 L89 72 L81 79 L78 69 L75 79 L67 72 L70 89 Z" fill="#FFFFFF" stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
+          <ellipse cx="50" cy="49" rx="45" ry="47" fill="#E8DCCB" opacity="0.2" />
+          {/* Brown-grey Victorian suit coat */}
+          <path d="M4 104 C6 81 22 71 50 71 C78 71 94 81 96 104 Z" fill="#595046" stroke={INK} strokeWidth={SW} />
+          <path d="M24 104 C26 89 32 80 41 74 L48 104 Z" fill="#6B6054" opacity="0.65" />
+          <path d="M76 104 C74 89 68 80 59 74 L52 104 Z" fill="#463E36" opacity="0.65" />
+          {/* White collar & small bow tie peeking under huge beard */}
+          <polygon points="48,74 68,72 64,96 46,96" fill="#F2EBE0" stroke={INK} strokeWidth="1.8" />
+          <path d="M54 78 L63 75 L61 85 L52 84 Z" fill="#2A241E" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+          {/* Back dark-auburn side hair curving around viewer's right ear */}
+          <path
+            d="M27 29 C28 19 36 14 48 14 C61 14 73 22 74 37 C75 45 73 53 70 59 L62 56 L62 34 Z"
+            fill="#563826"
+            stroke={INK}
+            strokeWidth="2.1"
+            strokeLinejoin="round"
+          />
+          {/* Broad compact head angled 3/4 LEFT with high domed forehead */}
+          <path
+            d="M24 38 C24 22 33 15 47 15 C60 15 69 24 69 40 C69 54 62 67 45 68 C31 67 24 53 24 38 Z"
+            fill="#EBD0B3"
+            stroke={INK}
+            strokeWidth={SW}
+          />
+          {/* Smooth balding forehead highlight + right cheek shadow */}
+          <ellipse cx="38" cy="24" rx="11" ry="6.5" fill="#FAF0E2" opacity="0.52" />
+          <path d="M58 29 C65 36 66 50 58 61 C62 54 63 43 61 33 Z" fill="#CFA988" opacity="0.45" />
+          {/* Prominent dark auburn sideburn sweeping toward viewer's right ear */}
+          <path
+            d="M52 16 C61 16 69 24 72 36 C73 43 72 48 67 49 C64 41 61 34 59 29 C56 24 54 20 52 16 Z"
+            fill="#66412B"
+            stroke={INK}
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+          />
+          {/* Distinct visible ear (viewer's right) */}
+          <path d="M67 43 C74 41 76 50 71 55 C68 58 64 56 64 52" fill="#E1C0A1" stroke={INK} strokeWidth="2" />
+          <path d="M68 46 C71 46 71 52 67 52" fill="none" stroke="#B38C6B" strokeWidth="1.4" strokeLinecap="round" />
+          {/* Thin hairline strip on top left curving back */}
+          <path d="M27 27 C31 18 41 14 52 16 C42 17 34 21 29 28 Z" fill="#5A3A27" opacity="0.9" />
+          {/* Stern angled brows looking left */}
+          <path d="M25.5 39 Q30 37 35 39.2" fill="none" stroke="#4D3322" strokeWidth="2.5" strokeLinecap="round" />
+          <path d="M40.5 39.2 Q47 36.8 53.5 39.2" fill="none" stroke="#4D3322" strokeWidth="2.6" strokeLinecap="round" />
+          {/* Focused deep-set eyes angled left */}
+          <path d="M26 42 Q30 40 34.5 42" fill="none" stroke="#A67E5D" strokeWidth="1.1" opacity="0.7" />
+          <path d="M41 42.2 Q47 40 53 42.2" fill="none" stroke="#A67E5D" strokeWidth="1.1" opacity="0.7" />
+          <ellipse cx="30.5" cy="43.8" rx="3.4" ry="2.4" fill="#FAF4EA" stroke={INK} strokeWidth="1.4" />
+          <ellipse cx="47" cy="44" rx="4.2" ry="2.6" fill="#FAF4EA" stroke={INK} strokeWidth="1.4" />
+          <circle cx="29.6" cy="43.8" r="1.9" fill="#231D19" />
+          <circle cx="45.8" cy="44" r="2.2" fill="#231D19" />
+          <circle cx="29.1" cy="43.1" r="0.65" fill="#FFFFFF" />
+          <circle cx="45.1" cy="43.2" r="0.75" fill="#FFFFFF" />
+          {/* Prominent sturdy rounded nose */}
+          <path d="M36 42.5 C34 47 31 50.5 30 52 C29.5 54 34 55.2 38.5 54 C41.5 53 42 50 40 48.5" fill="#E3C1A1" stroke="#A87E5C" strokeWidth="1.5" strokeLinejoin="round" />
+          <circle cx="32.5" cy="52.9" r="1.2" fill="#775138" opacity="0.8" />
+          <circle cx="37.2" cy="52.8" r="1.1" fill="#775138" opacity="0.65" />
+          {/* HUGE bushy reddish-brown (рыжеватая) full beard cascading down chest */}
+          <path
+            d="M21 51 C16 57 17 69 21 76 C19 82 25 89 32 91 C37 97 47 97 53 90 C60 88 64 81 66 71 C69 64 68 56 64 51 C60 55 55 57 49 58 C41 60 32 58 21 51 Z"
+            fill="#8E5632"
+            stroke={INK}
+            strokeWidth="2.3"
+            strokeLinejoin="round"
+          />
+          {/* Darker beard inner shadow for volume */}
+          <path d="M23 64 C23 76 31 86 43 89 C52 87 58 80 61 68 C55 74 47 77 37 76 C30 75 26 70 23 64 Z" fill="#633820" opacity="0.5" />
+          {/* Copper/auburn wavy beard highlights */}
+          <path d="M26 60 Q28 73 25 82 M33 63 Q35 79 34 88 M42 66 Q43 82 44 91 M51 64 Q53 77 51 86 M59 58 Q61 70 57 79" fill="none" stroke="#B67647" strokeWidth="2" strokeLinecap="round" opacity="0.65" />
+          {/* Massive bushy reddish mustache covering upper lip completely */}
+          <path
+            d="M21 54 C24 49 34 49 41 54 C46 58 49 62 47 65 C42 63 36 60 30 62 C24 64 19 60 21 54 Z"
+            fill="#7D492A"
+            stroke={INK}
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <path d="M24 55 Q33 52 43 58" fill="none" stroke="#B57546" strokeWidth="1.8" strokeLinecap="round" opacity="0.7" />
         </g>
       );
 
-    case 'chess_attack_master':
+    case 'gp_lasker':
+      // Эмануил Ласкер (1868–1941): БЕЗ ОЧКОВ, пышные тёмные усы, характерные волнистые волосы с проседью и высоким зачёсом, твидовый костюм-тройка
       return (
         <g>
-          {/* Stylized flame burst behind */}
-          <path d="M12 68 C8 46 22 38 18 22 C30 28 36 16 48 6 C58 18 68 12 72 24 C84 20 92 40 86 68 Z" fill="#F97316" stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
-          <path d="M22 68 C22 48 34 36 48 20 C62 34 74 44 76 68 Z" fill="#FACC15" />
-          <HumanBase skin="#E8B088" shirt="#7F1D1D" shirtAccent="#FDE047">
-            <path d="M27 40 L28 24 L42 18 L52 24 L65 18 L72 28 L72 40 C65 32 56 30 48 31 C40 31 33 34 27 40 Z" fill="#0F172A" stroke={INK} strokeWidth="2.2" />
-            <Eyes lx={42} rx={58} y={46} r={3.2} mood="focused" />
-            <path d="M41 58 Q50 53 59 58" fill="none" stroke={INK} strokeWidth="2.8" strokeLinecap="round" />
-          </HumanBase>
+          <ellipse cx="50" cy="49" rx="45" ry="47" fill="#E8DED1" opacity="0.2" />
+          {/* Textured warm grey-brown tweed suit jacket */}
+          <path d="M4 104 C8 77 25 69 50 69 C75 69 92 77 96 104 Z" fill="#5A5349" stroke={INK} strokeWidth={SW} />
+          {/* Tweed coat lapels */}
+          <path d="M22 104 C25 87 33 75 43 70 L40 104 Z" fill="#6D6559" stroke={INK} strokeWidth="1.7" />
+          <path d="M78 104 C75 87 67 75 57 70 L60 104 Z" fill="#4C463D" stroke={INK} strokeWidth="1.7" />
+          {/* Buttoned tweed waistcoat visible at center */}
+          <polygon points="34,74 52,104 66,73 59,72 47,96 40,73" fill="#4F4940" stroke={INK} strokeWidth="1.5" />
+          <circle cx="43" cy="87" r="1.4" fill="#CFC4B4" />
+          <circle cx="46" cy="95" r="1.4" fill="#CFC4B4" />
+          {/* Crisp white shirt collar & tweed tie */}
+          <polygon points="41,68 62,69 56,87 43,82" fill="#F4EFE6" stroke={INK} strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M48 72 L55 72 L52 84 L45 86 Z" fill="#665A4C" stroke={INK} strokeWidth="1.5" strokeLinejoin="round" />
+          {/* Mature sturdy neck */}
+          <path d="M39 59 L40 72 C46 76 58 75 62 71 L62 59 Z" fill="#E3C7AE" stroke={INK} strokeWidth="2" />
+          <ellipse cx="47" cy="64" rx="10" ry="5" fill="#C4A081" opacity="0.55" />
+          {/* Visible right ear (viewer's right) */}
+          <path d="M67 43 C74 41 77 49 72 56 C69 59 65 57 65 53" fill="#DFC0A4" stroke={INK} strokeWidth="2" />
+          <path d="M68 46 C72 46 71 53 68 53" fill="none" stroke="#B38D6E" strokeWidth="1.4" strokeLinecap="round" />
+          {/* Back wavy graying hair volume behind viewer's right temple */}
+          <path
+            d="M27 36 C25 22 33 13 46 13 C57 12 69 18 75 29 C77 35 76 42 71 45 L64 43 L62 28 Z"
+            fill="#5D564E"
+            stroke={INK}
+            strokeWidth="2.1"
+          />
+          {/* Broad mature jaw / rounded-square face angled slightly left */}
+          <path
+            d="M28 38 C28 24 36 18 49 18 C61 18 69 25 69 40 C69 54 62 66 47 67 C33 67 28 53 28 38 Z"
+            fill="#F0D8C0"
+            stroke={INK}
+            strokeWidth={SW}
+          />
+          {/* Soft cheek shading & gentle expression lines */}
+          <path d="M58 30 C66 36 67 50 58 62 C61 55 62 44 60 34 Z" fill="#D5B293" opacity="0.48" />
+          <ellipse cx="37" cy="49" rx="5.5" ry="3.2" fill="#E3AA96" opacity="0.18" />
+          {/* Unforgettable WILD WAVY GRAYING HAIR with sweeping left lock & notched right crest */}
+          <path
+            d="M29 31 C22 28 20 18 28 14 C33 9 45 7 53 12 C57 7 69 8 74 17 C78 24 76 34 70 39 C68 32 65 25 58 22 C52 20 44 21 38 25 C34 27 31 29 29 31 Z"
+            fill="#665F57"
+            stroke={INK}
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          {/* Silver-gray wavy streaks (проседь) matching the famous photo */}
+          <path d="M29 19 Q38 11 49 15" fill="none" stroke="#C5BDB2" strokeWidth="2.4" strokeLinecap="round" opacity="0.82" />
+          <path d="M33 22 Q43 16 51 19" fill="none" stroke="#A79F94" strokeWidth="1.8" strokeLinecap="round" opacity="0.7" />
+          <path d="M59 13 Q68 14 72 24" fill="none" stroke="#CBC3B8" strokeWidth="2.3" strokeLinecap="round" opacity="0.8" />
+          <path d="M62 18 Q68 20 71 29" fill="none" stroke="#ADA59A" strokeWidth="1.7" strokeLinecap="round" opacity="0.65" />
+          {/* Expressive slightly raised dark brows (wise ironic smile) */}
+          <path d="M30 37.2 Q35 33.8 40 36.6" fill="none" stroke="#362F2A" strokeWidth="2.5" strokeLinecap="round" />
+          <path d="M47.5 36.5 Q54 33 61 36.8" fill="none" stroke="#362F2A" strokeWidth="2.6" strokeLinecap="round" />
+          {/* Warm intelligent dark eyes with soft smile folds */}
+          <path d="M30.5 40 Q35 38 39.5 40" fill="none" stroke="#A58265" strokeWidth="1.1" opacity="0.7" />
+          <path d="M48 40 Q54 37.8 60 40.2" fill="none" stroke="#A58265" strokeWidth="1.1" opacity="0.7" />
+          <ellipse cx="35.2" cy="42.5" rx="3.8" ry="2.6" fill="#FAF4EA" stroke={INK} strokeWidth="1.4" />
+          <ellipse cx="53.5" cy="42.5" rx="4" ry="2.6" fill="#FAF4EA" stroke={INK} strokeWidth="1.4" />
+          <circle cx="34.5" cy="42.5" r="2" fill="#231D19" />
+          <circle cx="52.7" cy="42.5" r="2.1" fill="#231D19" />
+          <circle cx="33.8" cy="41.8" r="0.75" fill="#FFFFFF" />
+          <circle cx="52" cy="41.8" r="0.75" fill="#FFFFFF" />
+          {/* Prominent broad slightly rounded nose */}
+          <path d="M42.5 41.5 C40.5 46 37 50 36.5 52 C36.5 54 41 55.2 46 53.8 C48.5 53 49 50 47.5 48" fill="#E3C2A3" opacity="0.65" />
+          <path d="M43 41.5 L37.8 51.2 Q42 54.8 47.8 52.2" fill="none" stroke="#A37B5C" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="39.6" cy="52.2" r="1.2" fill="#77533B" opacity="0.8" />
+          <circle cx="44.8" cy="52.2" r="1.1" fill="#77533B" opacity="0.65" />
+          {/* Thick bushy dark mustache with subtle gray highlights (clean-shaven chin!) */}
+          <path
+            d="M32 56.5 C34 52.2 40.5 52 44.5 54.2 C49 51.8 55 52.5 57.5 56.8 C54 58.6 49 57.2 44.5 56.6 C40 57.4 35.5 58.6 32 56.5 Z"
+            fill="#4A423B"
+            stroke={INK}
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+          />
+          <path d="M35 55 Q41 53.5 44 55.2 M46 55 Q51 53.5 54.5 55.6" fill="none" stroke="#9C948A" strokeWidth="1.4" strokeLinecap="round" opacity="0.7" />
+          {/* Composed knowing lips directly beneath mustache */}
+          <path d="M37 60 Q44.5 61.5 52 59.6" fill="none" stroke="#6E493A" strokeWidth="1.9" strokeLinecap="round" />
+          <path d="M41.5 63.2 Q45 64 49 63" fill="none" stroke="#C69F80" strokeWidth="1.2" opacity="0.6" strokeLinecap="round" />
         </g>
       );
 
-    case 'chess_professor':
+    case 'gp_capablanca':
+      // Хосе Рауль Капабланка (1888–1942): крупное прямоугольно-овальное лицо, гладко зачёсанные тёмные волосы с пробором, без усов, строгий костюм и галстук
       return (
         <g>
-          <HumanBase skin="#F2C8AA" shirt="#0F766E" shirtAccent="#FEF3C7">
-            {/* Fluffy white professor hair */}
-            <g fill="#FFFFFF" stroke={INK} strokeWidth="2.3">
-              <circle cx="25" cy="40" r="9.5" />
-              <circle cx="75" cy="40" r="9.5" />
-              <circle cx="32" cy="24" r="9" />
-              <circle cx="68" cy="24" r="9" />
-            </g>
-            {/* Big round spectacles */}
-            <Eyes lx={42} rx={58} y={44} r={2.8} mood="happy" />
-            <g fill="none" stroke={INK} strokeWidth="2.6">
-              <circle cx="42" cy="44" r="7.5" />
-              <circle cx="58" cy="44" r="7.5" />
-              <line x1="49.5" y1="44" x2="50.5" y2="44" />
-            </g>
-            {/* Bushy white beard + mustache */}
-            <path d="M27 50 C26 70 36 80 50 80 C64 80 74 70 73 50 C66 57 58 58 50 58 C42 58 34 57 27 50 Z" fill="#FFFFFF" stroke={INK} strokeWidth={SW} />
-            <path d="M35 55 Q43 50 50 54 Q57 50 65 55" fill="none" stroke="#FFFFFF" strokeWidth="5.5" strokeLinecap="round" />
-            <path d="M44 61 Q50 65 56 61" fill="none" stroke={INK} strokeWidth="2.2" strokeLinecap="round" />
-          </HumanBase>
-          {/* Open book bottom-right */}
-          <path d="M60 80 L76 76 L92 80 L92 98 L76 94 L60 98 Z" fill="#FEF3C7" stroke={INK} strokeWidth="2.3" strokeLinejoin="round" />
-          <line x1="76" y1="76" x2="76" y2="94" stroke={INK} strokeWidth="2.2" />
+          <ellipse cx="50" cy="48" rx="45" ry="47" fill="#F2E7D5" opacity="0.22" />
+          {/* Impeccable dark formal suit jacket */}
+          <path d="M4 104 C7 80 23 72 50 72 C77 72 93 80 96 104 Z" fill="#232528" stroke={INK} strokeWidth={SW} />
+          {/* Sharp suit lapels */}
+          <path d="M22 76 L37 104 L18 104 C16 90 17 81 22 76 Z" fill="#32353A" stroke={INK} strokeWidth="1.7" />
+          <path d="M78 76 L63 104 L82 104 C84 90 83 81 78 76 Z" fill="#1C1E20" stroke={INK} strokeWidth="1.7" />
+          {/* Bright crisp white dress shirt & collar */}
+          <polygon points="33,73 50,104 67,73 59,68 41,68" fill="#F9F6F0" stroke={INK} strokeWidth="1.9" strokeLinejoin="round" />
+          {/* Dark textured silk necktie */}
+          <polygon points="46.5,79 53.5,79 56.5,104 43.5,104" fill="#3D312B" stroke={INK} strokeWidth="1.8" strokeLinejoin="round" />
+          <polygon points="44.5,75 55.5,75 53.5,83 46.5,83" fill="#2D231E" stroke={INK} strokeWidth="1.7" strokeLinejoin="round" />
+          {/* Subtle tie dots */}
+          <circle cx="48" cy="89" r="0.9" fill="#7A6558" opacity="0.7" />
+          <circle cx="52" cy="92" r="0.9" fill="#7A6558" opacity="0.7" />
+          <circle cx="47.5" cy="97" r="0.9" fill="#7A6558" opacity="0.7" />
+          <circle cx="52.5" cy="100" r="0.9" fill="#7A6558" opacity="0.7" />
+          {/* Strong neck */}
+          <path d="M38 61 L38 74 C44 79 56 79 62 74 L62 61 Z" fill="#E3C4A4" stroke={INK} strokeWidth="2" />
+          <ellipse cx="49" cy="67" rx="11" ry="5" fill="#C29C79" opacity="0.5" />
+          {/* Prominent left ear (viewer's left) matching photo */}
+          <path d="M27 42 C20 40 19 49 23 55 C26 59 30 57 30 53" fill="#DFBE9E" stroke={INK} strokeWidth="2" />
+          <path d="M25 46 C22 47 23 52 26 52" fill="none" stroke="#B08966" strokeWidth="1.4" strokeLinecap="round" />
+          {/* Thick smooth dark hair mass hugging the sides */}
+          <path
+            d="M25 42 C22 28 24 17 34 11 C43 7 60 7 68 14 C75 21 76 31 74 42 L68 42 L68 25 L32 25 L29 42 Z"
+            fill="#1D1916"
+            stroke={INK}
+            strokeWidth="2.3"
+            strokeLinejoin="round"
+          />
+          {/* Broad handsome square-oval face, clean-shaven, commanding presence */}
+          <path
+            d="M28 36 C28 22 36 18 50 18 C64 18 72 23 72 37 C72 52 67 66 52 69 C36 69 28 55 28 36 Z"
+            fill="#F1D5B8"
+            stroke={INK}
+            strokeWidth={SW}
+          />
+          {/* Subtle jawline & cheek shading */}
+          <path d="M61 28 C69 36 69 52 59 64 C56 67 52 68 48 68 C56 65 62 56 64 46 C65 39 64 33 61 28 Z" fill="#D5B08F" opacity="0.48" />
+          <ellipse cx="47" cy="28" rx="11" ry="5" fill="#FFF3E5" opacity="0.38" />
+          {/* Sleek slicked-back dark hairline with subtle side part & wavy edge */}
+          <path
+            d="M27 36 C27 25 32 21 40 20 C49 18 61 19 67 22 C70 25 71 31 71 36 C73 27 72 17 65 13 C57 8 42 8 33 13 C25 18 24 27 27 36 Z"
+            fill="#221D1A"
+            stroke={INK}
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+          />
+          {/* Smooth side-combed glossy hair highlights */}
+          <path d="M32 16 Q46 11 63 16" fill="none" stroke="#5A5048" strokeWidth="2.1" opacity="0.65" strokeLinecap="round" />
+          <path d="M36 20 Q50 16 64 20" fill="none" stroke="#5A5048" strokeWidth="1.4" opacity="0.5" strokeLinecap="round" />
+          {/* Thick straight dark neat eyebrows close to eyes */}
+          <path d="M34 39.2 Q40.5 36.8 46.5 38.8" fill="none" stroke="#1F1A17" strokeWidth="2.9" strokeLinecap="round" />
+          <path d="M55.5 38.8 Q61.5 36.8 68 39" fill="none" stroke="#1F1A17" strokeWidth="2.9" strokeLinecap="round" />
+          {/* Crisp direct confident dark eyes */}
+          <path d="M35 41.8 Q41 39.8 46.2 41.8" fill="none" stroke="#9C785B" strokeWidth="1.1" opacity="0.7" />
+          <path d="M55.5 41.8 Q61.5 39.8 67 41.8" fill="none" stroke="#9C785B" strokeWidth="1.1" opacity="0.7" />
+          <ellipse cx="40.8" cy="43.8" rx="4.6" ry="2.8" fill="#FCF7F0" stroke={INK} strokeWidth="1.5" />
+          <ellipse cx="61.2" cy="43.8" rx="4.6" ry="2.8" fill="#FCF7F0" stroke={INK} strokeWidth="1.5" />
+          <circle cx="40.8" cy="43.8" r="2.3" fill="#1F1814" />
+          <circle cx="61.2" cy="43.8" r="2.3" fill="#1F1814" />
+          <circle cx="40" cy="43" r="0.85" fill="#FFFFFF" />
+          <circle cx="60.4" cy="43" r="0.85" fill="#FFFFFF" />
+          {/* Broad sculpted straight nose */}
+          <path d="M51 42 L53.5 51.5 Q50.5 54.5 46.5 52.8" fill="#DFBC9A" opacity="0.55" />
+          <path d="M51.5 41.5 L53.8 51.8 Q50.5 54.8 46.5 52.5" fill="none" stroke="#9F7756" strokeWidth="1.7" strokeLinecap="round" />
+          <circle cx="48.2" cy="52.6" r="1.2" fill="#724F38" opacity="0.8" />
+          <circle cx="52.9" cy="52.5" r="1.2" fill="#724F38" opacity="0.8" />
+          {/* Firm wide composed mouth (clean-shaven) */}
+          <path d="M41.5 59.8 Q51 60.6 60.5 59.5" fill="none" stroke="#664436" strokeWidth="2.1" strokeLinecap="round" />
+          <path d="M46 63.5 Q51 64.5 56 63.5" fill="none" stroke="#C49C7B" strokeWidth="1.3" opacity="0.6" strokeLinecap="round" />
         </g>
       );
 
-    case 'chess_blitz_champ':
+    case 'gp_alekhine':
+      // Александр Алехин (1892–1946): угловатое волевое лицо 3/4 вправо, светлые редеющие волосы зачёсаны назад/набок, низкие брови, острый пронзительный взгляд
       return (
         <g>
-          {/* Lightning bolt */}
-          <polygon points="18,12 28,12 22,28 31,28 14,50 19,32 10,32" fill="#FDE047" stroke={INK} strokeWidth="2.1" strokeLinejoin="round" />
-          <HumanBase skin="#F7D2BA" shirt="#365314" shirtAccent="#BEF264">
-            {/* Dynamic ponytail */}
-            <path d="M66 26 C80 20 88 32 82 48 C76 44 72 38 66 36 Z" fill="#7C2D12" stroke={INK} strokeWidth="2.3" strokeLinejoin="round" />
-            <path d="M28 40 C28 19 42 15 54 16 C66 17 72 26 72 40 C65 31 55 29 45 31 C36 33 31 36 28 40 Z" fill="#7C2D12" stroke={INK} strokeWidth="2.3" />
-            <Eyes lx={42} rx={58} y={45} r={3.1} mood="focused" />
-            <path d="M44 56 Q50 61 57 55" fill="none" stroke={INK} strokeWidth="2.4" strokeLinecap="round" />
-          </HumanBase>
-          {/* Mini gold crown */}
-          <path d="M36 20 L38 8 L45 15 L50 5 L55 15 L62 8 L64 20 Z" fill="#FACC15" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
-          {/* Big golden stopwatch bottom-right */}
-          <circle cx="75" cy="79" r="14" fill="#FACC15" stroke={INK} strokeWidth={SW} />
-          <circle cx="75" cy="79" r="10" fill="#FFFFFF" stroke={INK} strokeWidth="1.8" />
-          <rect x="71" y="61" width="8" height="4" rx="1.5" fill="#FACC15" stroke={INK} strokeWidth="1.8" />
-          <path d="M75 79 L75 72 M75 79 L81 81" stroke="#DC2626" strokeWidth="2.4" strokeLinecap="round" />
+          <ellipse cx="50" cy="48" rx="45" ry="47" fill="#ECE0CE" opacity="0.2" />
+          {/* Sharp dark wool jacket */}
+          <path d="M4 104 C6 80 22 71 50 71 C78 71 94 80 96 104 Z" fill="#1F1C1A" stroke={INK} strokeWidth={SW} />
+          <path d="M22 76 L37 104 L18 104 C17 90 18 82 22 76 Z" fill="#302B27" stroke={INK} strokeWidth="1.6" />
+          <path d="M78 76 L63 104 L82 104 C83 90 82 82 78 76 Z" fill="#181513" stroke={INK} strokeWidth="1.6" />
+          {/* Tiny white pocket square peeking bottom-right */}
+          <polygon points="73,96 79,92 84,96 79,99" fill="#F4EDE2" stroke={INK} strokeWidth="1.2" />
+          {/* Stiff high white standing wing collar */}
+          <polygon points="36,70 43,62 56,74 64,63 68,72 52,96 42,96" fill="#F8F3EA" stroke={INK} strokeWidth="1.9" strokeLinejoin="round" />
+          {/* Narrow patterned silk dark tie */}
+          <polygon points="48,73 55,73 58,104 46,104" fill="#3D3129" stroke={INK} strokeWidth="1.7" strokeLinejoin="round" />
+          <polygon points="46,71 56,71 54.5,77 48,77" fill="#2A211B" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+          {/* Strong slender neck with shadow */}
+          <path d="M39 59 L40 72 C46 77 56 77 61 72 L61 59 Z" fill="#E3C7AC" stroke={INK} strokeWidth="2" />
+          <ellipse cx="47" cy="64" rx="10" ry="5" fill="#BE9877" opacity="0.58" />
+          {/* Both relatively small neat ears */}
+          <path d="M29 41 C23 39 23 48 27 52 C29 54 32 52 32 49" fill="#E0C1A3" stroke={INK} strokeWidth="1.9" />
+          <path d="M70 42 C75 40 76 47 72 51 C70 53 68 52 68 49" fill="#D5B496" stroke={INK} strokeWidth="1.9" />
+          {/* Angular strong-jawed face turned 3/4 RIGHT */}
+          <path
+            d="M30 37 C30 22 39 17 52 17 C65 17 72 24 72 39 C71 52 65 65 54 67 C42 68 33 61 31 49 C30 45 30 41 30 37 Z"
+            fill="#F3D9C0"
+            stroke={INK}
+            strokeWidth={SW}
+          />
+          {/* Dramatic chiaroscuro cheek & jaw shadow on viewer's left */}
+          <path d="M32 39 C31 51 37 63 48 66 C40 62 36 53 36 42 C36 33 37 26 40 22 C35 26 32 32 32 39 Z" fill="#CFA988" opacity="0.52" />
+          {/* High receding forehead shine */}
+          <ellipse cx="56" cy="25" rx="10" ry="6" fill="#FFF7EC" opacity="0.48" />
+          {/* Light sandy-blond thinning hair swept smoothly back/side with high side part */}
+          <path
+            d="M28 38 C26 24 31 15 41 12 C51 9 63 11 70 19 C73 24 73 30 72 35 C70 28 67 22 61 19 C53 16 42 18 35 24 C32 27 30 32 28 38 Z"
+            fill="#A68255"
+            stroke={INK}
+            strokeWidth="2.1"
+            strokeLinejoin="round"
+          />
+          {/* Sleek combed-over flat strands */}
+          <path d="M33 21 Q47 13 62 17" fill="none" stroke="#D1B284" strokeWidth="1.9" opacity="0.72" strokeLinecap="round" />
+          <path d="M37 16 Q50 11 64 16" fill="none" stroke="#C4A273" strokeWidth="1.4" opacity="0.6" strokeLinecap="round" />
+          {/* Horizontal intense low-set eyebrows ("острый пронзительный взгляд") */}
+          <path d="M36.5 39.2 L48.5 38.6" fill="none" stroke="#5A442C" strokeWidth="2.7" strokeLinecap="round" />
+          <path d="M56.5 38.6 L68.5 39.2" fill="none" stroke="#5A442C" strokeWidth="2.6" strokeLinecap="round" />
+          {/* Soft shadowed eye sockets beneath heavy brow */}
+          <ellipse cx="43.5" cy="41.8" rx="6" ry="3.2" fill="#C49C79" opacity="0.35" />
+          <ellipse cx="62" cy="41.8" rx="5.5" ry="3.2" fill="#C49C79" opacity="0.35" />
+          {/* Piercing narrowed pale eyes locked forward */}
+          <ellipse cx="43.5" cy="42.5" rx="4.3" ry="2.2" fill="#FAF5ED" stroke={INK} strokeWidth="1.4" />
+          <ellipse cx="62" cy="42.5" rx="4.1" ry="2.2" fill="#FAF5ED" stroke={INK} strokeWidth="1.4" />
+          <circle cx="44.2" cy="42.5" r="1.9" fill="#3B4D59" />
+          <circle cx="62.7" cy="42.5" r="1.9" fill="#3B4D59" />
+          <circle cx="44.2" cy="42.5" r="0.95" fill="#181513" />
+          <circle cx="62.7" cy="42.5" r="0.95" fill="#181513" />
+          <circle cx="43.5" cy="41.9" r="0.65" fill="#FFFFFF" />
+          <circle cx="62" cy="41.9" r="0.65" fill="#FFFFFF" />
+          {/* Sharp straight nose angled slightly right */}
+          <path d="M53.5 41 L56.5 51.5 Q53 54 48.5 52.2" fill="#DFBB99" opacity="0.58" />
+          <path d="M54 40.5 L57 51.2 Q53.5 54 48.5 52" fill="none" stroke="#9F7756" strokeWidth="1.6" strokeLinecap="round" />
+          <circle cx="50.4" cy="52.1" r="1.2" fill="#704E37" opacity="0.82" />
+          <circle cx="55.3" cy="51.9" r="1.1" fill="#704E37" opacity="0.82" />
+          {/* Determined firm closed mouth + subtle chin dimple */}
+          <path d="M44.5 58.6 Q52.5 57.8 60.5 58.8" fill="none" stroke="#614031" strokeWidth="2.1" strokeLinecap="round" />
+          <path d="M49 62.6 Q52.8 63.5 56.5 62.4" fill="none" stroke="#C09775" strokeWidth="1.3" opacity="0.65" strokeLinecap="round" />
+        </g>
+      );
+
+    case 'gp_tal':
+      // Михаил Таль (1936–1992): лысая макушка и высокий лоб с залысинами, кудрявые тёмные волосы по бокам, густые брови, пронзительный взгляд, крупный нос, рука у подбородка (без сигареты)
+      return (
+        <g>
+          <ellipse cx="50" cy="48" rx="45" ry="47" fill="#E9DAC7" opacity="0.2" />
+          {/* Dark striped Soviet blazer */}
+          <path d="M3 104 C6 79 20 70 49 70 C79 70 94 79 97 104 Z" fill="#2A2623" stroke={INK} strokeWidth={SW} />
+          {/* Subtle vertical pinstripes */}
+          <path d="M16 79 L14 104 M23 76 L21 104 M78 76 L80 104 M85 79 L87 104" stroke="#423C36" strokeWidth="1.1" opacity="0.6" />
+          {/* Open-collar light gray-beige dress shirt (no tie!) */}
+          <polygon points="34,68 49,104 64,68 57,63 41,63" fill="#B6ADA0" stroke={INK} strokeWidth="1.8" strokeLinejoin="round" />
+          <polygon points="35,68 43,62 46,78 39,79" fill="#CFC6B8" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+          <polygon points="63,68 55,62 52,78 59,79" fill="#C4BBB0" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+          <line x1="49" y1="76" x2="49" y2="104" stroke="#857D72" strokeWidth="1.5" />
+          <circle cx="49" cy="83" r="1.4" fill="#6B6359" />
+          <circle cx="49" cy="94" r="1.4" fill="#6B6359" />
+          {/* Dark blazer lapels */}
+          <path d="M27 72 L40 104 L28 104 L22 83 Z" fill="#3B3530" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+          <path d="M72 72 L58 104 L70 104 L76 83 Z" fill="#211D1A" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+          {/* Messy wavy dark-brown side hair behind head/ears (iconic bald top + fluffy curly sides!) */}
+          <path
+            d="M27 32 C20 35 16 44 19 52 C17 57 20 63 26 65 L32 61 L30 37 Z"
+            fill="#322822"
+            stroke={INK}
+            strokeWidth="2.1"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M72 32 C79 36 82 46 79 54 C81 59 77 64 71 65 L66 60 L69 37 Z"
+            fill="#2B221D"
+            stroke={INK}
+            strokeWidth="2.1"
+            strokeLinejoin="round"
+          />
+          {/* Stray curly strands along ears */}
+          <path d="M22 39 Q18 45 21 51 M21 53 Q19 59 24 61" fill="none" stroke="#5D4D42" strokeWidth="1.5" strokeLinecap="round" opacity="0.7" />
+          <path d="M77 39 Q81 45 78 51 M78 53 Q80 59 74 61" fill="none" stroke="#5D4D42" strokeWidth="1.5" strokeLinecap="round" opacity="0.7" />
+          {/* Neck */}
+          <path d="M39 59 L40 70 C46 74 56 74 61 70 L61 59 Z" fill="#DFC0A3" stroke={INK} strokeWidth="2" />
+          {/* Left ear visible peeking from curls */}
+          <path d="M28 45 C23 44 23 51 27 55 C29 57 31 55 31 52" fill="#E0C0A2" stroke={INK} strokeWidth="1.8" />
+          {/* Expressive broad-browed face with HIGH BALD DOME & deep temples */}
+          <path
+            d="M30 37 C30 19 37 12 50 12 C63 12 70 20 70 38 C70 53 63 66 50 67 C37 66 30 53 30 37 Z"
+            fill="#ECD0B5"
+            stroke={INK}
+            strokeWidth={SW}
+          />
+          {/* Shiny bald crown highlight */}
+          <ellipse cx="47" cy="20" rx="12" ry="6.5" fill="#FFF4E6" opacity="0.56" />
+          {/* Subtle forehead wrinkle lines */}
+          <path d="M38 27 Q50 24.5 62 27.5" fill="none" stroke="#C6A080" strokeWidth="1.2" opacity="0.55" strokeLinecap="round" />
+          <path d="M40 31 Q50 29 60 31.2" fill="none" stroke="#C6A080" strokeWidth="1.1" opacity="0.45" strokeLinecap="round" />
+          {/* Soft cheek shading */}
+          <path d="M32 45 C31 54 37 63 45 66 C39 62 36 55 35 46 Z" fill="#CFA988" opacity="0.4" />
+          {/* Wispy graying-dark stray hairs framing the bald crown */}
+          <path d="M33 21 Q30 28 31 35" fill="none" stroke="#362B25" strokeWidth="2.1" strokeLinecap="round" />
+          <path d="M62 17 Q68 23 69 34" fill="none" stroke="#362B25" strokeWidth="2.1" strokeLinecap="round" />
+          <path d="M65 23 Q70 27 72 34" fill="none" stroke="#6E6359" strokeWidth="1.5" strokeLinecap="round" opacity="0.7" />
+          {/* Small dark sideburn peeking on viewer's left */}
+          <path d="M30 43 L32 49" stroke="#332822" strokeWidth="2.4" strokeLinecap="round" />
+          {/* ICONIC thick bushy dark expressive eyebrows */}
+          <path d="M35 37.5 Q40.5 33 46.5 37.8" fill="none" stroke="#1E1713" strokeWidth="3.3" strokeLinecap="round" />
+          <path d="M53.5 37.8 Q59.5 33.5 66.5 37.2" fill="none" stroke="#1E1713" strokeWidth="3.2" strokeLinecap="round" />
+          {/* Deep-set piercing magnetic dark eyes with subtle under-eye shadow */}
+          <ellipse cx="41.5" cy="43.5" rx="5.2" ry="3.2" fill="#C9A283" opacity="0.32" />
+          <ellipse cx="59.5" cy="43.5" rx="5.2" ry="3.2" fill="#C9A283" opacity="0.32" />
+          <ellipse cx="41.5" cy="42.5" rx="4.2" ry="2.7" fill="#FAF4EA" stroke={INK} strokeWidth="1.5" />
+          <ellipse cx="59.2" cy="42.5" rx="4.2" ry="2.7" fill="#FAF4EA" stroke={INK} strokeWidth="1.5" />
+          <circle cx="41.8" cy="42.5" r="2.2" fill="#1D1612" />
+          <circle cx="59.5" cy="42.5" r="2.2" fill="#1D1612" />
+          <circle cx="41" cy="41.7" r="0.8" fill="#FFFFFF" />
+          <circle cx="58.7" cy="41.7" r="0.8" fill="#FFFFFF" />
+          {/* Prominent large sculpted nose */}
+          <path d="M49 41 C46.5 46.5 47 51.5 50.5 53.2 C54.5 54.8 57.5 51.5 56 48.2 L53.5 41.5" fill="#E3C1A1" opacity="0.72" />
+          <path d="M49.5 41.2 L47.5 51 Q51 55.2 56.2 51.5" fill="none" stroke="#9A7252" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="49.8" cy="52" r="1.25" fill="#6F4C35" opacity="0.8" />
+          <circle cx="54.2" cy="51.9" r="1.15" fill="#6F4C35" opacity="0.7" />
+          {/* Subtle mouth corner peeking above raised hand */}
+          <path d="M45 58.2 Q50 57.6 54 58.5" fill="none" stroke="#614031" strokeWidth="1.8" strokeLinecap="round" />
+          {/* Iconic thoughtful LEFT HAND resting near chin/jaw (NO cigarette!) */}
+          {/* White shirt cuff emerging from dark blazer sleeve */}
+          <path d="M77 95 L88 86 L96 96 L83 104 Z" fill="#EFE8DC" stroke={INK} strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M84 96 L97 96 L97 104 L81 104 Z" fill="#2A2623" stroke={INK} strokeWidth="1.8" strokeLinejoin="round" />
+          {/* Hand palm & wrist curving up toward chin */}
+          <path
+            d="M81 84 C77 77 72 72 64 70 L53 69 C50 69 49 66 51 64 L61 62 L51 61 C48 61 48 57 51 56 L66 56 C71 56 75 61 78 68 L84 79 Z"
+            fill="#EED2B6"
+            stroke={INK}
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          {/* Finger lines & small wedding ring on ring finger */}
+          <path d="M62 62 L54 64 M64 66 L57 68" stroke="#BC9372" strokeWidth="1.3" strokeLinecap="round" />
+          <ellipse cx="64.2" cy="60.4" rx="1.6" ry="2.2" transform="rotate(-14 64.2 60.4)" fill="none" stroke="#D4AF37" strokeWidth="1.6" />
+        </g>
+      );
+
+    case 'gp_bob_fisher':
+      // Бобби Фишер — плоский взрослый стиль: естественные пропорции, без толстой обводки, тёмно-зелёный фон
+      return (
+        <g>
+          {/* Solid dark-green background */}
+          <rect x="0" y="0" width="100" height="100" fill="#26402B" />
+
+          {/* Dark 1970s suit shoulders & jacket */}
+          <path d="M2 104 C5 81 20 73 48 73 C77 73 94 81 98 104 Z" fill="#24272B" />
+          <path d="M62 74 C79 77 93 84 98 104 L68 104 C66 91 63 81 58 74 Z" fill="#1B1E21" />
+          {/* Crisp wide-pointed 1970s white dress shirt */}
+          <polygon points="34,74 49,104 65,74 58,68 41,68" fill="#F2F1EC" />
+          {/* Subtle shirt inner shadow */}
+          <polygon points="49,80 62,74 54,104 49,104" fill="#E1DFD8" />
+          {/* Wide pointed collar wings */}
+          <polygon points="35,71 42,66 47,79 34,88" fill="#FAF9F5" />
+          <polygon points="64,71 57,66 53,79 65,88" fill="#EDEBE5" />
+          {/* Retro geometric diamond-patterned 1970s tie */}
+          <polygon points="46,79 54,79 58.5,104 43.5,104" fill="#6F7478" />
+          <polygon points="44.5,73.5 55.5,73.5 53.5,81 46.5,81" fill="#5D6266" />
+          <polygon points="45,73.5 50,76.5 46.5,81" fill="#464A4E" />
+          {/* Geometric square/diamond retro tie pattern */}
+          <polygon points="50,82 55.5,87 50,92 44.5,87" fill="#323539" />
+          <polygon points="45.5,91 50,95.5 45.5,100 43.5,97" fill="#464A4E" />
+          <polygon points="54.5,92 58,96.5 54,102 49.5,97" fill="#2A2D31" />
+          <polygon points="50,85 52.8,87.5 50,90 47.2,87.5" fill="#9AA0A6" opacity="0.55" />
+          {/* Suit lapels */}
+          <path d="M23 76 L37 104 L25 104 L18 85 Z" fill="#2E3237" />
+          <path d="M77 76 L63 104 L74 104 L82 85 Z" fill="#181A1D" />
+
+          {/* Natural adult neck with soft 2-tone chin shadow */}
+          <path d="M40.5 57 L40.5 72 C44.5 75.5 54.5 75.5 58.5 72 L58.5 57 Z" fill="#E3BC9E" />
+          <path d="M40.5 57 C45 64 53 66 58.5 60 L58.5 68 C51 70 44 68 40.5 63 Z" fill="#C99C7C" />
+
+          {/* Ears (viewer's left ear clearly visible from slight turn) */}
+          <path d="M32 39 C26.5 38 26 47 30 51.5 C31.8 53.5 34.5 52 34.5 49" fill="#DEB393" />
+          <path d="M29.8 42.5 C28 43.5 28.5 48.5 31 49" fill="#BC8D6E" opacity="0.6" />
+          <path d="M68 40 C72.5 39 73 46 69.5 49.5" fill="#D4A685" />
+
+          {/* Full 1970s chestnut-brown hair behind temples/ears */}
+          <path d="M28 41 C26 24 33 13 50 12 C66 12 75 22 72 41 L67 42 L67 24 L33 24 L32 42 Z" fill="#4D3A2D" />
+
+          {/* Slim longer oval-diamond adult face (slight 3/4 turn right) */}
+          <path d="M32.5 35 C32.5 22 40 18 52 18 C64 18 69 25 69 38 C69 49 65.5 58.5 58 63.5 C53 66.8 46.5 66 41.5 61.5 C35 55.5 32.5 45.5 32.5 35 Z" fill="#F2CEB2" />
+          {/* Soft 2-tone facial shading (left jaw/cheek shadow & forehead highlight) */}
+          <path d="M34 36 C33 49 38 59 47 64.5 C40 60 36.5 50 37 39 C37.3 32 38 26 41 22 C36 26 34 31 34 36 Z" fill="#DDB08E" opacity="0.62" />
+          <ellipse cx="56" cy="26" rx="9" ry="5" fill="#FADEC7" opacity="0.5" />
+          {/* Soft smile cheek contour */}
+          <path d="M45 48 C43.5 51.5 42.8 54 43 56" fill="none" stroke="#CFA182" strokeWidth="1.2" strokeLinecap="round" opacity="0.6" />
+          <path d="M62.5 47 C64.2 50 64.6 52.5 64 54.5" fill="none" stroke="#CFA182" strokeWidth="1.2" strokeLinecap="round" opacity="0.6" />
+
+          {/* 1970s side-parted swept chestnut hair */}
+          <path d="M29 36 C28 24 35 13 51 12 C64 11.5 73 19 72 34 C69 27 65 22 57 22 C48 22 40 25 34 29 C32 31 30.5 33.5 29 36 Z" fill="#5E4636" />
+          <path d="M34 21 C45 14 58 14 67 21 C59 17 48 18 39 23 Z" fill="#7D614D" opacity="0.7" />
+          <path d="M30 29 C31 23 36 18 43 16 C37 21 34 26 32 33 Z" fill="#413025" opacity="0.65" />
+
+          {/* Natural light-brown eyebrows */}
+          <path d="M40.5 36.2 Q45.5 34.4 50.2 35.8" fill="none" stroke="#6E523F" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M57 35.5 Q61.5 34 65.8 35.6" fill="none" stroke="#6E523F" strokeWidth="1.8" strokeLinecap="round" />
+          {/* Soft brow-socket shadow */}
+          <ellipse cx="45.5" cy="38.2" rx="4.5" ry="2.2" fill="#CFA180" opacity="0.35" />
+          <ellipse cx="61.2" cy="38" rx="4.2" ry="2.2" fill="#CFA180" opacity="0.35" />
+          {/* Small realistic deep-set eyes */}
+          <path d="M41.8 39 Q45.5 36.8 49.5 39" fill="none" stroke="#8C644B" strokeWidth="0.95" strokeLinecap="round" opacity="0.8" />
+          <path d="M57.5 38.7 Q61 36.8 64.5 38.7" fill="none" stroke="#8C644B" strokeWidth="0.95" strokeLinecap="round" opacity="0.8" />
+          <ellipse cx="45.6" cy="39.4" rx="3" ry="1.6" fill="#FBF8F3" />
+          <ellipse cx="61.1" cy="39.1" rx="2.8" ry="1.5" fill="#FBF8F3" />
+          <circle cx="46" cy="39.4" r="1.2" fill="#3B4954" />
+          <circle cx="61.4" cy="39.1" r="1.15" fill="#3B4954" />
+          <circle cx="46" cy="39.4" r="0.6" fill="#181A1D" />
+          <circle cx="61.4" cy="39.1" r="0.58" fill="#181A1D" />
+          <circle cx="45.6" cy="38.9" r="0.4" fill="#FFFFFF" />
+          <circle cx="61" cy="38.6" r="0.4" fill="#FFFFFF" />
+
+          {/* Long sculpted straight nose with soft shadow */}
+          <path d="M54 38 L57.5 47.2 Q54.5 49.6 50.8 47.8" fill="#E1B595" />
+          <path d="M54.8 38.2 L56.8 46.2" fill="none" stroke="#F8DFC9" strokeWidth="1.2" strokeLinecap="round" opacity="0.65" />
+          <path d="M51.2 47.5 Q54.5 49.5 57.5 47.4" fill="none" stroke="#B68768" strokeWidth="1.1" strokeLinecap="round" />
+
+          {/* Warm wide open smile showing teeth */}
+          <path d="M46 53.5 Q54.5 53 62.5 52.3 C61.2 57.5 56.5 59.5 52.2 59.3 C48 59.1 46.5 56.5 46 53.5 Z" fill="#C47D6E" />
+          <path d="M47.4 53.9 Q54.5 53.5 61.3 52.9 C60.5 55.4 57.8 56.4 54.2 56.4 C50.5 56.4 48.2 55.4 47.4 53.9 Z" fill="#FAF8F4" />
+          <path d="M48 58.2 Q54 60.8 60.5 57.3" fill="none" stroke="#B87464" strokeWidth="0.9" opacity="0.65" />
+          {/* Subtle chin & beauty-mark mole */}
+          <path d="M50 61.8 Q53.5 62.6 56.5 61.6" fill="none" stroke="#CE9F7F" strokeWidth="1.1" strokeLinecap="round" opacity="0.65" />
+          <circle cx="44.2" cy="54.2" r="0.65" fill="#7D5841" opacity="0.7" />
+        </g>
+      );
+
+    case 'gp_endgame_mage':
+      // Магнус Карлсен — плоский взрослый стиль: естественные пропорции, без толстой обводки, тёмно-зелёный фон
+      return (
+        <g>
+          {/* Solid dark-green background */}
+          <rect x="0" y="0" width="100" height="100" fill="#26402B" />
+
+          {/* Clean modern white collared jacket / shirt shoulders */}
+          <path d="M2 104 C6 82 22 72 50 72 C78 72 94 82 98 104 Z" fill="#ECEEF2" />
+          <path d="M2 104 C6 82 22 72 41 72 L36 104 Z" fill="#DCE1E8" />
+          {/* Subtle collar & shoulder seam */}
+          <polygon points="39,71 50,86 64,71 58,66 43,66" fill="#F8F9FB" />
+          <path d="M41 74 L51 94 L62 73" fill="none" stroke="#CBD2DC" strokeWidth="1.4" strokeLinejoin="round" />
+          <polygon points="48,79 54,75 56,82 49,87" fill="#C9A8A8" opacity="0.35" />
+          {/* Subtle dark navy/blue trim on shoulder */}
+          <path d="M68 78 L88 94 L94 104 L78 104 L65 86 Z" fill="#E1E6EE" />
+          <rect x="78" y="88" width="10" height="2" rx="1" transform="rotate(24 78 88)" fill="#1E3A8A" opacity="0.55" />
+
+          {/* Solid adult neck with soft shadow */}
+          <path d="M42 57 L42 74 C47 78 58 77 63 72 L63 57 Z" fill="#E2B99D" />
+          <path d="M42 58 C46 65 55 67 63 60 L63 69 C55 72 47 71 42 66 Z" fill="#C89B7E" opacity="0.85" />
+
+          {/* Clearly visible ear (viewer's right) */}
+          <path d="M67.5 39 C73.5 37 74.5 47 69.5 52 C67.2 54 64.5 52.5 64.5 49" fill="#E2B698" />
+          <path d="M69 42 C71.8 42.5 71.2 48.5 68 49" fill="#BD8E70" opacity="0.6" />
+
+          {/* Shorter tapered side hair behind head */}
+          <path d="M30 38 C28 24 35 14 52 13 C66 13 73 21 71 39 L65 40 L63 24 L35 24 Z" fill="#4E3F34" />
+
+          {/* Broad sturdy Scandinavian jaw & rounded-square face (slight 3/4 turn left) */}
+          <path d="M30.5 35 C30.5 22 38 18 50 18 C62 18 68.5 25 68.5 39 C68.5 52 63.5 63.5 50 66 C36.5 66.5 30.5 53 30.5 35 Z" fill="#F2D0B7" />
+          {/* Soft 2-tone cheek & temple shading */}
+          <path d="M58 28 C66 35 66.5 50 57 62 C61.5 55 62.5 43 60.5 33 Z" fill="#DCB295" opacity="0.58" />
+          <ellipse cx="42" cy="28" rx="8.5" ry="4.5" fill="#FCE5D4" opacity="0.5" />
+          <ellipse cx="38" cy="46.5" rx="4.5" ry="2.6" fill="#E29E8B" opacity="0.22" />
+          <ellipse cx="56" cy="47.5" rx="4.8" ry="2.8" fill="#E29E8B" opacity="0.2" />
+
+          {/* Light trimmed stubble beard & mustache (soft muted 2-tone flat shading) */}
+          <path d="M31.2 48.5 C31.5 59 38.5 66.2 49.8 66.2 C60 66.2 66.8 59 67.6 47.5 C64.2 53.2 60 58 51.5 59 C41.5 60 35 55 31.2 48.5 Z" fill="#7D695B" opacity="0.45" />
+          <path d="M33.5 56 C37 62.5 43 65.8 50 65.8 C57 65.8 62.5 62 65.2 54.5 C60.5 59.5 55.2 62 49.5 62 C43 62 37.8 59.5 33.5 56 Z" fill="#59473A" opacity="0.58" />
+          {/* Soft stubble mustache */}
+          <path d="M36 52.8 Q43.5 49.5 51.5 52.8 Q47 54 43.5 53.6 Q40 54 36 52.8 Z" fill="#5E4B3E" opacity="0.62" />
+
+          {/* Iconic thick textured tousled quiff hair swept up & left */}
+          <path d="M29 33 C25 27 25 20 30 16 C31 11 39 7 49 9 C56 9 64 12 69 19 C72 24 72 32 70 39 C67 34 64 28 58 25 C50 22 41 22 35 25 C32 27 30.5 30 29 33 Z" fill="#5A483B" />
+          <path d="M29 19 C35 12 45 10 56 14 C48 14 39 16 32 22 Z" fill="#8A7463" opacity="0.68" />
+          <path d="M34 22 C41 16 51 15 61 19 C53 19 44 20 36 25 Z" fill="#735E4E" opacity="0.6" />
+          <path d="M62 21 C67 25 69 31 69 38 C66 34 64 29 61 25 Z" fill="#42342A" opacity="0.7" />
+
+          {/* Strong straight medium-brown eyebrows */}
+          <path d="M31.5 37.2 Q36.2 35.8 40.8 37" fill="none" stroke="#5A473A" strokeWidth="2.1" strokeLinecap="round" />
+          <path d="M47 36.8 Q52.5 35.2 57.5 36.8" fill="none" stroke="#5A473A" strokeWidth="2.1" strokeLinecap="round" />
+          {/* Soft eyelid shadow */}
+          <ellipse cx="36.2" cy="39.4" rx="4.2" ry="2.2" fill="#CFA182" opacity="0.38" />
+          <ellipse cx="52" cy="39.2" rx="4.5" ry="2.2" fill="#CFA182" opacity="0.38" />
+          {/* Small realistic calm eyes (gentle slightly downward gaze) */}
+          <ellipse cx="36.4" cy="40.1" rx="2.9" ry="1.4" fill="#FBF8F3" />
+          <ellipse cx="52" cy="39.9" rx="3.1" ry="1.45" fill="#FBF8F3" />
+          <circle cx="36.2" cy="40.3" r="1.2" fill="#3D4F5C" />
+          <circle cx="51.8" cy="40.1" r="1.25" fill="#3D4F5C" />
+          <circle cx="36.2" cy="40.3" r="0.6" fill="#181A1D" />
+          <circle cx="51.8" cy="40.1" r="0.62" fill="#181A1D" />
+          <path d="M33.2 39.1 Q36.5 37.9 39.6 39.2" fill="none" stroke="#855E47" strokeWidth="0.95" strokeLinecap="round" opacity="0.85" />
+          <path d="M48.6 38.9 Q52 37.6 55.6 39" fill="none" stroke="#855E47" strokeWidth="0.95" strokeLinecap="round" opacity="0.85" />
+
+          {/* Straight nose angled gently left */}
+          <path d="M42.2 39 L38.8 47.4 Q42.2 49.8 46.2 48" fill="#DFB293" />
+          <path d="M41.8 39.2 L39.8 46.6" fill="none" stroke="#FCE3CE" strokeWidth="1.2" strokeLinecap="round" opacity="0.65" />
+          <path d="M39.2 47.6 Q42.5 49.5 46 47.9" fill="none" stroke="#B68768" strokeWidth="1.1" strokeLinecap="round" />
+
+          {/* Relaxed slight half-smile showing hint of teeth */}
+          <path d="M38.5 54.4 Q44.2 54.8 49.8 53.6 C48.8 56.5 45.8 58 42.6 57.9 C40 57.8 38.8 56.2 38.5 54.4 Z" fill="#BF7C70" />
+          <path d="M39.6 54.7 Q44.2 55 48.6 54.1 C47.6 55.8 45.5 56.4 43.2 56.4 C41.2 56.4 40 55.7 39.6 54.7 Z" fill="#F8F6F2" />
+          <path d="M41.5 59.5 Q44.2 60.4 46.8 59.4" fill="none" stroke="#4D3D31" strokeWidth="1.1" strokeLinecap="round" opacity="0.55" />
+        </g>
+      );
+
+    case 'gp_blitz_ninja':
+      // Хикару Накамура — плоский взрослый стиль: естественные пропорции, без толстой обводки, тёмно-зелёный фон
+      return (
+        <g>
+          {/* Solid dark-green background */}
+          <rect x="0" y="0" width="100" height="100" fill="#26402B" />
+
+          {/* Signature royal-purple collared polo shirt */}
+          <path d="M2 104 C5 81 21 72 50 72 C79 72 95 81 98 104 Z" fill="#6D28D9" />
+          <path d="M62 73 C80 76 94 84 98 104 L68 104 C66 91 63 81 58 73 Z" fill="#5B21B6" />
+          <path d="M2 104 C5 82 20 73 39 72 L34 104 Z" fill="#7C3AED" opacity="0.55" />
+          {/* Polo shirt collar & buttoned placket */}
+          <polygon points="36,70 43,66 51,83 34,82" fill="#7C3AED" />
+          <polygon points="64,70 57,66 51,83 66,82" fill="#5B21B6" />
+          <polygon points="43,72 51,85 57,72 51,70" fill="#E8BE9E" />
+          <rect x="49.2" y="83" width="6.5" height="21" rx="1" fill="#5B21B6" />
+          <circle cx="52.4" cy="91" r="1.4" fill="#DDD6FE" />
+          <circle cx="52.4" cy="98.5" r="1.4" fill="#DDD6FE" />
+
+          {/* Solid adult neck with soft shadow */}
+          <path d="M40 57 L40 73 C45 77 56 77 61 73 L61 57 Z" fill="#DFB291" />
+          <path d="M40 58 C44 65 53 67 61 60 L61 69 C53 72 45 71 40 66 Z" fill="#C49270" opacity="0.82" />
+
+          {/* Neat ear clearly visible (viewer's left) */}
+          <path d="M31.5 39 C26 38 25.5 47 29.5 51.5 C31.5 53.5 34.5 52 34.5 48.5" fill="#DFB190" />
+          <path d="M29.4 42.5 C27.8 43.5 28.4 48.2 31 48.6" fill="#BC8B69" opacity="0.62" />
+
+          {/* Dense jet-black hair volume around head */}
+          <path d="M28.5 38 C26 24 33 13 50 12 C67 12 74 22 72 40 L67 40 L66 25 L33 25 L31 39 Z" fill="#18181B" />
+
+          {/* Broad rounded-square face (slight 3/4 turn right) */}
+          <path d="M31.5 35 C31.5 22 39 18 52 18 C64.5 18 69.5 25 69.5 39 C69.5 53 64 64 52 65.5 C39 65.5 31.5 53 31.5 35 Z" fill="#F0C6A4" />
+          {/* Soft 2-tone cheek & temple shading */}
+          <path d="M33.5 37 C32.5 49 38 60 47.5 64.5 C40 60 36.5 50 37 39 C37.3 32 38 26 41 22 C36 26 33.5 31 33.5 37 Z" fill="#D8A784" opacity="0.56" />
+          <ellipse cx="56" cy="27" rx="9" ry="4.8" fill="#F9DAC0" opacity="0.45" />
+
+          {/* Full neat short dark beard & mustache framing jaw cleanly */}
+          <path d="M32 48 C32.2 59.5 39.5 66 51.8 66 C63 66 69 59 69.2 47 C66.2 53.5 62.5 58.2 53.5 59.2 C43 60.2 35.8 55 32 48 Z" fill="#27272A" opacity="0.88" />
+          <path d="M34.5 55.5 C38 62.2 44.5 65.6 52 65.6 C59.2 65.6 64.5 61.5 67.2 54.2 C62.5 59.5 57.5 62 51.8 62 C44.5 62 38.8 59.2 34.5 55.5 Z" fill="#18181B" opacity="0.7" />
+          {/* Trimmed dark mustache */}
+          <path d="M44 52.8 Q52.5 49.6 61.5 52.8 Q57 54 52.5 53.5 Q48.2 54 44 52.8 Z" fill="#18181B" opacity="0.92" />
+
+          {/* Thick jet-black swept side-parted hair */}
+          <path d="M29 36 C27 23 35 12 52 12 C66 12 74 20 72 35 C69 27 65 23 57 22.5 C47 22 39 25 34 29 C32 31 30 33.5 29 36 Z" fill="#1E1E22" />
+          <path d="M35 20 C45 14 58 14 67 21 C59 17 48 17 39 22 Z" fill="#3F3F46" opacity="0.65" />
+          <path d="M31 28 C32 22 37 17 45 15 C39 20 35 25 33 32 Z" fill="#0F0F11" opacity="0.7" />
+
+          {/* Thick straight dark eyebrows */}
+          <path d="M40.2 36.6 Q45.2 35.2 50 36.4" fill="none" stroke="#18181B" strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M56.8 36.2 Q61.2 35 65.5 36.3" fill="none" stroke="#18181B" strokeWidth="2.3" strokeLinecap="round" />
+          {/* Soft eyelid shadow */}
+          <ellipse cx="45.2" cy="39" rx="4.2" ry="2" fill="#CFA07E" opacity="0.34" />
+          <ellipse cx="61" cy="38.8" rx="4" ry="2" fill="#CFA07E" opacity="0.34" />
+          {/* Small realistic almond dark eyes */}
+          <ellipse cx="45.4" cy="39.5" rx="3" ry="1.35" fill="#FBF8F3" />
+          <ellipse cx="61" cy="39.3" rx="2.8" ry="1.3" fill="#FBF8F3" />
+          <circle cx="46" cy="39.5" r="1.2" fill="#1F1916" />
+          <circle cx="61.5" cy="39.3" r="1.15" fill="#1F1916" />
+          <circle cx="45.6" cy="39" r="0.38" fill="#FFFFFF" />
+          <circle cx="61.1" cy="38.8" r="0.38" fill="#FFFFFF" />
+          <path d="M41.8 38.9 Q45.4 37.6 49 39" fill="none" stroke="#75523C" strokeWidth="0.95" strokeLinecap="round" opacity="0.85" />
+          <path d="M57.6 38.7 Q61 37.5 64.2 38.8" fill="none" stroke="#75523C" strokeWidth="0.95" strokeLinecap="round" opacity="0.85" />
+
+          {/* Medium straight rounded nose */}
+          <path d="M54 38.5 L57.5 47 Q54 49.4 50 47.6" fill="#DDA985" />
+          <path d="M54.6 38.8 L56.4 45.8" fill="none" stroke="#F8DCC4" strokeWidth="1.15" strokeLinecap="round" opacity="0.6" />
+          <path d="M50.4 47.3 Q54 49.3 57.2 47.2" fill="none" stroke="#B38262" strokeWidth="1.1" strokeLinecap="round" />
+
+          {/* Composed serious full closed lips */}
+          <path d="M47 55.6 Q53 54.4 59 55.4 C57.2 58.2 52.5 58.8 47 55.6 Z" fill="#C28174" />
+          <path d="M47 55.6 Q53 56.2 59 55.4" fill="none" stroke="#854E45" strokeWidth="1" strokeLinecap="round" />
         </g>
       );
 
@@ -901,155 +1600,6 @@ const PortraitArtwork: React.FC<{ variant: BotAvatarVariant }> = ({ variant }) =
         </g>
       );
 
-    // =======================================================================
-    // 6. МУЗЫКАНТЫ
-    // =======================================================================
-    case 'musician_rapper':
-      return (
-        <g>
-          <HumanBase skin="#7C4D30" shirt="#111827">
-            {/* Sideways snapback cap */}
-            <path d="M27 35 C27 16 40 12 52 13 C64 14 73 22 73 35 Z" fill="#DC2626" stroke={INK} strokeWidth={SW} />
-            <path d="M52 29 L88 26 L86 34 L50 35 Z" fill="#B91C1C" stroke={INK} strokeWidth={SW} strokeLinejoin="round" />
-            {/* Cool shades */}
-            <rect x="34" y="40" width="14" height="10" rx="3" fill="#0F172A" stroke="#FACC15" strokeWidth="2" />
-            <rect x="52" y="40" width="14" height="10" rx="3" fill="#0F172A" stroke="#FACC15" strokeWidth="2" />
-            <line x1="48" y1="45" x2="52" y2="45" stroke="#FACC15" strokeWidth="2.4" />
-            <path d="M43 58 Q51 60 58 55" fill="none" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" />
-          </HumanBase>
-          {/* Chunky gold chain */}
-          <path d="M31 74 Q50 96 69 74" fill="none" stroke="#FACC15" strokeWidth="6.5" strokeLinecap="round" />
-          <path d="M31 74 Q50 96 69 74" fill="none" stroke={INK} strokeWidth="2" strokeDasharray="3 4" />
-          <circle cx="50" cy="89" r="5" fill="#FDE047" stroke={INK} strokeWidth="2" />
-          {/* Handheld stage mic */}
-          <rect x="74" y="64" width="8" height="28" rx="3" fill="#1E293B" stroke={INK} strokeWidth="2.2" transform="rotate(-18 78 78)" />
-          <circle cx="72" cy="59" r="8.5" fill="#CBD5E1" stroke={INK} strokeWidth={SW} />
-          <path d="M65 59 H79 M72 52 V66" stroke={INK} strokeWidth="1.5" />
-        </g>
-      );
-
-    case 'musician_guitarist':
-      return (
-        <g>
-          {/* Electric guitar neck peeking diagonally */}
-          <g transform="rotate(36 62 56)">
-            <rect x="72" y="4" width="8" height="68" fill="#B45309" stroke={INK} strokeWidth="2.2" />
-            <rect x="69" y="0" width="14" height="14" rx="2" fill="#EF4444" stroke={INK} strokeWidth="2.2" />
-          </g>
-          <HumanBase skin="#F4C7A5" shirt="#18181B" shirtAccent="#EF4444">
-            {/* Wild rock spiky hair */}
-            <path d="M23 44 L14 28 L28 24 L25 9 L42 18 L52 4 L60 18 L76 10 L72 28 L86 32 L73 45 C68 32 58 29 50 29 C42 29 32 32 23 44 Z" fill="#111827" stroke={INK} strokeWidth={SW} strokeLinejoin="round" />
-            <Eyes lx={42} rx={58} y={46} r={3.2} mood="wink" />
-            <path d="M41 56 Q50 66 59 56 Z" fill="#FFFFFF" stroke={INK} strokeWidth="2.2" />
-          </HumanBase>
-          {/* Prominent red electric guitar body across bottom */}
-          <path d="M18 90 C18 74 34 72 44 80 L60 72 L76 80 C84 85 82 100 66 100 H26 C18 100 18 95 18 90 Z" fill="#EF4444" stroke={INK} strokeWidth={SW} strokeLinejoin="round" />
-          <line x1="28" y1="88" x2="72" y2="88" stroke="#FFFFFF" strokeWidth="2.2" />
-        </g>
-      );
-
-    case 'musician_dj':
-      return (
-        <g>
-          <HumanBase skin="#E4B490" shirt="#312E81" shirtAccent="#22D3EE">
-            <path d="M28 40 C28 19 42 15 53 16 C65 17 72 26 72 40 Z" fill="#0F172A" stroke={INK} strokeWidth="2.2" />
-            {/* Cyan DJ sunglasses */}
-            <rect x="33" y="40" width="15" height="10" rx="2" fill="#22D3EE" stroke={INK} strokeWidth="2.2" />
-            <rect x="52" y="40" width="15" height="10" rx="2" fill="#22D3EE" stroke={INK} strokeWidth="2.2" />
-            <line x1="48" y1="45" x2="52" y2="45" stroke={INK} strokeWidth="2.6" />
-            <path d="M43 57 Q50 62 58 56" fill="none" stroke={INK} strokeWidth="2.5" strokeLinecap="round" />
-            {/* Big neon DJ headphones */}
-            <path d="M23 47 C23 13 38 9 50 9 C62 9 77 13 77 47" fill="none" stroke="#22D3EE" strokeWidth="6" />
-            <rect x="16" y="36" width="12" height="22" rx="6" fill="#0F172A" stroke="#22D3EE" strokeWidth="3" />
-            <rect x="72" y="36" width="12" height="22" rx="6" fill="#0F172A" stroke="#22D3EE" strokeWidth="3" />
-          </HumanBase>
-          {/* Prominent DJ Vinyl Turntable at bottom */}
-          <rect x="14" y="76" width="72" height="24" rx="5" fill="#1E293B" stroke={INK} strokeWidth={SW} />
-          <circle cx="38" cy="88" r="10.5" fill="#0F172A" stroke="#64748B" strokeWidth="2" />
-          <circle cx="38" cy="88" r="4" fill="#22D3EE" />
-          <circle cx="64" cy="88" r="10.5" fill="#0F172A" stroke="#64748B" strokeWidth="2" />
-          <circle cx="64" cy="88" r="4" fill="#EC4899" />
-        </g>
-      );
-
-    case 'musician_pianist':
-      return (
-        <g>
-          {/* Musical notes */}
-          <path d="M18 32 V18 L28 15 V29" fill="none" stroke="#FDE047" strokeWidth="2.8" strokeLinecap="round" />
-          <circle cx="15.5" cy="32" r="3" fill="#FDE047" />
-          <circle cx="25.5" cy="29" r="3" fill="#FDE047" />
-          {/* Classic hair bun */}
-          <circle cx="50" cy="14" r="11" fill="#1E1B18" stroke={INK} strokeWidth={SW} />
-          <HumanBase skin="#F8D7C0" shirt="#312E81" shirtAccent="#F8FAFC">
-            <path d="M28 42 C28 21 42 17 50 17 C58 17 72 21 72 42 C64 31 56 29 50 32 C44 29 36 31 28 42 Z" fill="#1E1B18" stroke={INK} strokeWidth="2.3" />
-            <Blush lx={35} rx={65} y={51} color="#F472B6" />
-            <Eyes lx={42} rx={58} y={45} r={3} mood="happy" />
-            <path d="M44 55 Q50 61 56 55" fill="none" stroke="#9F1239" strokeWidth="2.4" strokeLinecap="round" />
-          </HumanBase>
-          {/* Unmistakable Piano Keys spanning bottom */}
-          <rect x="6" y="76" width="88" height="24" rx="4" fill="#FFFFFF" stroke={INK} strokeWidth={SW} />
-          <line x1="18.5" y1="76" x2="18.5" y2="100" stroke={INK} strokeWidth="1.8" />
-          <line x1="31" y1="76" x2="31" y2="100" stroke={INK} strokeWidth="1.8" />
-          <line x1="43.5" y1="76" x2="43.5" y2="100" stroke={INK} strokeWidth="1.8" />
-          <line x1="56" y1="76" x2="56" y2="100" stroke={INK} strokeWidth="1.8" />
-          <line x1="68.5" y1="76" x2="68.5" y2="100" stroke={INK} strokeWidth="1.8" />
-          <line x1="81" y1="76" x2="81" y2="100" stroke={INK} strokeWidth="1.8" />
-          <rect x="14.5" y="76" width="8" height="14" rx="1" fill="#0F172A" />
-          <rect x="27" y="76" width="8" height="14" rx="1" fill="#0F172A" />
-          <rect x="52" y="76" width="8" height="14" rx="1" fill="#0F172A" />
-          <rect x="64.5" y="76" width="8" height="14" rx="1" fill="#0F172A" />
-          <rect x="77" y="76" width="8" height="14" rx="1" fill="#0F172A" />
-        </g>
-      );
-
-    case 'musician_drummer':
-      return (
-        <g>
-          {/* Crossed drumsticks behind head */}
-          <line x1="12" y1="12" x2="86" y2="86" stroke="#FDE68A" strokeWidth="6" strokeLinecap="round" />
-          <line x1="88" y1="12" x2="14" y2="86" stroke="#FDE68A" strokeWidth="6" strokeLinecap="round" />
-          <line x1="12" y1="12" x2="86" y2="86" stroke={INK} strokeWidth="1.8" opacity="0.35" strokeLinecap="round" />
-          <line x1="88" y1="12" x2="14" y2="86" stroke={INK} strokeWidth="1.8" opacity="0.35" strokeLinecap="round" />
-          <circle cx="13" cy="13" r="4.5" fill="#FDE047" stroke={INK} strokeWidth="2" />
-          <circle cx="87" cy="13" r="4.5" fill="#FDE047" stroke={INK} strokeWidth="2" />
-          <HumanBase skin="#E9BA94" shirt="#D97706" shirtAccent="#1E293B">
-            <path d="M27 38 C28 19 42 15 53 16 C65 17 72 26 72 38 Z" fill="#451A03" stroke={INK} strokeWidth="2.2" />
-            {/* Red rock bandana */}
-            <rect x="27" y="28" width="46" height="8" rx="3" fill="#EF4444" stroke={INK} strokeWidth={SW} />
-            <circle cx="50" cy="32" r="2.2" fill="#FFFFFF" />
-            <Eyes lx={42} rx={58} y={46} r={3.1} mood="happy" />
-            <path d="M42 56 Q50 65 58 56 Z" fill="#FFFFFF" stroke={INK} strokeWidth="2" />
-          </HumanBase>
-          {/* Snare drum peeking at bottom */}
-          <ellipse cx="50" cy="88" rx="28" ry="8" fill="#FFFFFF" stroke={INK} strokeWidth={SW} />
-          <rect x="22" y="88" width="56" height="14" fill="#EF4444" stroke={INK} strokeWidth={SW} />
-        </g>
-      );
-
-    case 'musician_singer':
-      return (
-        <g>
-          {/* Sparkle stars */}
-          <polygon points="18,16 20,22 26,24 20,26 18,32 16,26 10,24 16,22" fill="#FDE047" />
-          <polygon points="82,14 84,19 89,21 84,23 82,28 80,23 75,21 80,19" fill="#FDE047" />
-          <HumanBase skin="#F4C7A5" shirt="#DB2777" shirtAccent="#FDE047">
-            {/* Glamorous wavy hair */}
-            <path d="M22 46 C20 18 35 12 50 12 C65 12 80 18 78 46 C80 68 78 80 72 86 L28 86 C22 80 20 68 22 46 Z" fill="#4C1D95" stroke={INK} strokeWidth={SW} />
-            <ellipse cx="50" cy="46" rx="20.5" ry="21.5" fill="#F4C7A5" stroke={INK} strokeWidth={SW} />
-            <path d="M29 40 C32 25 46 22 60 27 C67 30 70 35 71 42 C63 32 50 30 37 36 Z" fill="#4C1D95" />
-            <Blush lx={36} rx={64} y={51} color="#FB7185" />
-            <Eyes lx={42} rx={58} y={45} r={3.1} mood="happy" />
-            {/* Singing open happy mouth */}
-            <ellipse cx="50" cy="57" rx="5.8" ry="4.5" fill="#E11D48" stroke={INK} strokeWidth="2.1" />
-          </HumanBase>
-          {/* Prominent sparkly stage microphone on stand */}
-          <line x1="72" y1="74" x2="78" y2="104" stroke="#1E293B" strokeWidth="5.5" strokeLinecap="round" />
-          <circle cx="69" cy="64" r="10.5" fill="#FDE047" stroke={INK} strokeWidth={SW} />
-          <path d="M60 64 H78 M69 55 V73" stroke="#CA8A04" strokeWidth="2" />
-          <circle cx="65" cy="60" r="2.2" fill="#FFFFFF" />
-        </g>
-      );
   }
 };
 

@@ -7,8 +7,10 @@ import {
   Eye,
   EyeOff,
   LayoutGrid,
+  Maximize2,
   Play,
   Users,
+  X,
   Zap,
 } from 'lucide-react';
 import type { TimeControl } from '../types/chess';
@@ -89,8 +91,14 @@ export const BotSelector: React.FC<BotSelectorProps> = ({
   onStartGame,
 }) => {
   const [timeMenuOpen, setTimeMenuOpen] = useState(false);
+  const [portraitsModalOpen, setPortraitsModalOpen] = useState(false);
 
   const selectedDefeated = defeatedBotIds.includes(selectedBot.id);
+  const historicalMasters = BOTS.filter((b) => b.category === 'great_players' && Boolean(b.lifeYears));
+  const getSurname = (fullName: string) => {
+    const parts = fullName.trim().split(/\s+/);
+    return parts[parts.length - 1] ?? fullName;
+  };
 
   return (
     <div className="relative flex h-full min-h-0 w-full flex-col overflow-hidden rounded-[12px] bg-gradient-to-b from-[#16281C] via-[#1B3122] to-[#122017] border border-[#2C4733]">
@@ -216,6 +224,13 @@ export const BotSelector: React.FC<BotSelectorProps> = ({
               {selectedBot.role}
             </div>
 
+            {/* Optional disclaimer subtitle for historical players */}
+            {selectedBot.subtitle && (
+              <div className="text-[10.5px] sm:text-[11px] font-medium text-[#A5C989] leading-tight">
+                {selectedBot.subtitle}
+              </div>
+            )}
+
             {/* One short phrase about playing style */}
             <p className="text-[11.5px] sm:text-[12px] text-[#B8C7BA] leading-snug line-clamp-2">
               {selectedBot.stylePhrase}
@@ -233,22 +248,39 @@ export const BotSelector: React.FC<BotSelectorProps> = ({
           const categoryBots = getBotsByCategory(category.id);
           return (
             <section key={category.id} aria-labelledby={`cat-${category.id}`} className="space-y-1.5">
-              <div className="flex items-baseline gap-2 px-0.5">
-                <h3
-                  id={`cat-${category.id}`}
-                  className="text-[13.5px] sm:text-[15px] font-bold text-[#FFFFFF] tracking-tight"
-                >
-                  {category.label}
-                </h3>
-                <span className="font-mono text-[12.5px] font-bold text-[#9AB09E] tabular-nums">
-                  {categoryBots.length}
-                </span>
+              <div className="flex items-center justify-between gap-2 px-0.5">
+                <div className="flex items-baseline gap-2">
+                  <h3
+                    id={`cat-${category.id}`}
+                    className="text-[13.5px] sm:text-[15px] font-bold text-[#FFFFFF] tracking-tight"
+                  >
+                    {category.label}
+                  </h3>
+                  <span className="font-mono text-[12.5px] font-bold text-[#9AB09E] tabular-nums">
+                    {categoryBots.length}
+                  </span>
+                </div>
+                {category.id === 'great_players' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      chessSounds.uiClick();
+                      setPortraitsModalOpen(true);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-[6px] bg-[#223627] border border-white/10 px-2 py-0.5 text-[10.5px] font-bold text-[#A5C989] hover:text-[#FFFFFF] hover:border-[#81B64C]/70 transition-colors cursor-pointer"
+                    title="Посмотреть портреты исторических шахматистов крупно"
+                  >
+                    <Maximize2 className="w-3 h-3" strokeWidth={2.2} />
+                    Крупно
+                  </button>
+                )}
               </div>
 
               <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
                 {categoryBots.map((bot) => {
                   const defeated = defeatedBotIds.includes(bot.id);
                   const active = selectedBot.id === bot.id;
+                  const isHistorical = Boolean(bot.lifeYears);
 
                   return (
                     <button
@@ -271,6 +303,12 @@ export const BotSelector: React.FC<BotSelectorProps> = ({
                       <span className="pointer-events-none absolute top-0.5 left-0.5 rounded-[4px] bg-[#0F1B12]/82 px-1 py-[1px] font-mono text-[8.5px] sm:text-[10px] font-bold leading-none text-[#F1F5F2] tabular-nums">
                         {bot.rating}
                       </span>
+
+                      {isHistorical && (
+                        <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#0D1710]/95 via-[#0D1710]/80 to-transparent px-0.5 pt-2 pb-[2px] text-center text-[7.5px] sm:text-[9px] font-bold leading-none tracking-tight text-[#F6EFE2] truncate">
+                          {getSurname(bot.name)}
+                        </span>
+                      )}
 
                       {defeated && (
                         <span
@@ -443,6 +481,70 @@ export const BotSelector: React.FC<BotSelectorProps> = ({
           Играть
         </button>
       </div>
+
+      {/* Large historical portraits comparison modal */}
+      {portraitsModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Портреты исторических шахматистов"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 sm:p-6 backdrop-blur-xs"
+          onClick={() => setPortraitsModalOpen(false)}
+        >
+          <div
+            className="flex max-h-[90vh] w-full max-w-[780px] flex-col overflow-hidden rounded-[14px] border border-[#3E5C45] bg-[#16281C] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
+              <div>
+                <h3 className="text-[16px] sm:text-[18px] font-extrabold text-[#FFFFFF] leading-tight">
+                  Исторические шахматисты
+                </h3>
+                <p className="text-[11.5px] text-[#A5C989]">
+                  Портреты SVG крупным планом для сравнения
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Закрыть"
+                onClick={() => setPortraitsModalOpen(false)}
+                className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-[#223627] text-[#DCE6DD] hover:bg-[#2E4835] hover:text-[#FFFFFF] cursor-pointer"
+              >
+                <X className="w-4 h-4" strokeWidth={2.2} />
+              </button>
+            </div>
+            <div className="overflow-y-auto p-3 sm:p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+              {historicalMasters.map((bot) => (
+                <button
+                  key={bot.id}
+                  type="button"
+                  onClick={() => {
+                    chessSounds.uiClick();
+                    onSelectBot(bot);
+                    setPortraitsModalOpen(false);
+                  }}
+                  className={`flex flex-col items-center gap-1.5 rounded-[12px] border p-2.5 text-center transition-colors cursor-pointer ${
+                    selectedBot.id === bot.id
+                      ? 'border-[#81B64C] bg-[#213B28]'
+                      : 'border-white/10 bg-[#1B3122] hover:border-[#81B64C]/70'
+                  }`}
+                >
+                  <BotAvatar
+                    bot={bot}
+                    className="h-[120px] w-[120px] sm:h-[136px] sm:w-[136px] rounded-[11px] border border-white/15 shadow-md"
+                  />
+                  <div className="text-[13.5px] font-extrabold text-[#FFFFFF] leading-tight">
+                    {getSurname(bot.name)}
+                  </div>
+                  <div className="text-[10.5px] font-mono text-[#A5C989] tabular-nums">
+                    {bot.lifeYears} · {bot.rating}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

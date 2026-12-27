@@ -388,6 +388,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
       bot: BotProfile = activeBotRef.current
     ) => {
       const text = pickBotSpeechLine(bot, trigger);
+      if (!text) return '';
       if (botBubbleTimerRef.current !== null) {
         window.clearTimeout(botBubbleTimerRef.current);
       }
@@ -904,6 +905,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
               skipExternal: isCustomStart || isChess960Game,
               skipPonder: isCustomStart || isChess960Game,
               isChess960: isChess960Game,
+              disableBotBook: isCustomStart || isChess960Game,
               watchdogMs: 8000,
               botBehavior: activeBehavior,
             }),
@@ -939,6 +941,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
                 skipPonder: true,
                 forceMovetime: true,
                 isChess960: isChess960Game,
+                disableBotBook: isCustomStart || isChess960Game,
                 watchdogMs: 8000,
                 botBehavior: activeBehavior,
               }),
