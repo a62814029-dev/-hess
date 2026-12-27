@@ -122,8 +122,13 @@ function normalizeFenKey4(fen: string): string {
   return fen.trim().split(/\s+/).slice(0, 4).join(' ');
 }
 
+function isShredderFen(fen: string): boolean {
+  return /[a-h]/i.test(fen.split(' ')[2] ?? '');
+}
+
 function isMoveLegalInFen(fen: string, uci: string): boolean {
   if (!uci || uci.length < 4) return false;
+  if (isShredderFen(fen)) return isChess960MoveLegal(fen, uci);
   try {
     const g = new Chess(fen);
     const moved = g.move({
@@ -138,6 +143,7 @@ function isMoveLegalInFen(fen: string, uci: string): boolean {
 }
 
 function pickRandomLegalMoveUci(fen: string): string {
+  if (isShredderFen(fen)) return pickRandomChess960LegalMoveUci(fen);
   try {
     const g = new Chess(fen);
     const legal = g.moves({ verbose: true });

@@ -1708,43 +1708,51 @@ export const PlayMode: React.FC<PlayModeProps> = ({
   };
 
   const renderOpponentSwitcher = (compact?: boolean) => (
-    <div
-      role="tablist"
-      aria-label="Режим игры"
-      className="grid grid-cols-2 gap-1 rounded-[8px] bg-[#262421] border border-[#3C3A37] p-1"
-    >
-      {([
-        { id: 'bot', label: 'С ботом', icon: Bot },
-        { id: 'local', label: 'Вдвоём', icon: Users },
-        { id: 'position', label: 'С позиции', icon: LayoutGrid },
-        { id: 'chess960', label: 'Шахматы 960', icon: Dices },
-      ] as const).map((opt) => {
-        const Icon = opt.icon;
-        const active = playOpponent === opt.id;
-        return (
-          <button
-            key={opt.id}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            onClick={() => {
-              chessSounds.uiClick();
-              setPlayOpponent(opt.id);
-              setPositionStartError('');
-            }}
-            className={`flex items-center justify-center gap-1.5 rounded-[6px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
-              compact ? 'h-[34px] px-1.5 text-[11.5px]' : 'h-[36px] px-2 text-[12px]'
-            } ${
-              active
-                ? 'bg-[#81B64C] text-[#FFFFFF]'
-                : 'text-[#BABABA] hover:text-[#FFFFFF]'
-            }`}
-          >
-            <Icon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.85} />
-            <span className="truncate">{opt.label}</span>
-          </button>
-        );
-      })}
+    <div className="space-y-1.5">
+      <div
+        role="tablist"
+        aria-label="Режим игры"
+        className="grid grid-cols-2 gap-1 rounded-[8px] bg-[#262421] border border-[#3C3A37] p-1"
+      >
+        {([
+          { id: 'bot', label: 'С ботом', icon: Bot },
+          { id: 'local', label: 'Вдвоём', icon: Users },
+          { id: 'position', label: 'С позиции', icon: LayoutGrid },
+          { id: 'chess960', label: '960', icon: Dices },
+        ] as const).map((opt) => {
+          const Icon = opt.icon;
+          const active = playOpponent === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                chessSounds.uiClick();
+                setPlayOpponent(opt.id);
+                setPositionStartError('');
+              }}
+              className={`flex items-center justify-center gap-1.5 rounded-[6px] font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                compact ? 'h-[34px] px-1.5 text-[11.5px]' : 'h-[36px] px-2 text-[12px]'
+              } ${
+                active
+                  ? 'bg-[#81B64C] text-[#FFFFFF]'
+                  : 'text-[#BABABA] hover:text-[#FFFFFF]'
+              }`}
+              title={opt.id === 'chess960' ? 'Шахматы Фишера 960' : undefined}
+            >
+              <Icon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.85} />
+              <span className="truncate">{opt.label}</span>
+            </button>
+          );
+        })}
+      </div>
+      {playOpponent === 'chess960' && (
+        <div className="text-[11px] text-[#9A9690] px-0.5 truncate">
+          Шахматы Фишера 960
+        </div>
+      )}
     </div>
   );
 

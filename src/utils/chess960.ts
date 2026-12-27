@@ -187,7 +187,9 @@ function resolveChess960Move(
   const toSq = parseSquare(to);
   if (fromSq === undefined || toSq === undefined) return null;
 
-  const promoRole = promotion ? SHORT_TO_ROLE[promotion.toLowerCase()] : undefined;
+  const piece = pos.board.get(fromSq);
+  const isPromotionMove = piece?.role === 'pawn' && (to[1] === '8' || to[1] === '1');
+  const promoRole = isPromotionMove && promotion ? SHORT_TO_ROLE[promotion.toLowerCase()] : undefined;
   const direct = {
     from: fromSq,
     to: toSq,
@@ -198,7 +200,6 @@ function resolveChess960Move(
   }
 
   // Fallback UX: if moving king onto c1/g1 (or c8/g8) when it's not a legal 1-square move, map to rook square
-  const piece = pos.board.get(fromSq);
   if (piece && piece.role === 'king' && piece.color === pos.turn) {
     const rank = piece.color === 'white' ? '1' : '8';
     const file = to[0];
