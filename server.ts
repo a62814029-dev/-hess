@@ -45,7 +45,7 @@ app.use((req, res, next) => {
 // Enable cross-origin isolation when running top-level so multi-threaded Stockfish NNUE can use SharedArrayBuffer.
 // Using "credentialless" keeps Google Fonts and Lichess API CORS requests working.
 app.use((_req, res, next) => {
-  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   res.setHeader('Cross-Origin-Embedder-Policy', 'credentialless');
   next();
 });

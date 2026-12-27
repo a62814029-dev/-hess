@@ -18,6 +18,7 @@ import {
   recordEngineLoadTime,
   warmFullNnueInBackground,
 } from './stockfishAssetCache';
+import type { BotBehaviorConfig, BotStyleId } from '../data/bots';
 import {
   getChess960LegalMovesUci,
   isChess960GameOver,
@@ -25,6 +26,119 @@ import {
   pickRandomChess960LegalMoveUci,
   pvUciToSan960,
 } from '../utils/chess960';
+
+function pickStyledRandomMoveUci(fen: string, style: BotStyleId, plyCount: number): string {
+  if (isShredderFen(fen)) return pickRandomChess960LegalMoveUci(fen);
+  try {
+    const g = new Chess(fen);
+    const legal = g.moves({ verbose: true });
+    if (legal.length === 0) return '';
+
+    let preferred = legal;
+    if (style === 'early_queen' && plyCount <= 12) {
+      const qMoves = legal.filter((m) => m.piece === 'q');
+      if (qMoves.length > 0 && Math.random() < 0.65) preferred = qMoves;
+    } else if (style === 'knight_lover') {
+      const nMoves = legal.filter((m) => m.piece === 'n');
+      if (nMoves.length > 0 && Math.random() < 0.55) preferred = nMoves;
+    } else if (style === 'aggressive') {
+      const att = legal.filter((m) => Boolean(m.captured) || m.san.includes('+'));
+      if (att.length > 0 && Math.random() < 0.65) preferred = att;
+    } else if (style === 'defensive') {
+      const def = legal.filter(
+        (m) => m.flags.includes('k') || m.flags.includes('q') || !m.captured
+      );
+      if (def.length > 0 && Math.random() < 0.6) preferred = def;
+    }
+
+    const picked = preferred[Math.floor(Math.random() * preferred.length)];
+    return `${picked.from}${picked.to}${picked.promotion || ''}`;
+  } catch {
+    return pickRandomLegalMoveUci(fen);
+  }
+}
+
+function selectMultiPvMoveWithPersonality(
+  fen: string,
+  lines: EngineLine[],
+  behavior: BotBehaviorConfig,
+  plyCount: number,
+  isChess960: boolean
+): { uci: string; pvUci?: string[]; chosenDetail?: string } | null {
+  if (!lines.length) return null;
+
+  // Deliberate blunder roll for weaker bots: pick one of the suboptimal candidate lines
+  if (behavior.blunderChance > 0 && lines.length >= 2 && Math.random() < behavior.blunderChance) {
+    const maxIdx = Math.min(lines.length - 1, behavior.rating < 650 ? 3 : 2);
+    const pickIdx = 1 + Math.floor(Math.random() * maxIdx);
+    const cand = lines[pickIdx];
+    const uci = cand?.pvUci?.[0];
+    if (uci && isMoveLegalForVariant(fen, uci, isChess960)) {
+      return { uci, pvUci: cand.pvUci, chosenDetail: 'Ошибка стиля' };
+    }
+  }
+
+  // Personality style bias among near-equal MultiPV candidates (standard chess)
+  if (!isChess960 && behavior.style !== 'balanced' && lines.length >= 2) {
+    const topLine = lines[0];
+    const topCp = scoreToComparableCp(topLine.score);
+    const hasForcedMate = topLine.score.mate !== null && topLine.score.mate > 0;
+    const maxCpDrop = behavior.rating < 1300 ? 120 : behavior.rating < 1900 ? 60 : 35;
+
+    if (!hasForcedMate) {
+      try {
+        const g = new Chess(fen);
+        const candidates = lines.filter((line) => {
+          const uci = line.pvUci?.[0];
+          if (!uci || !isMoveLegalForVariant(fen, uci, false)) return false;
+          if (line.score.mate !== null && line.score.mate < 0) return false;
+          const cp = scoreToComparableCp(line.score);
+          return topCp - cp <= maxCpDrop;
+        });
+
+        for (const line of candidates) {
+          const uci = line.pvUci[0];
+          const from = uci.slice(0, 2) as 'a1';
+          const to = uci.slice(2, 4);
+          const promotion = uci.length > 4 ? uci[4] : undefined;
+          const piece = g.get(from);
+
+          if (behavior.style === 'knight_lover' && piece?.type === 'n') {
+            return { uci, pvUci: line.pvUci };
+          }
+          if (behavior.style === 'early_queen' && plyCount <= 12 && piece?.type === 'q') {
+            return { uci, pvUci: line.pvUci };
+          }
+
+          const testG = new Chess(fen);
+          const moved = testG.move({ from, to, promotion });
+          if (!moved) continue;
+
+          if (
+            behavior.style === 'aggressive' &&
+            (Boolean(moved.captured) || moved.san.includes('+'))
+          ) {
+            return { uci, pvUci: line.pvUci };
+          }
+          if (
+            behavior.style === 'defensive' &&
+            (moved.flags.includes('k') || moved.flags.includes('q'))
+          ) {
+            return { uci, pvUci: line.pvUci };
+          }
+        }
+      } catch {
+        // Ignore style introspection failures
+      }
+    }
+  }
+
+  const bestUci = lines[0]?.pvUci?.[0];
+  if (bestUci && isMoveLegalForVariant(fen, bestUci, isChess960)) {
+    return { uci: bestUci, pvUci: lines[0].pvUci };
+  }
+  return null;
+}
 
 export type MoveSource =
   | 'stockfish'
@@ -1376,6 +1490,7 @@ class StockfishEngine {
       forceMovetime?: boolean;
       watchdogMs?: number;
       isChess960?: boolean;
+      botBehavior?: BotBehaviorConfig;
     }
   ): Promise<{
     uci: string;
@@ -1385,9 +1500,11 @@ class StockfishEngine {
     bookLabel?: string;
   }> {
     const level = Math.max(1, Math.min(20, Math.round(level1To20)));
+    const botBehavior = context?.botBehavior;
+    const isWeakCharacterBot = Boolean(botBehavior && botBehavior.rating < 1100);
     const isChess960 = Boolean(context?.isChess960);
-    const skipExternal = Boolean(context?.skipExternal || isChess960);
-    const skipPonder = Boolean(context?.skipPonder || isChess960);
+    const skipExternal = Boolean(context?.skipExternal || isChess960 || isWeakCharacterBot);
+    const skipPonder = Boolean(context?.skipPonder || isChess960 || isWeakCharacterBot);
     const plyCount = context?.movesUci?.length ?? 0;
     const pieces = countPieces(fen);
     const mobile = isMobileDevice();
@@ -1444,6 +1561,33 @@ class StockfishEngine {
       }
     } catch {
       // fall through to normal flow
+    }
+
+    // 1b. Weak character bots occasionally play a spontaneous or styled random legal move
+    if (
+      botBehavior &&
+      botBehavior.randomMoveChance > 0 &&
+      Math.random() < botBehavior.randomMoveChance
+    ) {
+      const randomUci = isChess960
+        ? pickRandomChess960LegalMoveUci(fen)
+        : pickStyledRandomMoveUci(fen, botBehavior.style, plyCount);
+      if (randomUci && isMoveLegalForVariant(fen, randomUci, isChess960)) {
+        this.stopPonder();
+        await new Promise((r) => window.setTimeout(r, 220 + Math.floor(Math.random() * 200)));
+        this.updateDebug({
+          source: 'stockfish',
+          sourceDetail: `Случайный ход (${botBehavior.rating})`,
+          phase: pieces < 14 ? 'endgame' : plyCount <= 12 ? 'opening' : 'middlegame',
+          pieces,
+          depth: 0,
+          nps: 0,
+          timeMs: 260,
+          lastMoveUci: randomUci,
+          tablebaseLabel: '—',
+        });
+        return { uci: randomUci, source: 'stockfish' };
+      }
     }
 
     // Check if player hit an active ponder move right away
@@ -1599,18 +1743,47 @@ class StockfishEngine {
 
     const isFullStrength = level === 20;
     const useDynamic = isFullStrength && !context?.forceMovetime;
+    const wantStyledMultiPv =
+      !useDynamic &&
+      Boolean(
+        botBehavior &&
+          (botBehavior.blunderChance > 0 || botBehavior.style !== 'balanced')
+      );
+    const searchMultiPv = useDynamic ? 2 : wantStyledMultiPv ? 4 : 1;
+    const movetimeBudget =
+      botBehavior && botBehavior.rating < 1100
+        ? Math.min(timing.movetime, 750)
+        : Math.min(timing.movetime, 4500);
+
     const res = await this.runSearch(fen, {
       startFen: context?.startFen,
       movesUci: context?.movesUci,
-      movetime: useDynamic ? undefined : Math.min(timing.movetime, 4500),
+      movetime: useDynamic ? undefined : movetimeBudget,
       dynamicStop: useDynamic ? dynamicCfg : undefined,
-      multiPV: useDynamic ? 2 : 1,
+      multiPV: searchMultiPv,
       fullStrength: isFullStrength,
       level1To20: level,
       sourceOverride: 'stockfish',
       watchdogMs,
       isChess960,
     });
+
+    if (botBehavior && wantStyledMultiPv && res.lines.length > 0) {
+      const styled = selectMultiPvMoveWithPersonality(
+        fen,
+        res.lines,
+        botBehavior,
+        plyCount,
+        isChess960
+      );
+      if (styled) {
+        return {
+          uci: styled.uci,
+          source: 'stockfish',
+          pvUci: styled.pvUci,
+        };
+      }
+    }
 
     if (res.bestMoveUci && isMoveLegalForVariant(fen, res.bestMoveUci, isChess960)) {
       return {

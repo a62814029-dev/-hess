@@ -71,6 +71,18 @@ import {
   isChess960MoveLegal,
   type Chess960StartSetup,
 } from '../utils/chess960';
+import {
+  getBotById,
+  isBotUnlocked,
+  loadDefeatedBotIds,
+  loadSelectedBotId,
+  markBotDefeated,
+  pickBotSpeechLine,
+  saveSelectedBotId,
+  type BotProfile,
+} from '../data/bots';
+import { BotAvatar } from './BotAvatar';
+import { BotSelector } from './BotSelector';
 
 const TIME_CONTROLS: TimeControl[] = [
   { id: 'none', label: 'Без часов', initialSeconds: 0, incrementSeconds: 0 },
@@ -232,11 +244,19 @@ export const PlayMode: React.FC<PlayModeProps> = ({
   const [peekSecondsLeft, setPeekSecondsLeft] = useState<number>(0);
   const [blindfoldNotice, setBlindfoldNotice] = useState<string>('');
   const [phase, setPhase] = useState<'setup' | 'playing' | 'ended'>('setup');
-  const [botLevel, setBotLevel] = useState<number>(
-    typeof initialPrefs.botLevel === 'number'
+  const [botLevel, setBotLevel] = useState<number>(() => {
+    const initialBot = getBotById(loadSelectedBotId());
+    if (playOpponent === 'bot') return initialBot.stockfishLevel;
+    return typeof initialPrefs.botLevel === 'number'
       ? Math.max(1, Math.min(20, initialPrefs.botLevel))
-      : initialBotLevel
-  );
+      : initialBotLevel;
+  });
+  const [selectedBotId, setSelectedBotId] = useState<string>(() => loadSelectedBotId());
+  const [defeatedBotIds, setDefeatedBotIds] = useState<string[]>(() => loadDefeatedBotIds());
+  const [newlyUnlockedBot, setNewlyUnlockedBot] = useState<BotProfile | null>(null);
+  const [botBubble, setBotBubble] = useState<{ text: string; key: number } | null>(null);
+  const [botEndQuote, setBotEndQuote] = useState<string>('');
+  const selectedBot = getBotById(selectedBotId);
   const [colorChoice, setColorChoice] = useState<'w' | 'b' | 'random'>(
     initialPrefs.colorChoice === 'b' || initialPrefs.colorChoice === 'random'
       ? initialPrefs.colorChoice
@@ -257,6 +277,8 @@ export const PlayMode: React.FC<PlayModeProps> = ({
   const [startFen, setStartFen] = useState<string>(STANDARD_START_FEN);
   const [fen, setFen] = useState<string>(gameRef.current.fen());
   const [moves, setMoves] = useState<AnalyzedMove[]>([]);
+  const movesRef = useRef<AnalyzedMove[]>(moves);
+  movesRef.current = moves;
   const [viewedPly, setViewedPly] = useState<number | null>(null); // null = live latest, 0 = start, 1..N
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(null);
   const { isMobile } = useIsMobileViewport();
@@ -294,6 +316,28 @@ export const PlayMode: React.FC<PlayModeProps> = ({
 
   const [whiteTime, setWhiteTime] = useState(timeControl.initialSeconds);
   const [blackTime, setBlackTime] = useState(timeControl.initialSeconds);
+
+  const handleSelectBot = useCallback(
+    (bot: BotProfile) => {
+      setSelectedBotId(bot.id);
+      saveSelectedBotId(bot.id);
+      setBotLevel(bot.stockfishLevel);
+      if (isBotUnlocked(bot, defeatedBotIds)) {
+        onBotLevelChange(bot.stockfishLevel);
+      }
+    },
+    [defeatedBotIds, onBotLevelChange]
+  );
+
+  // Sync if user picked Recommended Bot from MobileHomeScreen
+  useEffect(() => {
+    const storedId = loadSelectedBotId();
+    if (storedId !== selectedBotId) {
+      const b = getBotById(storedId);
+      setSelectedBotId(b.id);
+      setBotLevel(b.stockfishLevel);
+    }
+  }, [initialBotLevel]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     savePlayPrefs({
@@ -333,6 +377,29 @@ export const PlayMode: React.FC<PlayModeProps> = ({
   const peekTimerRef = useRef<number | null>(null);
   const peekIntervalRef = useRef<number | null>(null);
   const blindfoldNoticeTimerRef = useRef<number | null>(null);
+  const botBubbleTimerRef = useRef<number | null>(null);
+  const lastCommentedMistakePlyRef = useRef<number>(-1);
+  const activeBotRef = useRef<BotProfile>(selectedBot);
+  activeBotRef.current = selectedBot;
+
+  const triggerBotSpeech = useCallback(
+    (
+      trigger: 'start' | 'capture' | 'check' | 'playerMistake' | 'win' | 'loss' | 'draw',
+      bot: BotProfile = activeBotRef.current
+    ) => {
+      const text = pickBotSpeechLine(bot, trigger);
+      if (botBubbleTimerRef.current !== null) {
+        window.clearTimeout(botBubbleTimerRef.current);
+      }
+      setBotBubble({ text, key: Date.now() });
+      botBubbleTimerRef.current = window.setTimeout(() => {
+        setBotBubble(null);
+        botBubbleTimerRef.current = null;
+      }, 5200);
+      return text;
+    },
+    []
+  );
 
   const clearPeekTimers = useCallback(() => {
     if (peekTimerRef.current !== null) {
@@ -436,6 +503,9 @@ export const PlayMode: React.FC<PlayModeProps> = ({
       clearFlipTimer();
       clearPeekTimers();
       clearBlindfoldNotice();
+      if (botBubbleTimerRef.current !== null) {
+        window.clearTimeout(botBubbleTimerRef.current);
+      }
       stockfishEngine.stopPonder();
       analysisEngine.cancelAll();
     };
@@ -505,9 +575,35 @@ export const PlayMode: React.FC<PlayModeProps> = ({
         setLastSavedGameId('');
       }
       setGameOverIsCheckmate(g960 ? g960.isCheckmate() : gameRef.current.isCheckmate());
+      if (!isLocal) {
+        const activeBot = activeBotRef.current;
+        const playerWon =
+          (result === '1-0' && playerColor === 'w') ||
+          (result === '0-1' && playerColor === 'b');
+        const playerLost =
+          (result === '1-0' && playerColor === 'b') ||
+          (result === '0-1' && playerColor === 'w');
+
+        const endLine = triggerBotSpeech(
+          playerWon ? 'loss' : playerLost ? 'win' : 'draw',
+          activeBot
+        );
+        setBotEndQuote(endLine);
+
+        if (playerWon && !customStartFenRef.current) {
+          const { defeatedIds, newlyUnlockedBot: unlocked } = markBotDefeated(activeBot.id);
+          setDefeatedBotIds(defeatedIds);
+          setNewlyUnlockedBot(unlocked);
+        } else {
+          setNewlyUnlockedBot(null);
+        }
+      } else {
+        setBotEndQuote('');
+        setNewlyUnlockedBot(null);
+      }
       setGameOverModalOpen(true);
     },
-    [playerColor, botLevel, onSaveGame, isLocal, fischerSetup.positionNumber, clearFlipTimer, clearPremove, clearPeekTimers, clearBlindfoldNotice]
+    [playerColor, botLevel, onSaveGame, isLocal, fischerSetup.positionNumber, clearFlipTimer, clearPremove, clearPeekTimers, clearBlindfoldNotice, triggerBotSpeech]
   );
 
   // Chess clock timer
@@ -640,13 +736,23 @@ export const PlayMode: React.FC<PlayModeProps> = ({
             )
           );
 
+          if (
+            !isLocal &&
+            moverColor === playerColor &&
+            (res.classification === 'mistake' || res.classification === 'blunder') &&
+            lastCommentedMistakePlyRef.current !== ply
+          ) {
+            lastCommentedMistakePlyRef.current = ply;
+            triggerBotSpeech('playerMistake');
+          }
+
           if (stage !== 'deep' || sessionId === gameSessionIdRef.current) {
             setEvaluating(false);
           }
         },
       });
     },
-    []
+    [isLocal, playerColor, triggerBotSpeech]
   );
 
   const tryStartPonder = useCallback(
@@ -780,6 +886,10 @@ export const PlayMode: React.FC<PlayModeProps> = ({
         const isCustomStart = Boolean(customStartFenRef.current) && !isChess960Game;
         const searchStartFen = isChess960Game ? g960!.initialFen : undefined;
         const searchMovesUci = isCustomStart ? undefined : movesUci;
+        const activeBehavior =
+          level === activeBotRef.current.stockfishLevel
+            ? activeBotRef.current.behavior
+            : undefined;
 
         // Attempt 1: normal search with strict 8s watchdog
         try {
@@ -795,6 +905,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
               skipPonder: isCustomStart || isChess960Game,
               isChess960: isChess960Game,
               watchdogMs: 8000,
+              botBehavior: activeBehavior,
             }),
             8000,
             'Таймаут поиска бота (8 сек)'
@@ -829,6 +940,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
                 forceMovetime: true,
                 isChess960: isChess960Game,
                 watchdogMs: 8000,
+                botBehavior: activeBehavior,
               }),
               8000,
               'Таймаут повторного поиска бота (8 сек)'
@@ -970,13 +1082,19 @@ export const PlayMode: React.FC<PlayModeProps> = ({
         setViewedPly(ply);
         setDrawMessage(fallbackNotice);
 
-        setMoves((prev) => {
-          const next = [...prev, newRecord];
-          if (isGameEnded) {
-            checkGameOver(next, newRecord.openingName);
+        const nextMoves = [...movesRef.current, newRecord];
+        movesRef.current = nextMoves;
+        setMoves(nextMoves);
+
+        if (isGameEnded) {
+          checkGameOver(nextMoves, newRecord.openingName);
+        } else {
+          if (appliedSan.includes('+')) {
+            triggerBotSpeech('check');
+          } else if (appliedCaptured) {
+            triggerBotSpeech('capture');
           }
-          return next;
-        });
+        }
 
         if (!isGameEnded && !isChess960Game) {
           // Separate analysis Worker runs in parallel — never blocks ponder or next move!
@@ -1018,6 +1136,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
       timeControl.incrementSeconds,
       timeControl.initialSeconds,
       tryStartPonder,
+      triggerBotSpeech,
     ]
   );
 
@@ -1111,15 +1230,21 @@ export const PlayMode: React.FC<PlayModeProps> = ({
     setBotThinking(false);
     setWhiteTime(timeControl.initialSeconds);
     setBlackTime(timeControl.initialSeconds);
+    lastCommentedMistakePlyRef.current = -1;
+    setBotEndQuote('');
+    setNewlyUnlockedBot(null);
     setPhase('playing');
 
     if (!isLocal) {
+      triggerBotSpeech('start');
       void stockfishEngine.newGame({ isChess960: isChess960Mode }).catch(() => {});
 
       const firstTurn = chess960GameRef.current ? chess960GameRef.current.turn() : gameRef.current.turn();
       if (firstTurn !== assigned) {
         void makeBotMove(sessionId, botLevel);
       }
+    } else {
+      setBotBubble(null);
     }
   };
 
@@ -1828,7 +1953,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
         ? 'Белые'
         : 'Чёрные'
       : isBot
-      ? `Stockfish · ${botLevel}`
+      ? selectedBot.name
       : displayName;
 
     return (
@@ -1836,14 +1961,14 @@ export const PlayMode: React.FC<PlayModeProps> = ({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
             <div
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[5px] border ${
+              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[5px] border overflow-hidden ${
                 isTurn
                   ? 'bg-[#81B64C]/20 border-[#81B64C] text-[#81B64C]'
                   : 'bg-[#262421] border-[#3C3A37] text-[#BABABA]'
               }`}
             >
               {isBot ? (
-                <Bot className="w-4 h-4" strokeWidth={1.75} />
+                <BotAvatar bot={selectedBot} className="w-full h-full" />
               ) : isLocal ? (
                 <PawnIcon color={side} />
               ) : (
@@ -1855,7 +1980,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
                 <span className="truncate">{playerLabel}</span>
                 {isBot && (
                   <span className="font-mono text-[11px] font-normal tabular-nums text-[#BABABA]">
-                    {botLevel === 20 ? '(макс.)' : `(${estimateBotElo(botLevel)})`}
+                    ({selectedBot.rating})
                   </span>
                 )}
                 {isBot && botThinking && (
@@ -1907,7 +2032,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
         ? 'Белые'
         : 'Чёрные'
       : isBot
-      ? `Stockfish · ${botLevel}`
+      ? selectedBot.name
       : displayName;
 
     return (
@@ -1917,14 +2042,14 @@ export const PlayMode: React.FC<PlayModeProps> = ({
       >
         <div className="flex items-center gap-2 min-w-0">
           <div
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[5px] border ${
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-[5px] border overflow-hidden ${
               isTurn
                 ? 'bg-[#81B64C]/20 border-[#81B64C] text-[#81B64C]'
                 : 'bg-[#262421] border-[#3C3A37] text-[#BABABA]'
             }`}
           >
             {isBot ? (
-              <Bot className="w-4 h-4" strokeWidth={1.75} />
+              <BotAvatar bot={selectedBot} className="w-full h-full" />
             ) : isLocal ? (
               <PawnIcon color={side} />
             ) : (
@@ -1960,7 +2085,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
           </div>
         ) : (
           <span className="font-mono text-[12px] text-[#BABABA] shrink-0">
-            {isBot ? (botLevel === 20 ? 'макс.' : estimateBotElo(botLevel)) : ''}
+            {isBot ? selectedBot.rating : ''}
           </span>
         )}
 
@@ -2000,7 +2125,30 @@ export const PlayMode: React.FC<PlayModeProps> = ({
       <div className="flex h-full w-full flex-col overflow-hidden">
         {phase === 'setup' ? (
           <>
-          {isPositionMode ? (
+          {playOpponent === 'bot' ? (
+            <div className="flex h-full w-full flex-col overflow-hidden py-0.5">
+              <BotSelector
+                selectedBot={selectedBot}
+                defeatedBotIds={defeatedBotIds}
+                playOpponent={playOpponent}
+                onChangePlayOpponent={(next) => {
+                  setPlayOpponent(next);
+                  setPositionStartError('');
+                }}
+                onSelectBot={handleSelectBot}
+                timeControl={timeControl}
+                timeControls={TIME_CONTROLS}
+                onChangeTimeControl={setTimeControl}
+                colorChoice={colorChoice}
+                onChangeColorChoice={setColorChoice}
+                blindfoldMode={blindfoldMode}
+                onToggleBlindfold={() => setBlindfoldMode((prev) => !prev)}
+                engineLoading={engineLoading}
+                isMobile={true}
+                onStartGame={startGame}
+              />
+            </div>
+          ) : isPositionMode ? (
             <div
               ref={containerRef}
               className="flex h-full w-full flex-col items-center gap-2.5 overflow-y-auto pb-4 px-1"
@@ -2378,7 +2526,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
             </MobileBottomSheet>
           </>
         ) : (
-          <div ref={containerRef} className="flex h-full w-full flex-col items-center justify-between gap-1 overflow-hidden">
+          <div ref={containerRef} className="relative flex h-full w-full flex-col items-center justify-between gap-1 overflow-hidden">
             {/* 1. Horizontal moves ribbon above board */}
             <MoveList
               variant="horizontal"
@@ -2389,6 +2537,19 @@ export const PlayMode: React.FC<PlayModeProps> = ({
 
             {/* 2. Opponent bar */}
             {renderMobilePlayerBar(topColor)}
+
+            {/* Floating bot speech bubble right under opponent bar (never shrinks board) */}
+            {!isLocal && botBubble && phase === 'playing' && (
+              <button
+                key={botBubble.key}
+                type="button"
+                onClick={() => setBotBubble(null)}
+                style={{ maxWidth: `${Math.max(240, boardSize - 12)}px` }}
+                className="pointer-events-auto absolute top-[72px] left-1/2 -translate-x-1/2 z-20 rounded-[10px] bg-[#F4F5E5] px-3 py-1.5 text-left text-[11.5px] font-semibold leading-snug text-[#1B241D] shadow-[0_6px_18px_rgba(0,0,0,0.45)] border border-[#81B64C]/50 animate-fade-slide cursor-pointer"
+              >
+                <span className="line-clamp-2">{botBubble.text}</span>
+              </button>
+            )}
 
             {/* 3. Fixed square board (zero resize when opening Analysis sheet) */}
             <InteractiveBoard
@@ -2807,6 +2968,9 @@ export const PlayMode: React.FC<PlayModeProps> = ({
           playerColor={playerColor}
           playerDisplayName={displayName}
           botLevel={botLevel}
+          botProfile={isLocal ? null : selectedBot}
+          botEndQuote={isLocal ? undefined : botEndQuote}
+          newlyUnlockedBot={isLocal ? null : newlyUnlockedBot}
           moves={moves}
           ratingEntry={
             lastSavedGameId
@@ -2831,8 +2995,16 @@ export const PlayMode: React.FC<PlayModeProps> = ({
     );
   }
 
+  const isDesktopBotPicker = phase === 'setup' && playOpponent === 'bot';
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-3 lg:gap-4 lg:h-full lg:overflow-hidden items-start">
+    <div
+      className={`grid grid-cols-1 gap-3 lg:gap-4 lg:h-full lg:overflow-hidden items-start ${
+        isDesktopBotPicker
+          ? 'lg:grid-cols-[minmax(0,1fr)_480px]'
+          : 'lg:grid-cols-[minmax(0,1fr)_360px]'
+      }`}
+    >
       {/* Left: Chessboard column */}
       <div ref={containerRef} className="flex flex-col items-center justify-center w-full lg:h-full min-h-0">
         {phase === 'setup' && isPositionMode ? (
@@ -2906,6 +3078,30 @@ export const PlayMode: React.FC<PlayModeProps> = ({
       </div>
 
       {/* Right panel */}
+      {isDesktopBotPicker ? (
+        <aside className="flex flex-col h-[720px] lg:h-full lg:max-h-full overflow-hidden min-h-0">
+          <BotSelector
+            selectedBot={selectedBot}
+            defeatedBotIds={defeatedBotIds}
+            playOpponent={playOpponent}
+            onChangePlayOpponent={(next) => {
+              setPlayOpponent(next);
+              setPositionStartError('');
+            }}
+            onSelectBot={handleSelectBot}
+            timeControl={timeControl}
+            timeControls={TIME_CONTROLS}
+            onChangeTimeControl={setTimeControl}
+            colorChoice={colorChoice}
+            onChangeColorChoice={setColorChoice}
+            blindfoldMode={blindfoldMode}
+            onToggleBlindfold={() => setBlindfoldMode((prev) => !prev)}
+            engineLoading={engineLoading}
+            isMobile={false}
+            onStartGame={startGame}
+          />
+        </aside>
+      ) : (
       <aside className="kn-panel flex flex-col lg:h-full lg:max-h-full lg:overflow-hidden min-h-0">
         <div
           className={`p-4 flex flex-col gap-3.5 flex-1 min-h-0 ${
@@ -3106,7 +3302,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
                         ? 'Партия вдвоём'
                         : isActiveChess960
                         ? `Шахматы 960 #${fischerSetup.positionNumber}`
-                        : 'Партия со Stockfish')}
+                        : `${selectedBot.name} (${selectedBot.rating})`)}
                   </h2>
                   <p className="text-[11.5px] text-[#BABABA] tabular-nums flex items-center gap-1.5 mt-0.5">
                     {phase === 'ended' ? (
@@ -3146,6 +3342,22 @@ export const PlayMode: React.FC<PlayModeProps> = ({
                   <RefreshCw className="w-4 h-4" strokeWidth={1.75} />
                 </button>
               </div>
+
+              {!isLocal && botBubble && phase === 'playing' && (
+                <div
+                  key={botBubble.key}
+                  className="flex items-start gap-2.5 rounded-[9px] bg-[#1A2D1F] border border-[#35543B] p-2 shrink-0 animate-fade-slide"
+                >
+                  <BotAvatar bot={selectedBot} className="w-9 h-9 rounded-[7px]" />
+                  <div className="relative min-w-0 flex-1 rounded-[8px] bg-[#F4F5E5] px-2.5 py-1.5 text-[12px] font-medium leading-snug text-[#1B241D]">
+                    <span
+                      aria-hidden="true"
+                      className="absolute -left-1.5 top-2.5 h-0 w-0 border-y-[4px] border-y-transparent border-r-[6px] border-r-[#F4F5E5]"
+                    />
+                    {botBubble.text}
+                  </div>
+                </div>
+              )}
 
               {isActiveChess960 && phase === 'playing' && (
                 <div className="rounded-[6px] bg-[#262421] border border-[#3C3A37] px-2.5 py-1.5 text-[11px] text-[#BABABA] shrink-0">
@@ -3319,6 +3531,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
           )}
         </div>
       </aside>
+      )}
 
       <GameOverModal
         open={gameOverModalOpen && phase === 'ended'}
@@ -3332,6 +3545,9 @@ export const PlayMode: React.FC<PlayModeProps> = ({
         playerColor={playerColor}
         playerDisplayName={displayName}
         botLevel={botLevel}
+        botProfile={isLocal ? null : selectedBot}
+        botEndQuote={isLocal ? undefined : botEndQuote}
+        newlyUnlockedBot={isLocal ? null : newlyUnlockedBot}
         moves={moves}
         ratingEntry={
           lastSavedGameId

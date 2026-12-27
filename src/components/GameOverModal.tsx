@@ -22,6 +22,8 @@ import {
   ClassificationBadge,
   DrawBadge,
 } from './ClassificationUI';
+import { BotAvatar } from './BotAvatar';
+import type { BotProfile } from '../data/bots';
 
 interface GameOverModalProps {
   open: boolean;
@@ -35,6 +37,9 @@ interface GameOverModalProps {
   playerColor: PieceColor;
   playerDisplayName: string;
   botLevel: number;
+  botProfile?: BotProfile | null;
+  botEndQuote?: string;
+  newlyUnlockedBot?: BotProfile | null;
   moves: AnalyzedMove[];
   ratingEntry: RatingHistoryPoint | null;
   currentRating: number;
@@ -130,6 +135,9 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   playerColor,
   playerDisplayName,
   botLevel,
+  botProfile,
+  botEndQuote,
+  newlyUnlockedBot,
   moves,
   ratingEntry,
   currentRating,
@@ -198,9 +206,9 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
         ? 'text-[#F07A77]'
         : 'text-[#FFFFFF]';
 
-  const botRating = estimateBotElo(botLevel);
+  const botRating = botProfile ? botProfile.rating : estimateBotElo(botLevel);
   const leftLabel = isLocal ? 'Белые' : playerDisplayName || 'Вы';
-  const rightLabel = isLocal ? 'Чёрные' : `Stockfish · ${botLevel}`;
+  const rightLabel = isLocal ? 'Чёрные' : botProfile ? botProfile.name : `Stockfish · ${botLevel}`;
   const scoreDisplay = result === '1/2-1/2' ? '½ — ½' : result.replace('-', ' — ');
   const isEvaluatingAny =
     !isLocal && !isChess960 && (stats.left.pendingCount > 0 || stats.right.pendingCount > 0);
@@ -304,7 +312,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
             {/* Right player */}
             <div className="flex flex-col items-center text-center min-w-0">
               <div
-                className={`relative flex h-12 w-12 items-center justify-center rounded-[10px] border-2 ${
+                className={`relative flex h-12 w-12 items-center justify-center rounded-[10px] border-2 overflow-hidden ${
                   rightWon
                     ? 'bg-[#81B64C]/20 border-[#81B64C] text-[#81B64C]'
                     : 'bg-[#262421] border-[#3C3A37] text-[#BABABA]'
@@ -312,6 +320,8 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
               >
                 {isLocal ? (
                   <PawnAvatar color={stats.rightColor} />
+                ) : botProfile ? (
+                  <BotAvatar bot={botProfile} className="w-full h-full" />
                 ) : (
                   <Bot className="w-6 h-6" strokeWidth={1.8} />
                 )}
@@ -333,6 +343,29 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
               </div>
             </div>
           </div>
+
+          {!isLocal && botProfile && botEndQuote && (
+            <div className="flex items-center gap-2.5 rounded-[10px] bg-[#1C2D20] border border-[#35543B] px-3 py-2">
+              <BotAvatar bot={botProfile} className="w-9 h-9 rounded-[7px]" />
+              <div className="min-w-0 flex-1 rounded-[8px] bg-[#F4F5E5] px-2.5 py-1.5 text-[12px] font-medium leading-snug text-[#1B241D]">
+                {botEndQuote}
+              </div>
+            </div>
+          )}
+
+          {!isLocal && newlyUnlockedBot && (
+            <div className="flex items-center gap-2.5 rounded-[10px] bg-[#81B64C]/15 border border-[#81B64C]/60 px-3 py-2">
+              <BotAvatar bot={newlyUnlockedBot} className="w-9 h-9 rounded-[7px]" />
+              <div className="min-w-0 flex-1">
+                <div className="text-[11px] font-bold uppercase tracking-wide text-[#9AD15C]">
+                  Открыт новый бот!
+                </div>
+                <div className="text-[13px] font-bold text-[#FFFFFF] truncate">
+                  {newlyUnlockedBot.name} ({newlyUnlockedBot.rating})
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Brilliant / Mistakes / Blunders table */}
           <div className="rounded-[10px] bg-[#312E2B] border border-[#3C3A37] divide-y divide-[#3C3A37]">

@@ -263,25 +263,32 @@ export async function deleteMyLeaderboardEntry(uid: string): Promise<void> {
 }
 
 export function getFriendlyLeaderboardError(error: unknown): string {
+  console.error('Full Leaderboard/Auth error:', error);
+  const errCode =
+    error && typeof error === 'object' && 'code' in error
+      ? String((error as { code: unknown }).code)
+      : '';
   const raw = error instanceof Error ? error.message : String(error);
   const lower = raw.toLowerCase();
-  if (lower.includes('popup-closed-by-user')) {
-    return 'Вход через Google отменён.';
+  const codeSuffix = errCode ? ` (${errCode})` : '';
+
+  if (lower.includes('popup-closed-by-user') || errCode.includes('popup-closed-by-user')) {
+    return `Вход через Google отменён.${codeSuffix}`;
   }
-  if (lower.includes('popup-blocked')) {
-    return 'Браузер заблокировал окно входа. Разрешите всплывающие окна.';
+  if (lower.includes('popup-blocked') || errCode.includes('popup-blocked')) {
+    return `Браузер заблокировал окно входа. Разрешите всплывающие окна.${codeSuffix}`;
   }
-  if (lower.includes('unauthorized-domain')) {
-    return 'Этот домен не добавлен в Authorized domains в Firebase Authentication.';
+  if (lower.includes('unauthorized-domain') || errCode.includes('unauthorized-domain')) {
+    return `Этот домен не добавлен в Authorized domains в Firebase Authentication.${codeSuffix}`;
   }
-  if (lower.includes('quota exceeded')) {
-    return 'Дневной лимит Firebase исчерпан. Попробуйте позже (сброс в полночь по тихоокеанскому времени).';
+  if (lower.includes('quota exceeded') || errCode.includes('quota-exceeded')) {
+    return `Дневной лимит Firebase исчерпан. Попробуйте позже.${codeSuffix}`;
   }
-  if (lower.includes('permission') || lower.includes('insufficient')) {
-    return 'Нет прав на выполнение операции. Проверьте, что аккаунт Google подтверждён.';
+  if (lower.includes('permission') || lower.includes('insufficient') || errCode.includes('permission-denied')) {
+    return `Нет прав на выполнение операции.${codeSuffix}`;
   }
-  if (lower.includes('network') || lower.includes('offline')) {
-    return 'Нет соединения с Firebase. Проверьте интернет.';
+  if (lower.includes('network') || lower.includes('offline') || errCode.includes('network-request-failed')) {
+    return `Нет соединения с Firebase.${codeSuffix}`;
   }
   if (
     lower.includes('ник ') ||
@@ -290,5 +297,5 @@ export function getFriendlyLeaderboardError(error: unknown): string {
   ) {
     return raw;
   }
-  return 'Не удалось выполнить запрос. Попробуйте ещё раз.';
+  return `Не удалось выполнить запрос.${codeSuffix}`;
 }

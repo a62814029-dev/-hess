@@ -1,7 +1,6 @@
 import React, { useMemo } from 'react';
 import {
   AlertTriangle,
-  Bot,
   ChevronRight,
   Flame,
   Puzzle,
@@ -11,7 +10,14 @@ import {
   User,
 } from 'lucide-react';
 import type { UserProgressStore } from '../types/chess';
-import { estimateBotElo, getBotTitle } from '../engine/stockfishService';
+import {
+  BOTS,
+  isBotUnlocked,
+  loadDefeatedBotIds,
+  saveSelectedBotId,
+  type BotProfile,
+} from '../data/bots';
+import { BotAvatar } from './BotAvatar';
 import { loadPuzzleStats } from '../utils/lichessPuzzles';
 import { loadMyMistakes } from '../utils/myMistakes';
 import { INITIAL_PLAYER_ELO } from '../utils/ratingStats';
@@ -27,19 +33,20 @@ interface MobileHomeScreenProps {
   onOpenReview: () => void;
 }
 
-function getRecommendedBotLevel(playerRating: number): number {
-  let bestLevel = 1;
+function getRecommendedBot(playerRating: number): BotProfile {
+  const defeatedIds = loadDefeatedBotIds();
+  const pool = BOTS.filter((b) => isBotUnlocked(b, defeatedIds));
+  const candidates = pool.length > 0 ? pool : BOTS;
+  let best = candidates[0];
   let bestDiff = Infinity;
-  for (let lvl = 1; lvl <= 20; lvl += 1) {
-    const botElo = estimateBotElo(lvl);
-    // Slight preference for a bot at or just above player's Elo for steady growth
-    const diff = Math.abs(botElo - (playerRating + 40));
+  for (const bot of candidates) {
+    const diff = Math.abs(bot.rating - (playerRating + 40));
     if (diff < bestDiff) {
       bestDiff = diff;
-      bestLevel = lvl;
+      best = bot;
     }
   }
-  return bestLevel;
+  return best;
 }
 
 function getNextMilestone(solved: number): number {
@@ -71,9 +78,7 @@ export const MobileHomeScreen: React.FC<MobileHomeScreenProps> = ({
   const streak = progress.dailyStreak?.currentStreak ?? 0;
   const bestStreak = Math.max(progress.dailyStreak?.bestStreak ?? 0, streak);
 
-  const recommendedLevel = useMemo(() => getRecommendedBotLevel(rating), [rating]);
-  const recommendedElo = estimateBotElo(recommendedLevel);
-  const recommendedTitle = getBotTitle(recommendedLevel);
+  const recommendedBot = useMemo(() => getRecommendedBot(rating), [rating]);
 
   const puzzleMilestone = getNextMilestone(puzzleStats.totalSolved);
   const puzzlePct = Math.round((puzzleStats.totalSolved / puzzleMilestone) * 100);
@@ -157,25 +162,29 @@ export const MobileHomeScreen: React.FC<MobileHomeScreenProps> = ({
         <section className="rounded-[10px] border border-[#3C3A37] bg-[#262421] p-3">
           <div className="flex items-center justify-between gap-2.5">
             <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-[8px] border border-[#3C3A37] bg-[#312E2B]">
-                <Bot className="h-[18px] w-[18px] text-[#81B64C]" strokeWidth={2} />
-              </div>
+              <BotAvatar
+                bot={recommendedBot}
+                className="h-[38px] w-[38px] rounded-[8px] border border-[#81B64C]/40"
+              />
               <div className="min-w-0">
                 <div className="text-[11px] font-semibold text-[#9A9690]">
                   Рекомендуемый бот
                 </div>
                 <div className="truncate text-[14px] font-bold leading-tight text-[#FFFFFF]">
-                  Уровень {recommendedLevel} · {recommendedTitle}
+                  {recommendedBot.name}
                 </div>
                 <div className="mt-0.5 font-mono text-[11.5px] font-semibold text-[#81B64C] tabular-nums">
-                  {recommendedLevel === 20 ? 'макс.' : `${recommendedElo} Эло`}
+                  {recommendedBot.rating} Эло
                 </div>
               </div>
             </div>
 
             <button
               type="button"
-              onClick={() => onPlayRecommendedBot(recommendedLevel)}
+              onClick={() => {
+                saveSelectedBotId(recommendedBot.id);
+                onPlayRecommendedBot(recommendedBot.stockfishLevel);
+              }}
               className="btn-chess-secondary flex min-h-[38px] shrink-0 items-center gap-1 rounded-[8px] px-3 text-[12.5px] font-semibold active:scale-[0.97] cursor-pointer"
             >
               <span>Выбрать</span>
