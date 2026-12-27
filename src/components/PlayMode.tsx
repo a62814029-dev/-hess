@@ -2999,7 +2999,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
 
   return (
     <div
-      className={`grid grid-cols-1 gap-3 lg:gap-4 lg:h-full lg:overflow-hidden items-start ${
+      className={`grid grid-cols-1 gap-3 lg:gap-4 lg:h-full lg:grid-rows-[minmax(0,1fr)] lg:items-stretch lg:overflow-hidden items-start ${
         isDesktopBotPicker
           ? 'lg:grid-cols-[minmax(0,1fr)_480px]'
           : 'lg:grid-cols-[minmax(0,1fr)_360px]'
@@ -3079,7 +3079,7 @@ export const PlayMode: React.FC<PlayModeProps> = ({
 
       {/* Right panel */}
       {isDesktopBotPicker ? (
-        <aside className="flex flex-col h-[720px] lg:h-full lg:max-h-full overflow-hidden min-h-0">
+        <aside className="flex flex-col h-[calc(100dvh-140px)] min-h-[420px] lg:h-full lg:min-h-0 lg:max-h-full overflow-hidden">
           <BotSelector
             selectedBot={selectedBot}
             defeatedBotIds={defeatedBotIds}

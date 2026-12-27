@@ -24,81 +24,61 @@ export interface BotSpeechSet {
   draw: string;
 }
 
-export type HolidayAvatarVariant =
+export type BotAvatarVariant =
+  // Праздничные
+  | 'santa'
+  | 'snow_maiden'
   | 'snowman'
   | 'yeti'
-  | 'surfing_santa'
-  | 'tree'
-  | 'elf'
-  | 'gingerbread';
+  | 'christmas_tree'
+  | 'gingerbread'
+  // Стримеры
+  | 'streamer_headphones'
+  | 'streamer_mic'
+  | 'streamer_gamer'
+  | 'streamer_vlogger'
+  | 'streamer_night'
+  | 'streamer_pink_hair'
+  // Звёзды шахмат
+  | 'chess_prodigy'
+  | 'chess_gm'
+  | 'chess_endgame_queen'
+  | 'chess_attack_master'
+  | 'chess_professor'
+  | 'chess_blitz_champ'
+  // Знаменитости
+  | 'celeb_actor'
+  | 'celeb_chef'
+  | 'celeb_astronaut'
+  | 'celeb_scientist'
+  | 'celeb_artist'
+  | 'celeb_designer'
+  // Спортсмены
+  | 'athlete_footballer'
+  | 'athlete_basketballer'
+  | 'athlete_boxer'
+  | 'athlete_tennis'
+  | 'athlete_swimmer'
+  | 'athlete_runner'
+  // Музыканты
+  | 'musician_rapper'
+  | 'musician_guitarist'
+  | 'musician_dj'
+  | 'musician_pianist'
+  | 'musician_drummer'
+  | 'musician_singer';
 
-export type HumanHairStyle =
-  | 'spiky'
-  | 'bob'
-  | 'long'
-  | 'curly'
-  | 'pompadour'
-  | 'bun'
-  | 'bald'
-  | 'parted'
-  | 'braids'
-  | 'fluffy';
-
-export type FacialHairStyle = 'none' | 'beard' | 'mustache' | 'goatee' | 'stubble';
-
-export type GlassesStyle = 'none' | 'round' | 'square' | 'sunglasses' | 'visor';
-
-export type HeadwearStyle =
-  | 'none'
-  | 'cap'
-  | 'cap_back'
-  | 'beanie'
-  | 'headphones'
-  | 'crown'
-  | 'fedora'
-  | 'turban'
-  | 'headband';
-
-export type OutfitStyle =
-  | 'hoodie'
-  | 'suit'
-  | 'jersey'
-  | 'jacket'
-  | 'turtleneck'
-  | 'sweater';
-
-export type AvatarEmotion = 'smile' | 'grin' | 'smirk' | 'focused' | 'wink' | 'excited';
-
-export type BotAvatarConfig =
-  | {
-      kind: 'holiday';
-      variant: HolidayAvatarVariant;
-      bgFrom: string;
-      bgTo: string;
-    }
-  | {
-      kind: 'character';
-      bgFrom: string;
-      bgTo: string;
-      skinColor: string;
-      hairStyle: HumanHairStyle;
-      hairColor: string;
-      facialHair?: FacialHairStyle;
-      glasses?: GlassesStyle;
-      headwear?: HeadwearStyle;
-      headwearColor?: string;
-      outfit: OutfitStyle;
-      outfitColor: string;
-      outfitAccent?: string;
-      emotion: AvatarEmotion;
-      freckles?: boolean;
-      earring?: boolean;
-    };
+export interface BotAvatarConfig {
+  variant: BotAvatarVariant;
+  bgFrom: string;
+  bgTo: string;
+  accent: string;
+}
 
 export interface BotBehaviorConfig {
   rating: number;
   style: BotStyleId;
-  /** Probability [0..1] of playing a random/semi-random legal move instead of top Stockfish move */
+  /** Probability [0..1] of playing a random/styled legal move instead of top Stockfish move */
   randomMoveChance: number;
   /** Probability [0..1] of choosing a noticeably weaker MultiPV candidate move */
   blunderChance: number;
@@ -107,16 +87,18 @@ export interface BotBehaviorConfig {
 export interface BotProfile {
   id: string;
   name: string;
+  /** Clear archetype label shown prominently under the bot's name */
+  role: string;
   category: BotCategoryId;
   rating: number;
   stockfishLevel: number;
   style: BotStyleId;
+  /** One short sentence about playing style */
+  stylePhrase: string;
   description: string;
   behavior: BotBehaviorConfig;
   speeches: BotSpeechSet;
   avatar: BotAvatarConfig;
-  /** Bot ID in the same category that must be defeated to unlock this bot */
-  unlockAfterBotId?: string;
 }
 
 export interface BotCategoryMeta {
@@ -144,1688 +126,1150 @@ export const BOT_STYLE_LABELS: Record<BotStyleId, string> = {
 
 export const BOTS: BotProfile[] = [
   // =========================================================================
-  // 1. ПРАЗДНИЧНЫЕ (6)
+  // 1. ПРАЗДНИЧНЫЕ (6): Дед Мороз, Снегурочка, Снеговик, Йети, Ёлка, Пряник
   // =========================================================================
   {
+    id: 'holiday-santa',
+    name: 'Мороз Иванович',
+    role: 'Дед Мороз',
+    category: 'holiday',
+    rating: 400,
+    stockfishLevel: 2,
+    style: 'balanced',
+    stylePhrase: 'Играет по-доброму, иногда дарит фигуры в центр.',
+    description: 'Добрый зимний волшебник с красным мешком подарков и пушистой бородой.',
+    behavior: { rating: 400, style: 'balanced', randomMoveChance: 0.36, blunderChance: 0.28 },
+    speeches: {
+      start: 'Хо-хо-хо! Загадывай желание и делай первый ход!',
+      capture: [
+        'Ой, попался подарочек в мой красный мешок!',
+        'Хо-хо! Забираю фигуру под бой курантов!',
+      ],
+      check: [
+        'Звенит бубенец — твоему королю шах!',
+        'Держи морозный шах с самого севера!',
+      ],
+      playerMistake: [
+        'Ой-ой, рановато такой подарок отдавать!',
+        'Хо-хо, даже сквозь очки заметил ошибку!',
+      ],
+      win: 'Вот это праздник! Победа за Дедом Морозом!',
+      loss: 'Молодец! Ты заслужил самый большой подарок!',
+      draw: 'Праздничная ничья — всем по мандаринке!',
+    },
+    avatar: { variant: 'santa', bgFrom: '#D93838', bgTo: '#8E1D23', accent: '#FACC15' },
+  },
+  {
+    id: 'holiday-snow-maiden',
+    name: 'Вьюга',
+    role: 'Снегурочка',
+    category: 'holiday',
+    rating: 750,
+    stockfishLevel: 4,
+    style: 'defensive',
+    stylePhrase: 'Выстраивает спокойную и аккуратную защиту.',
+    description: 'Улыбчивая Снегурочка в голубой шубке и кокошнике со снежинками.',
+    behavior: { rating: 750, style: 'defensive', randomMoveChance: 0.18, blunderChance: 0.20 },
+    speeches: {
+      start: 'Пусть партия будет лёгкой, как первый снег!',
+      capture: [
+        'Тихо, как снежинка, опускается моя фигура!',
+        'Ой, кажется, я красиво забрала!',
+      ],
+      check: [
+        'Узорный морозный шах твоему королю!',
+        'Слышишь звон льдинок? Это шах!',
+      ],
+      playerMistake: [
+        'Осторожнее на льду, тут легко поскользнуться!',
+        'Кажется, эта фигура осталась без прикрытия.',
+      ],
+      win: 'Ура! Зимняя сказка закончилась моей победой!',
+      loss: 'Какая тёплая и сильная игра! Браво!',
+      draw: 'Мирная зимняя ничья — красота!',
+    },
+    avatar: { variant: 'snow_maiden', bgFrom: '#38BDF8', bgTo: '#0369A1', accent: '#E0F2FE' },
+  },
+  {
     id: 'holiday-snowman',
-    name: 'Снеговик',
+    name: 'Снежок',
+    role: 'Снеговик',
     category: 'holiday',
     rating: 300,
     stockfishLevel: 1,
     style: 'early_queen',
-    description: 'Весёлый зимний добряк. Любит сразу выводить ферзя погулять на мороз.',
-    behavior: {
-      rating: 300,
-      style: 'early_queen',
-      randomMoveChance: 0.42,
-      blunderChance: 0.34,
-    },
+    stylePhrase: 'Любит сразу выводить ферзя погулять на мороз.',
+    description: 'Весёлый снеговик с носом-морковкой, ведром и красным шарфом.',
+    behavior: { rating: 300, style: 'early_queen', randomMoveChance: 0.44, blunderChance: 0.34 },
     speeches: {
-      start: 'Брр, какая свежая позиция! Пойду греться ферзём вперёд!',
+      start: 'Брр, какая свежая позиция! Бегу ферзём вперёд!',
       capture: [
-        'Ой, я случайно слепил твою фигуру в снежок!',
-        'Хрум! Морковка сегодня смотрит прямо на добычу!',
+        'Ой, слепил твою фигуру в снежок!',
+        'Хрум! Морковка точно указала цель!',
       ],
       check: [
-        'Осторожно, летит ледяной шах!',
-        'Метель дошла до твоего короля — шах!',
+        'Осторожно, летит снежный шах!',
+        'Метель дошла до короля — шах!',
       ],
       playerMistake: [
-        'Ого, кажется, эта фигура немного подтаяла…',
-        'Ой-ой! Я хоть и из снега, но такой подарок заметил!',
+        'Ого, эта фигура будто подтаяла…',
+        'Я хоть и из снега, но такой подарок увидел!',
       ],
       win: 'Ура! Снежный ком принёс победу!',
-      loss: 'Ох, я растаял от твоей атаки… Отличная партия!',
-      draw: 'Ничья — настоящая зимняя сказка!',
+      loss: 'Я растаял от твоей атаки! Классная партия!',
+      draw: 'Ничья — настоящая зимняя дружба!',
     },
-    avatar: {
-      kind: 'holiday',
-      variant: 'snowman',
-      bgFrom: '#1D3C4E',
-      bgTo: '#132733',
-    },
+    avatar: { variant: 'snowman', bgFrom: '#60A5FA', bgTo: '#1E40AF', accent: '#F97316' },
   },
   {
     id: 'holiday-yeti',
-    name: 'Йети',
-    category: 'holiday',
-    rating: 650,
-    stockfishLevel: 3,
-    style: 'aggressive',
-    description: 'Снежный великан из далёких гор. Предпочитает мощные набеги без лишних раздумий.',
-    behavior: {
-      rating: 650,
-      style: 'aggressive',
-      randomMoveChance: 0.25,
-      blunderChance: 0.26,
-    },
-    speeches: {
-      start: 'Р-р-р! Гигант в деле — держи свой центр покрепче!',
-      capture: [
-        'Бах! Одним взмахом лапы стало на фигуру меньше!',
-        'Ррр! Морозный трофей отправляется в пещеру!',
-      ],
-      check: [
-        'Громкий шах с вершины ледника!',
-        'Прячь короля в сугроб — это шах!',
-      ],
-      playerMistake: [
-        'Ха! Мохнатый великан не упустит такой зевок!',
-        'Хмм… даже сквозь пургу видно, что ход был лишним!',
-      ],
-      win: 'Мощный рев победы раздался над горами!',
-      loss: 'Ух, крепкий орешек! Признаю, ты сильнее бури.',
-      draw: 'Никто не отступил — боевая ничья в снегах!',
-    },
-    avatar: {
-      kind: 'holiday',
-      variant: 'yeti',
-      bgFrom: '#213B4D',
-      bgTo: '#152735',
-    },
-  },
-  {
-    id: 'holiday-surfing-santa',
-    name: 'Дед Мороз на сёрфе',
+    name: 'Буран',
+    role: 'Йети',
     category: 'holiday',
     rating: 1050,
     stockfishLevel: 5,
-    style: 'balanced',
-    description: 'Поймал летнюю волну после праздников. Играет раскованно и с отличным настроением.',
-    behavior: {
-      rating: 1050,
-      style: 'balanced',
-      randomMoveChance: 0.08,
-      blunderChance: 0.16,
-    },
+    style: 'aggressive',
+    stylePhrase: 'Давит силой и часто идёт в лобовую атаку.',
+    description: 'Мохнатый снежный великан с весёлым оскалом и сосулькой в лапе.',
+    behavior: { rating: 1050, style: 'aggressive', randomMoveChance: 0.08, blunderChance: 0.16 },
     speeches: {
-      start: 'Хо-хо-хо! Ловим идеальную шахматную волну!',
+      start: 'Р-р-р! Гигант в деле — держи центр крепче!',
       capture: [
-        'Вот это волна — забираем фигуру с брызгами!',
-        'Подарочек в мешок, а доска качается!',
+        'Бах! Одним взмахом лапы стало меньше фигур!',
+        'Трофей уходит в снежную пещеру!',
       ],
       check: [
-        'Солнечный шах прямиком с гребня волны!',
-        'Хо-хо! Прибой добрался до твоего короля!',
+        'Громкий шах с вершины ледника!',
+        'Прячь короля в сугроб — шах!',
       ],
       playerMistake: [
-        'Осторожнее на доске, можно и с волны упасть!',
-        'Тёмные очки не мешают мне видеть такие промахи!',
+        'Ха! Великан не пропустит такой зевок!',
+        'Даже сквозь пургу видно твою ошибку!',
       ],
-      win: 'Победа на полном прибое! Хо-хо-хо!',
-      loss: 'Вот это техника! Заслужил главный подарок!',
-      draw: 'Идеальный баланс на доске — заслуженная ничья!',
+      win: 'Мощный рев победы над горами!',
+      loss: 'Ух, крепкий соперник! Ты сильнее бури.',
+      draw: 'Никто не отступил — боевая ничья!',
     },
-    avatar: {
-      kind: 'holiday',
-      variant: 'surfing_santa',
-      bgFrom: '#164652',
-      bgTo: '#0F2E38',
-    },
+    avatar: { variant: 'yeti', bgFrom: '#22D3EE', bgTo: '#0E7490', accent: '#FFFFFF' },
   },
   {
     id: 'holiday-tree',
-    name: 'Ёлка',
+    name: 'Хвоя',
+    role: 'Ёлка',
     category: 'holiday',
     rating: 1400,
     stockfishLevel: 8,
     style: 'defensive',
-    description: 'Колючая и невозмутимая. Выстраивает прочную оборону, о которую легко уколоться.',
-    unlockAfterBotId: 'holiday-surfing-santa',
-    behavior: {
-      rating: 1400,
-      style: 'defensive',
-      randomMoveChance: 0.02,
-      blunderChance: 0.08,
-    },
+    stylePhrase: 'Колючая оборона — пробить её не так просто.',
+    description: 'Нарядная новогодняя ёлка со звездой на макушке и яркими шарами.',
+    behavior: { rating: 1400, style: 'defensive', randomMoveChance: 0.02, blunderChance: 0.08 },
     speeches: {
-      start: 'Ветки расправлены, гирлянды горят. Попробуй пробить эту хвою!',
+      start: 'Гирлянды горят, ветки расправлены. Попробуй пробить!',
       capture: [
-        'Упс, зацепился за ветку — фигура остаётся на ёлке!',
-        'Ещё одна игрушка украсит мою коллекцию!',
+        'Ещё одна игрушка украсит мою ветку!',
+        'Зацепил за иголку — фигура моя!',
       ],
       check: [
-        'Звезда на макушке зажглась — тебе шах!',
-        'Осторожно, иголки колючие — шах королю!',
+        'Звезда зажглась — тебе шах!',
+        'Осторожно, иголки острые — шах королю!',
       ],
       playerMistake: [
-        'Неудачный ход — одна гирлянда только что погасла.',
-        'Ветви не дремлют: я сразу нашла слабое поле.',
+        'Неудачный ход — одна лампочка погасла.',
+        'Я сразу заметила слабое поле!',
       ],
       win: 'Хвойная крепость выстояла и победила!',
       loss: 'Твоя атака прошла сквозь все иголки. Браво!',
-      draw: 'Мир и спокойствие под зелёными ветвями — ничья!',
+      draw: 'Мир и уют под зелёными ветвями!',
     },
-    avatar: {
-      kind: 'holiday',
-      variant: 'tree',
-      bgFrom: '#193827',
-      bgTo: '#102419',
-    },
-  },
-  {
-    id: 'holiday-elf',
-    name: 'Эльф',
-    category: 'holiday',
-    rating: 1800,
-    stockfishLevel: 12,
-    style: 'knight_lover',
-    description: 'Шустрый мастер из мастерской игрушек. Обожает хитрые прыжки и вилки конями.',
-    unlockAfterBotId: 'holiday-tree',
-    behavior: {
-      rating: 1800,
-      style: 'knight_lover',
-      randomMoveChance: 0,
-      blunderChance: 0,
-    },
-    speeches: {
-      start: 'Колокольчики звенят, а мои кони уже готовы скакать!',
-      capture: [
-        'Щёлк! Аккуратная работа — забираю без лишнего шума!',
-        'Быстро и чисто! Как в лучшей мастерской!',
-      ],
-      check: [
-        'Динь-дон! Звонкий шах прямо в цель!',
-        'Ушки на макушке — твой король под боем!',
-      ],
-      playerMistake: [
-        'Хе-хе! Маленькая ошибка — большой подарок для меня!',
-        'Поспешишь — коня на вилку посадишь!',
-      ],
-      win: 'Мастерская празднует победу! Сыграем ещё?',
-      loss: 'Ничего себе точность! Ты превзошёл самого эльфа!',
-      draw: 'Тонкая ничья — достойный спарринг!',
-    },
-    avatar: {
-      kind: 'holiday',
-      variant: 'elf',
-      bgFrom: '#233F26',
-      bgTo: '#162918',
-    },
+    avatar: { variant: 'christmas_tree', bgFrom: '#22C55E', bgTo: '#14532D', accent: '#FACC15' },
   },
   {
     id: 'holiday-gingerbread',
-    name: 'Пряник',
+    name: 'Имбирь',
+    role: 'Пряник',
     category: 'holiday',
-    rating: 2250,
-    stockfishLevel: 15,
+    rating: 1850,
+    stockfishLevel: 12,
     style: 'tactical',
-    description: 'Сладкий на вид, но расчётливый как стальной капкан. Ошибок почти не прощает.',
-    unlockAfterBotId: 'holiday-elf',
-    behavior: {
-      rating: 2250,
-      style: 'tactical',
-      randomMoveChance: 0,
-      blunderChance: 0,
-    },
+    stylePhrase: 'Хитрый тактик: кажется сладким, но бьёт точно.',
+    description: 'Румяный пряничный человечек с глазурью, красной бабочкой и леденцом.',
+    behavior: { rating: 1850, style: 'tactical', randomMoveChance: 0, blunderChance: 0.02 },
     speeches: {
-      start: 'Меня не так просто раскусить! Проверим твою тактику.',
+      start: 'Меня не так легко раскусить! Проверим тактику.',
       capture: [
-        'Рецепт прост: немного тактики — и фигура исчезает!',
-        'Не сладковато? А вот и точный размен в мою пользу!',
+        'Рецепт прост: связка — и фигура исчезает!',
+        'Сладкий размен в мою пользу!',
       ],
       check: [
         'Горячий шах прямо из печи!',
         'Королю пора искать укрытие — шах!',
       ],
       playerMistake: [
-        'Трещина в глазури! Этот ход дорого обойдётся.',
-        'На вкус как серьёзная неточность — я перехватываю инициативу.',
+        'Трещина в глазури! Это дорого обойдётся.',
+        'На вкус как ошибка — перехватываю инициативу!',
       ],
-      win: 'Идеально пропечённая партия! Победа за мной!',
-      loss: 'Снимаю глазурную бабочку — ты играл блестяще!',
-      draw: 'Сладкая и честная ничья!',
+      win: 'Идеально пропечённая победа!',
+      loss: 'Снимаю бабочку — блестящая партия!',
+      draw: 'Тёплая и честная ничья!',
     },
-    avatar: {
-      kind: 'holiday',
-      variant: 'gingerbread',
-      bgFrom: '#4A2E20',
-      bgTo: '#2E1B12',
-    },
+    avatar: { variant: 'gingerbread', bgFrom: '#F59E0B', bgTo: '#92400E', accent: '#EF4444' },
   },
 
   // =========================================================================
-  // 2. СТРИМЕРЫ (6)
+  // 2. СТРИМЕРЫ (6): в наушниках, с микрофоном, геймер, влогер с камерой,
+  //    ночной стример, девушка с розовыми волосами
   // =========================================================================
   {
-    id: 'streamer-senya',
-    name: 'Сеня Плей',
+    id: 'streamer-headphones',
+    name: 'Макс Эфир',
+    role: 'В наушниках',
     category: 'streamers',
-    rating: 400,
-    stockfishLevel: 1,
+    rating: 450,
+    stockfishLevel: 2,
     style: 'early_queen',
-    description: 'Начинающий стример в светлом худи. Играет на кураже и выводит ферзя в начале партии.',
-    behavior: {
-      rating: 400,
-      style: 'early_queen',
-      randomMoveChance: 0.36,
-      blunderChance: 0.30,
-    },
+    stylePhrase: 'Бодро атакует с первых ходов и любит риск.',
+    description: 'Ведущий ярких трансляций в огромных зелёных наушниках.',
+    behavior: { rating: 450, style: 'early_queen', randomMoveChance: 0.34, blunderChance: 0.28 },
     speeches: {
-      start: 'Всем привет в чате! Сейчас покажу секретный выход ферзя!',
+      start: 'Всем привет в чате! Звук на максимум — погнали!',
       capture: [
-        'Чат, вы видели?! Забрали фигуру на ровном месте!',
-        'Опа, залетает в копилку!',
+        'Чат, вы видели?! Забрали фигуру!',
+        'Бац — и в копилку эфира!',
       ],
       check: [
-        'ШАХ! Подписчики, жмём лайк за дерзость!',
-        'Прямой атакой в короля — шах!',
+        'Громкий шах в прямом эфире!',
+        'Держи выпад прямо по центру!',
       ],
       playerMistake: [
-        'Подожди-подожди… кажется, там что-то висело!',
-        'Чат подсказывает, что этот ход был очень смелым!',
+        'Подожди… кажется, там фигура висит!',
+        'Зрители уже жмут кнопку «ой»!',
       ],
-      win: 'Есть первая победа на стриме! ГГ!',
-      loss: 'Ай-ай, переиграли по всем фронтам! Респект и ГГ!',
-      draw: 'Боевая ничья — зрители довольны!',
+      win: 'Есть победа на стриме! ГГ!',
+      loss: 'Эх, переиграли! Респект и ГГ!',
+      draw: 'Боевая ничья — чат доволен!',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#2B3A42',
-      bgTo: '#1A2429',
-      skinColor: '#F4C7A5',
-      hairStyle: 'parted',
-      hairColor: '#D6B16A',
-      headwear: 'cap_back',
-      headwearColor: '#E5E7EB',
-      outfit: 'hoodie',
-      outfitColor: '#D8DDE3',
-      outfitAccent: '#81B64C',
-      emotion: 'grin',
-    },
+    avatar: { variant: 'streamer_headphones', bgFrom: '#10B981', bgTo: '#065F46', accent: '#A7F3D0' },
   },
   {
-    id: 'streamer-lera',
-    name: 'Лера Блитц',
+    id: 'streamer-mic',
+    name: 'Денис Голос',
+    role: 'С микрофоном',
     category: 'streamers',
-    rating: 750,
+    rating: 850,
     stockfishLevel: 4,
-    style: 'aggressive',
-    description: 'Любительница скоростных эфиров. Обожает острые позиции и фланговые штурмы.',
-    behavior: {
-      rating: 750,
-      style: 'aggressive',
-      randomMoveChance: 0.20,
-      blunderChance: 0.22,
-    },
+    style: 'balanced',
+    stylePhrase: 'Комментирует каждый шаг и играет уверенно.',
+    description: 'Подкастер и стример со студийным микрофоном на стойке.',
+    behavior: { rating: 850, style: 'balanced', randomMoveChance: 0.14, blunderChance: 0.20 },
     speeches: {
-      start: 'Темп, только темп! Не давай времени чату скучать!',
+      start: 'Раз-раз, проверка микрофона! Начинаем разбор.',
       capture: [
-        'Бац! Минус фигура — идём дальше!',
-        'Обожаю такие размены, всё по красоте!',
+        'И это точный размен под аплодисменты!',
+        'Вот так выглядит чистый захват поля.',
       ],
       check: [
-        'Шах в прямом эфире! Двигайся!',
-        'Молниеносный выпад — шах!',
+        'А теперь главный вопрос выпуска: шах!',
+        'Внимание в кадр — объявляю шах!',
       ],
       playerMistake: [
-        'Упс! Попался на мою быструю ловушку!',
-        'Ой, а кто защищать это поле будет?',
+        'Вот это момент для нарезки…',
+        'У меня есть ощущение, что ты поторопился.',
       ],
-      win: 'Стрим закрыт красивой победой! Спасибо за игру!',
-      loss: 'Ого, ты меня обставил на скорости! Классная партия!',
-      draw: 'Фух, сердце стучит — достойная ничья!',
+      win: 'Спасибо, что слушали эту победу!',
+      loss: 'Вот это гость программы! Ты меня переиграл!',
+      draw: 'Отличный выпуск — ничья!',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#3B283E',
-      bgTo: '#241726',
-      skinColor: '#F7D2BA',
-      hairStyle: 'long',
-      hairColor: '#6D3D2B',
-      glasses: 'none',
-      headwear: 'headphones',
-      headwearColor: '#EC4899',
-      outfit: 'hoodie',
-      outfitColor: '#BE4B7B',
-      outfitAccent: '#F9A8D4',
-      emotion: 'excited',
-    },
+    avatar: { variant: 'streamer_mic', bgFrom: '#3B82F6', bgTo: '#1E3A8A', accent: '#FBBF24' },
   },
   {
-    id: 'streamer-toha',
-    name: 'Тоха Пиксель',
+    id: 'streamer-gamer',
+    name: 'Артём Квест',
+    role: 'Геймер',
     category: 'streamers',
-    rating: 1150,
+    rating: 1200,
     stockfishLevel: 6,
     style: 'knight_lover',
-    description: 'Обозреватель ретро-игр и шахматных задач. Верит, что конь сильнее слона.',
-    behavior: {
-      rating: 1150,
-      style: 'knight_lover',
-      randomMoveChance: 0.05,
-      blunderChance: 0.14,
-    },
+    stylePhrase: 'Обожает хитрые прыжки конями, как в аркадах.',
+    description: 'Заядлый игрок с геймпадом и яркими неоновыми очками.',
+    behavior: { rating: 1200, style: 'knight_lover', randomMoveChance: 0.05, blunderChance: 0.12 },
     speeches: {
-      start: 'Пиксели на месте, кони накормлены. Поехали!',
+      start: 'Геймпад заряжен, кони готовы прыгать! Старт!',
       capture: [
-        'Конь прыгнул буквой Г и всё забрал!',
-        'Плюс один очко в мою аркаду!',
+        'Комбо! Минус фигура соперника!',
+        'Плюс очки в мой рекорд!',
       ],
       check: [
-        'Восьмибитный шах прямо в центр экрана!',
-        'Осторожнее — вилка уже близко, шах!',
+        'Критический удар — шах!',
+        'Босс-раунд начался: держи шах!',
       ],
       playerMistake: [
-        'Хех, пропустил скрытую геометрию доски!',
-        'Классический мисклик или подарок? Я забираю!',
+        'Опа, мисклик? Забираю лут!',
+        'Читерский подарок? Нет, просто тактика!',
       ],
-      win: 'Уровень пройден! Победа за Тохой Пикселем!',
-      loss: 'Гейм овер для меня! Ты знаешь чит-коды?',
-      draw: 'Половина очка каждому — честный раунд!',
+      win: 'Уровень пройден! Новый рекорд!',
+      loss: 'Гейм овер для меня! Крутая реакция!',
+      draw: 'Рестарт раунда — ничья!',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#233B36',
-      bgTo: '#162622',
-      skinColor: '#E9B996',
-      hairStyle: 'spiky',
-      hairColor: '#2B2420',
-      glasses: 'square',
-      facialHair: 'stubble',
-      headwear: 'cap',
-      headwearColor: '#3B82F6',
-      outfit: 'hoodie',
-      outfitColor: '#2D3748',
-      outfitAccent: '#60A5FA',
-      emotion: 'smile',
-    },
+    avatar: { variant: 'streamer_gamer', bgFrom: '#6366F1', bgTo: '#312E81', accent: '#38BDF8' },
   },
   {
-    id: 'streamer-dina',
-    name: 'Дина Вайб',
+    id: 'streamer-vlogger',
+    name: 'Соня Кадр',
+    role: 'Влогер с камерой',
     category: 'streamers',
-    rating: 1500,
+    rating: 1550,
     stockfishLevel: 9,
     style: 'tactical',
-    description: 'Ведёт разборы партий и находит неожиданные тактические удары в каждом миттельшпиле.',
-    unlockAfterBotId: 'streamer-toha',
-    behavior: {
-      rating: 1500,
-      style: 'tactical',
-      randomMoveChance: 0,
-      blunderChance: 0.06,
-    },
+    stylePhrase: 'Ловит неожиданные тактические кадры в центре.',
+    description: 'Путешественница и влогер с большой камерой наготове.',
+    behavior: { rating: 1550, style: 'tactical', randomMoveChance: 0, blunderChance: 0.05 },
     speeches: {
-      start: 'Спокойный вайб, но тактику держу наготове. Удачи!',
+      start: 'Снимаем новый влог про лучшую партию дня!',
       capture: [
-        'Вот та самая связка, о которой я говорила!',
-        'Точный расчёт — фигура моя!',
+        'Щёлк! Идеальный снимок взятия!',
+        'Этот ход точно попадёт на обложку!',
       ],
       check: [
-        'Красивый промежуточный шах!',
-        'Нарушаю твою координацию — шах!',
+        'Фокус на короля — шах!',
+        'Вспышка! Красивый промежуточный шах!',
       ],
       playerMistake: [
-        'Ой, сейчас на доске зажгётся красная стрелка…',
-        'Я видела этот ресурс на ход раньше!',
+        'Ой, сейчас на монтаже будет красная стрелка…',
+        'Я поймала эту ошибку в объектив!',
       ],
-      win: 'Разбор не понадобится — комбинация прошла чисто!',
-      loss: 'Ты переиграл меня в тактике! Обязательно покажу на стриме!',
-      draw: 'Чистая, красивая ничья. Приятно было сыграть!',
+      win: 'Кадр дня мой — победа!',
+      loss: 'Ух, ты снял отличный сюжет против меня!',
+      draw: 'Прекрасный финал выпуска — ничья!',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#2F2C4A',
-      bgTo: '#1C1A2E',
-      skinColor: '#F0C09E',
-      hairStyle: 'bun',
-      hairColor: '#1E1B24',
-      glasses: 'round',
-      outfit: 'sweater',
-      outfitColor: '#6D28D9',
-      outfitAccent: '#C4B5FD',
-      emotion: 'smirk',
-      earring: true,
-    },
+    avatar: { variant: 'streamer_vlogger', bgFrom: '#F59E0B', bgTo: '#B45309', accent: '#FEF3C7' },
   },
   {
-    id: 'streamer-kirill',
-    name: 'Кирилл Хайп',
+    id: 'streamer-night',
+    name: 'Фил Ночь',
+    role: 'Ночной стример',
     category: 'streamers',
     rating: 1950,
     stockfishLevel: 13,
-    style: 'aggressive',
-    description: 'Бесстрашный тактик в красной гарнитуре. Давит без пауз с десятого хода.',
-    unlockAfterBotId: 'streamer-dina',
-    behavior: {
-      rating: 1950,
-      style: 'aggressive',
-      randomMoveChance: 0,
-      blunderChance: 0,
-    },
+    style: 'defensive',
+    stylePhrase: 'Спокойно ловит соперника на ошибках в поздней игре.',
+    description: 'Загадочный стример в капюшоне на фоне неоновой луны.',
+    behavior: { rating: 1950, style: 'defensive', randomMoveChance: 0, blunderChance: 0 },
     speeches: {
-      start: 'Гарнитура на максимум, атака на максимум! Начинаем!',
+      start: 'Полночь. Тишина. Идеальное время для шахмат.',
       capture: [
-        'Вот это удар! Линии открываются!',
-        'Беру без сомнений — темп решает всё!',
+        'Спокойно и точно. Фигура уходит в тень.',
+        'Ночью видно каждую незащищённую клетку.',
       ],
       check: [
-        'Штурм продолжается — шах!',
-        'У твоего короля не остаётся кислорода — шах!',
+        'Тихий, но опасный шах.',
+        'Королю пора искать укрытие от неона — шах.',
       ],
       playerMistake: [
-        'Ага! Малейшая неточность — и я врываюсь!',
-        'Нельзя так пассивно защищаться против моего фланга!',
+        'Усталость? Я дождался этой ошибки.',
+        'В ночном блице так рисковать нельзя.',
       ],
-      win: 'Вот это шоу! Победа в атакующем стиле!',
-      loss: 'Мощнейшая защита и контратака! Респект тебе!',
-      draw: 'Огненная партия закончилась ничьей!',
+      win: 'Ночная смена закрыта победой.',
+      loss: 'Ты не спишь и считаешь блестяще! Браво.',
+      draw: 'Равный бой до самого рассвета.',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#452225',
-      bgTo: '#291315',
-      skinColor: '#D69B72',
-      hairStyle: 'spiky',
-      hairColor: '#18181B',
-      facialHair: 'beard',
-      glasses: 'sunglasses',
-      headwear: 'headphones',
-      headwearColor: '#EF4444',
-      outfit: 'jacket',
-      outfitColor: '#B91C1C',
-      outfitAccent: '#111827',
-      emotion: 'grin',
-    },
+    avatar: { variant: 'streamer_night', bgFrom: '#334155', bgTo: '#0F172A', accent: '#A855F7' },
   },
   {
-    id: 'streamer-vlad',
-    name: 'Влад Ультра',
+    id: 'streamer-pink-hair',
+    name: 'Мия Неон',
+    role: 'Стримерша с розовыми волосами',
     category: 'streamers',
-    rating: 2400,
-    stockfishLevel: 17,
-    style: 'tactical',
-    description: 'Легенда ночных турниров. Комбинирует холодную технику и молниеносный расчёт.',
-    unlockAfterBotId: 'streamer-kirill',
-    behavior: {
-      rating: 2400,
-      style: 'tactical',
-      randomMoveChance: 0,
-      blunderChance: 0,
-    },
+    rating: 2350,
+    stockfishLevel: 16,
+    style: 'aggressive',
+    stylePhrase: 'Молниеносная атака с первых секунд партии.',
+    description: 'Яркая звезда эфиров с розовыми волосами и кошачьими наушниками.',
+    behavior: { rating: 2350, style: 'aggressive', randomMoveChance: 0, blunderChance: 0 },
     speeches: {
-      start: 'Режим Ультра включён. Посмотрим, что ты подготовил.',
+      start: 'Неон включён, темп бешеный — успевай защищаться!',
       capture: [
-        'Всё просчитано до мелочей — материал взят.',
-        'Чистый перевод в выигранную позицию!',
+        'Хлоп! Линии вскрыты, забираю!',
+        'Вот так надо играть на победу!',
       ],
       check: [
-        'Холодный шах. Пора считать точные ответы.',
-        'Именно этот шах я готовил три хода назад!',
+        'Яркий шах прямо по центру!',
+        'Некуда прятаться — шах!',
       ],
       playerMistake: [
-        'На уровне 2400 такие оплошности уже не проходят.',
-        'Позиция дрогнула — теперь я заберу инициативу.',
+        'Упс! Против меня такие подарки не проходят.',
+        'Темп потерян — я врываюсь в атаку!',
       ],
-      win: 'Безупречная реализация. Хорошая попытка!',
-      loss: 'Фантастическая точность с твоей стороны! Снимаю шляпу!',
-      draw: 'Устоять против режима Ультра — уже серьёзное достижение!',
+      win: 'Блестящая победа в неоновом стиле!',
+      loss: 'Вау, ты реально выдержал весь натиск! Респект!',
+      draw: 'Огненная партия и честная ничья!',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#1C2E2B',
-      bgTo: '#111D1B',
-      skinColor: '#EBC2A4',
-      hairStyle: 'parted',
-      hairColor: '#1F2937',
-      facialHair: 'goatee',
-      glasses: 'square',
-      outfit: 'turtleneck',
-      outfitColor: '#111827',
-      outfitAccent: '#81B64C',
-      emotion: 'focused',
-    },
+    avatar: { variant: 'streamer_pink_hair', bgFrom: '#EC4899', bgTo: '#831843', accent: '#FCE7F3' },
   },
 
   // =========================================================================
-  // 3. ЗВЁЗДЫ ШАХМАТ (6)
+  // 3. ЗВЁЗДЫ ШАХМАТ (6): юный вундеркинд, гроссмейстер в костюме,
+  //    королева эндшпиля, мастер атаки, старый профессор, чемпионка блица
   // =========================================================================
   {
-    id: 'chess-luka',
-    name: 'Лука Юный',
+    id: 'chess-prodigy',
+    name: 'Тимофей',
+    role: 'Юный вундеркинд',
     category: 'chess_stars',
-    rating: 500,
-    stockfishLevel: 2,
+    rating: 650,
+    stockfishLevel: 3,
     style: 'balanced',
-    description: 'Первоклассник из шахматного кружка. Старается ставить пешки в центр и выводить слонов.',
-    behavior: {
-      rating: 500,
-      style: 'balanced',
-      randomMoveChance: 0.30,
-      blunderChance: 0.28,
-    },
+    stylePhrase: 'Быстро развивает фигуры и ищет простые ловушки.',
+    description: 'Талантливый школьник с блокнотом и деревянным конём в руке.',
+    behavior: { rating: 650, style: 'balanced', randomMoveChance: 0.24, blunderChance: 0.22 },
     speeches: {
-      start: 'Тренер сказал сначала выводить коней и слонов. Попробуем!',
+      start: 'Я вчера выучил новую ловушку! Проверим?',
       capture: [
-        'Ой, я выиграл фигуру! Как на занятии вчера!',
-        'Ура, этот ход точно удался!',
+        'Ура! Прямо как в задачнике!',
+        'Я увидел, что фигура без защиты!',
       ],
       check: [
-        'Смотри, я объявил шах!',
-        'А теперь моему ферзю или слону нравится твой король — шах!',
+        'Шах! Это я сам посчитал!',
+        'Смотри, какая классная диагональ — шах!',
       ],
       playerMistake: [
-        'Кажется, ты забыл защитить фигуру…',
-        'О! Я знаю, как это побить!',
+        'Кажется, ты зевнул!',
+        'О! Я знаю, как тут побить!',
       ],
-      win: 'Ура! Я расскажу тренеру про эту победу!',
-      loss: 'Ты очень здорово играешь! Научишь меня этому приёму?',
-      draw: 'Пат или ничья — всё равно крутая партия!',
+      win: 'Ура! Бегу записывать партию в тетрадь!',
+      loss: 'Здорово сыграно! Покажешь, где я ошибся?',
+      draw: 'Классная ничья! Сыграем ещё?',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#293927',
-      bgTo: '#192418',
-      skinColor: '#F6CFB4',
-      hairStyle: 'fluffy',
-      hairColor: '#7C4A26',
-      outfit: 'sweater',
-      outfitColor: '#2563EB',
-      outfitAccent: '#F8FAFC',
-      emotion: 'smile',
-      freckles: true,
-    },
+    avatar: { variant: 'chess_prodigy', bgFrom: '#38BDF8', bgTo: '#0284C7', accent: '#FDE047' },
   },
   {
-    id: 'chess-klara',
-    name: 'Клара Гамбит',
+    id: 'chess-gm',
+    name: 'Виктор Строгий',
+    role: 'Гроссмейстер в костюме',
     category: 'chess_stars',
-    rating: 950,
-    stockfishLevel: 5,
-    style: 'aggressive',
-    description: 'Обожает старинные гамбиты и открытые вертикали для ладей.',
-    behavior: {
-      rating: 950,
-      style: 'aggressive',
-      randomMoveChance: 0.12,
-      blunderChance: 0.18,
-    },
+    rating: 2450,
+    stockfishLevel: 17,
+    style: 'tactical',
+    stylePhrase: 'Холодный расчёт и железная позиционная логика.',
+    description: 'Серьёзный гроссмейстер в тёмном костюме с галстуком и золотой ладьёй.',
+    behavior: { rating: 2450, style: 'tactical', randomMoveChance: 0, blunderChance: 0 },
     speeches: {
-      start: 'Жизнь слишком коротка для скучных позиций — вперёд в гамбит!',
+      start: 'Сосредоточьтесь. Партия начинается.',
       capture: [
-        'Пешка — ничто, инициатива — всё! Берём!',
-        'Открываем линии для тяжёлых фигур!',
+        'Преимущество становится осязаемым.',
+        'Точное упрощение позиции.',
       ],
       check: [
-        'Классический шах на связке темпов!',
-        'Твой король застрял в центре — шах!',
+        'Неотвратимый шах.',
+        'План реализуется по графику — шах.',
       ],
       playerMistake: [
-        'Нельзя так отставать в развитии против гамбита!',
-        'Темп потерян — расплата будет быстрой!',
+        'С этого хода защита становится крайне трудной.',
+        'Неточность зафиксирована.',
       ],
-      win: 'Романтический стиль снова торжествует!',
-      loss: 'Ты спокойно отбил весь штурм. Очень хладнокровно!',
-      draw: 'Бурный гамбит завершился вечным миром!',
+      win: 'Чистая гроссмейстерская реализация.',
+      loss: 'Впечатляющая точность. Мои поздравления.',
+      draw: 'Достойная турнирная ничья.',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#332C28',
-      bgTo: '#1F1A18',
-      skinColor: '#F1C6A8',
-      hairStyle: 'bob',
-      hairColor: '#B45309',
-      outfit: 'jacket',
-      outfitColor: '#7C2D12',
-      outfitAccent: '#FBBF24',
-      emotion: 'smirk',
-    },
+    avatar: { variant: 'chess_gm', bgFrom: '#475569', bgTo: '#1E293B', accent: '#81B64C' },
   },
   {
-    id: 'chess-arthur',
-    name: 'Артур Классик',
+    id: 'chess-endgame-queen',
+    name: 'Ирина Ладья',
+    role: 'Королева эндшпиля',
     category: 'chess_stars',
-    rating: 1350,
-    stockfishLevel: 8,
+    rating: 1900,
+    stockfishLevel: 12,
     style: 'defensive',
-    description: 'Верный последователь позиционной школы. Строит прочную пешечную цепь.',
-    behavior: {
-      rating: 1350,
-      style: 'defensive',
-      randomMoveChance: 0.03,
-      blunderChance: 0.10,
-    },
+    stylePhrase: 'Стремится к разменам и идеально ведёт концовку.',
+    description: 'Утончённая чемпионка в золотой короне с фигурой ферзя.',
+    behavior: { rating: 1900, style: 'defensive', randomMoveChance: 0, blunderChance: 0 },
     speeches: {
-      start: 'Порядок, развитие и контроль центра. Желаю достойной партии.',
+      start: 'Если дойдём до эндшпиля — там я королева.',
       capture: [
-        'Выгодное упрощение позиции в мою пользу.',
-        'Материал возвращается с процентами.',
+        'Чем меньше фигур, тем яснее путь к победе.',
+        'Прекрасный переход в выгодное окончание.',
       ],
       check: [
-        'Точный профилактический шах.',
-        'Король вынужден потерять рокировку или темп — шах.',
+        'Оттесняю твоего короля — шах.',
+        'Король должен уступить ключ к позиции.',
       ],
       playerMistake: [
-        'Поспешный ход ослабил твои поля.',
-        'Нарушение позиционных принципов редко проходит бесследно.',
+        'Это пешечное ослабление решит исход партии.',
+        'В эндшпиле каждый темп на вес золота.',
       ],
-      win: 'Гармоничная структура фигур принесла закономерный успех.',
-      loss: 'Блестяще разыграно! Даже классическая защита не выдержала.',
-      draw: 'Техничная и справедливая ничья.',
+      win: 'Проходная пешка сказала последнее слово.',
+      loss: 'Блестящая техника! Ты обыграл королеву эндшпиля.',
+      draw: 'Идеальное равновесие до самого конца.',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#23313D',
-      bgTo: '#151E26',
-      skinColor: '#EAD0B9',
-      hairStyle: 'parted',
-      hairColor: '#334155',
-      glasses: 'square',
-      outfit: 'suit',
-      outfitColor: '#334155',
-      outfitAccent: '#38BDF8',
-      emotion: 'focused',
-    },
+    avatar: { variant: 'chess_endgame_queen', bgFrom: '#A855F7', bgTo: '#581C87', accent: '#FACC15' },
   },
   {
-    id: 'chess-mira',
-    name: 'Мира Эндшпиль',
+    id: 'chess-attack-master',
+    name: 'Руслан Штурм',
+    role: 'Мастер атаки',
     category: 'chess_stars',
-    rating: 1750,
+    rating: 1700,
     stockfishLevel: 11,
-    style: 'defensive',
-    description: 'Прекрасно разыгрывает ладейные и пешечные окончания, превращая микроперевес в победу.',
-    unlockAfterBotId: 'chess-arthur',
-    behavior: {
-      rating: 1750,
-      style: 'defensive',
-      randomMoveChance: 0,
-      blunderChance: 0.03,
-    },
+    style: 'aggressive',
+    stylePhrase: 'Жертвует пешки ради стремительной атаки на короля.',
+    description: 'Азартный атакующий мастер в красном жакете на фоне пламени.',
+    behavior: { rating: 1700, style: 'aggressive', randomMoveChance: 0, blunderChance: 0.03 },
     speeches: {
-      start: 'Посмотрим, кто лучше считает окончания. Начинаем!',
+      start: 'Забудь про скуку — идём на штурм короля!',
       capture: [
-        'Упрощаю доску — это играет на мою руку.',
-        'Каждая снятая фигура приближает мой любимый эндшпиль.',
+        'Открываем линии для тяжёлой артиллерии!',
+        'Инициатива горит ярче всего!',
       ],
       check: [
-        'Вынуждаю короля отойти от ключевых полей — шах.',
-        'Активный шах, и линия остаётся за мной.',
+        'Огненный шах! Пора спасаться!',
+        'Залп по открытой вертикали — шах!',
       ],
       playerMistake: [
-        'Такое ослабление пешек скажется через десять ходов.',
-        'Осторожнее с разменами — этот эндшпиль уже хуже для тебя.',
+        'Чуть-чуть замешкался — и я уже внутри крепости!',
+        'Нельзя так пассивно встречать штурм!',
       ],
-      win: 'Проходная пешка дошла до цели. Победа!',
-      loss: 'Ты переиграл меня именно в технике. Мои поздравления!',
-      draw: 'Точная защита с обеих сторон — законная ничья.',
+      win: 'Штурм прошёл на ура! Красивый финал!',
+      loss: 'Железная оборона! Ты сдержал весь огонь.',
+      draw: 'Жаркий поединок завершился миром.',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#2D342E',
-      bgTo: '#1B201C',
-      skinColor: '#F3D2BD',
-      hairStyle: 'long',
-      hairColor: '#1E293B',
-      glasses: 'round',
-      outfit: 'turtleneck',
-      outfitColor: '#475569',
-      outfitAccent: '#81B64C',
-      emotion: 'smile',
-      earring: true,
-    },
+    avatar: { variant: 'chess_attack_master', bgFrom: '#EF4444', bgTo: '#991B1B', accent: '#FDE047' },
   },
   {
-    id: 'chess-otto',
-    name: 'Маэстро Отто',
+    id: 'chess-professor',
+    name: 'Профессор Глеб',
+    role: 'Старый профессор',
     category: 'chess_stars',
-    rating: 2300,
-    stockfishLevel: 16,
+    rating: 1450,
+    stockfishLevel: 8,
     style: 'knight_lover',
-    description: 'Опытный гроссмейстер. Превращает свои фигуры в единый слаженный механизм.',
-    unlockAfterBotId: 'chess-mira',
-    behavior: {
-      rating: 2300,
-      style: 'knight_lover',
-      randomMoveChance: 0,
-      blunderChance: 0,
-    },
+    stylePhrase: 'Ценит классику, порядок и хитрые манёвры конями.',
+    description: 'Мудрый шахматный педагог с седой бородой, в очках и с книгой.',
+    behavior: { rating: 1450, style: 'knight_lover', randomMoveChance: 0.02, blunderChance: 0.07 },
     speeches: {
-      start: 'Я сыграл тысячи партий, но каждая новая до сих пор интригует.',
+      start: 'Помните, коллега: конь любит уютные опорные поля.',
       capture: [
-        'Тонкий манёвр конём — и пешка или фигура падает.',
-        'Забираю ключевого защитника твоего фланга.',
+        'Классический пример тактической внимательности.',
+        'Материал возвращается с научной точностью.',
       ],
       check: [
-        'Старая школа всегда находит уязвимость — шах.',
-        'Королю тесно даже на закрытой доске — шах.',
+        'Обратите внимание на шаховую геометрию!',
+        'Весьма поучительный шах.',
       ],
       playerMistake: [
-        'Любопытный выбор, но объективно это уступка позиции.',
-        'Мой опытный глаз сразу зацепился за эту слабость.',
+        'Хм… этот ход стоит занести в конспект для разбора.',
+        'Немного поспешили, дорогой ученик.',
       ],
-      win: 'Опыт и терпение вновь взяли верх.',
-      loss: 'Изумительно! Настоящая гроссмейстерская игра с твоей стороны!',
-      draw: 'Почтенная ничья, достойная турнирной таблицы.',
+      win: 'Теория вновь подтверждена практикой.',
+      loss: 'Превосходно! Вы готовы сдавать экзамен досрочно!',
+      draw: 'Академическая ничья — отрадно видеть.',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#2F2E2A',
-      bgTo: '#1C1B18',
-      skinColor: '#E5BEA3',
-      hairStyle: 'parted',
-      hairColor: '#CBD5E1',
-      facialHair: 'mustache',
-      glasses: 'round',
-      outfit: 'suit',
-      outfitColor: '#1E293B',
-      outfitAccent: '#A855F7',
-      emotion: 'focused',
-    },
+    avatar: { variant: 'chess_professor', bgFrom: '#14B8A6', bgTo: '#115E59', accent: '#FEF3C7' },
   },
   {
-    id: 'chess-zenith',
-    name: 'Магистр Зенит',
+    id: 'chess-blitz-champ',
+    name: 'Алина Темп',
+    role: 'Чемпионка блица',
     category: 'chess_stars',
     rating: 2800,
     stockfishLevel: 20,
     style: 'tactical',
-    description: 'Абсолютный предел силы. Видит глубокие варианты, тактику и эндшпиль до мата.',
-    unlockAfterBotId: 'chess-otto',
-    behavior: {
-      rating: 2800,
-      style: 'tactical',
-      randomMoveChance: 0,
-      blunderChance: 0,
-    },
+    stylePhrase: 'Абсолютный темп и безупречный счёт в каждом ходе.',
+    description: 'Легенда молниеносных шахмат с золотым секундомером и короной.',
+    behavior: { rating: 2800, style: 'tactical', randomMoveChance: 0, blunderChance: 0 },
     speeches: {
-      start: 'Вершина перед тобой. Покажи всё, на что способен.',
+      start: 'Часы пущены. Успеешь ли за моим темпом?',
       capture: [
-        'Точность сто процентов. Фигура взята без компенсации.',
-        'Неотвратимое материальное преимущество.',
+        'Молниеносный расчёт — фигура снята.',
+        'Ни секунды сомнений.',
       ],
       check: [
-        'Каждый ход — к неизбежной развязке. Шах.',
-        'Линии просчитаны до конца — шах.',
+        'Шах в один клик.',
+        'Вариант просчитан до самого мата.',
       ],
       playerMistake: [
-        'С этого мгновения позиция объективно проиграна.',
-        'Небольшая неточность — этого достаточно.',
+        'Одно мгновение — и партия решена.',
+        'На уровне 2800 это уже решающая ошибка.',
       ],
-      win: 'Математическая точность. Партия завершена.',
-      loss: 'Невероятно… Ты покорил рейтинг 2800! Абсолютный триумф!',
-      draw: 'Выстоять против Магистра Зенита на равных — легендарный результат!',
+      win: 'Безупречная скорость и точность.',
+      loss: 'Фантастика! Ты покорил вершину 2800!',
+      draw: 'Легендарная ничья на равных!',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#173322',
-      bgTo: '#0D1E13',
-      skinColor: '#EAD0BA',
-      hairStyle: 'spiky',
-      hairColor: '#0F172A',
-      headwear: 'crown',
-      headwearColor: '#FBBF24',
-      outfit: 'suit',
-      outfitColor: '#0F172A',
-      outfitAccent: '#81B64C',
-      emotion: 'focused',
-    },
+    avatar: { variant: 'chess_blitz_champ', bgFrom: '#84CC16', bgTo: '#365314', accent: '#FACC15' },
   },
 
   // =========================================================================
-  // 4. ЗНАМЕНИТОСТИ (6)
+  // 4. ЗНАМЕНИТОСТИ (6): актёр, повар, космонавт, учёный, художник, модельер
   // =========================================================================
   {
-    id: 'celeb-bobby',
-    name: 'Бобби Смех',
+    id: 'celeb-actor',
+    name: 'Леон Кадр',
+    role: 'Актёр',
     category: 'celebrities',
-    rating: 450,
-    stockfishLevel: 2,
+    rating: 600,
+    stockfishLevel: 3,
     style: 'early_queen',
-    description: 'Стендап-комик в яркой рубашке. Шутит чаще, чем смотрит на висящие фигуры.',
-    behavior: {
-      rating: 450,
-      style: 'early_queen',
-      randomMoveChance: 0.34,
-      blunderChance: 0.30,
-    },
+    stylePhrase: 'Любит эффектные ходы и рано выводит ферзя на сцену.',
+    description: 'Харизматичный киноактёр в тёмных очках с кинохлопушкой.',
+    behavior: { rating: 600, style: 'early_queen', randomMoveChance: 0.28, blunderChance: 0.24 },
     speeches: {
-      start: 'Готов посмеяться? Мой ферзь уже заказал столик в центре!',
+      start: 'Камера, мотор, ход! Сыграем красиво!',
       capture: [
-        'Ха! Вот это шутка — фигура просто исчезла!',
-        'Забираю как аплодисменты зала!',
+        'Снято! Эффектный дубль!',
+        'Фигура покидает сцену под аплодисменты!',
       ],
       check: [
-        'Тук-тук! Кто там? Это шах!',
-        'Сюрприз для твоего короля!',
+        'Весь свет софитов на короля — шах!',
+        'Вот он, главный поворот сюжета!',
       ],
       playerMistake: [
-        'Ой, надеюсь, это была домашняя заготовка… а не зевок!',
-        'Публика ахнула! Можно я это заберу?',
+        'Ой, актёр забыл реплику… забираю!',
+        'Кажется, это пойдёт в неудачные дубли!',
       ],
-      win: 'Занавес! Всем спасибо, все свободны!',
-      loss: 'Ладно, смеяться буду позже — ты победил по делу!',
-      draw: 'Ничья — лучший финал комедии!',
+      win: 'Овации зала! Финал мой!',
+      loss: 'Браво! Главная роль сегодня твоя!',
+      draw: 'Открытый финал — отличная ничья!',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#3B2F23',
-      bgTo: '#241B14',
-      skinColor: '#F0C09E',
-      hairStyle: 'curly',
-      hairColor: '#5C3A21',
-      facialHair: 'goatee',
-      outfit: 'jacket',
-      outfitColor: '#0D9488',
-      outfitAccent: '#FDE68A',
-      emotion: 'grin',
-    },
+    avatar: { variant: 'celeb_actor', bgFrom: '#F97316', bgTo: '#9A3412', accent: '#FFFFFF' },
   },
   {
-    id: 'celeb-emma',
-    name: 'Эмма Софит',
+    id: 'celeb-chef',
+    name: 'Шеф Марко',
+    role: 'Повар',
     category: 'celebrities',
-    rating: 850,
-    stockfishLevel: 4,
-    style: 'balanced',
-    description: 'Звезда большого экрана. Играет в перерывах между съёмками стильно и уверенно.',
-    behavior: {
-      rating: 850,
-      style: 'balanced',
-      randomMoveChance: 0.14,
-      blunderChance: 0.20,
-    },
+    rating: 950,
+    stockfishLevel: 5,
+    style: 'aggressive',
+    stylePhrase: 'Любит острые атаки, как горячее блюдо с перцем.',
+    description: 'Весёлый шеф-повар в высоком белом колпаке с деревянной ложкой.',
+    behavior: { rating: 950, style: 'aggressive', randomMoveChance: 0.12, blunderChance: 0.18 },
     speeches: {
-      start: 'Камера, мотор, е2-е4! Сыграем красивую сцену!',
+      start: 'Сегодня в меню острая атака на короля!',
       capture: [
-        'Удачный дубль! Фигура выходит из кадра!',
-        'Блистательно! Следующая реплика за тобой.',
+        'Ммм, отличный ингредиент для победы!',
+        'Острый выпад — блюдо готово!',
       ],
       check: [
-        'Весь свет софитов на твоего короля — шах!',
-        'Драматичный поворот сюжета: шах!',
-      ],
-      playerMistake: [
-        'Ой, кажется, здесь актёр забыл сценарий…',
-        'Такой промах даже монтаж не скроет!',
-      ],
-      win: 'Финальные титры в мою пользу! Отличный фильм!',
-      loss: 'Овации тебе! Главная роль в этой партии точно твоя!',
-      draw: 'Открытый финал — идеальная ничья!',
-    },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#3D2736',
-      bgTo: '#241620',
-      skinColor: '#F6D3BC',
-      hairStyle: 'bob',
-      hairColor: '#FDE047',
-      glasses: 'none',
-      outfit: 'turtleneck',
-      outfitColor: '#BE185D',
-      outfitAccent: '#FBCFE8',
-      emotion: 'wink',
-      earring: true,
-    },
-  },
-  {
-    id: 'celeb-ray',
-    name: 'Агент Рэй',
-    category: 'celebrities',
-    rating: 1250,
-    stockfishLevel: 7,
-    style: 'defensive',
-    description: 'Звезда шпионских фильмов в строгих очках. Никогда не раскрывает замысел раньше срока.',
-    behavior: {
-      rating: 1250,
-      style: 'defensive',
-      randomMoveChance: 0.04,
-      blunderChance: 0.12,
-    },
-    speeches: {
-      start: 'Миссия начинается. Мои планы под грифом секретно.',
-      capture: [
-        'Цель устранена тихо и без следов.',
-        'Маленькая потеря в рядах противника.',
-      ],
-      check: [
-        'Твоё прикрытие раскрыто — шах.',
-        'Тёмные очки не мешают видеть короля — шах.',
-      ],
-      playerMistake: [
-        'Разведка докладывает: в твоей обороне брешь.',
-        'Классическая ошибка под давлением.',
-      ],
-      win: 'Миссия выполнена безупречно.',
-      loss: 'Ты перехитрил даже секретного агента. Впечатляет.',
-      draw: 'Перемирие без победителя — до следующего задания.',
-    },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#222B36',
-      bgTo: '#141920',
-      skinColor: '#9D6B4F',
-      hairStyle: 'bald',
-      hairColor: '#1E1E1E',
-      glasses: 'sunglasses',
-      facialHair: 'stubble',
-      outfit: 'suit',
-      outfitColor: '#1E293B',
-      outfitAccent: '#94A3B8',
-      emotion: 'smirk',
-    },
-  },
-  {
-    id: 'celeb-loran',
-    name: 'Шеф Лоран',
-    category: 'celebrities',
-    rating: 1650,
-    stockfishLevel: 10,
-    style: 'tactical',
-    description: 'Ведущий кулинарных шоу. Смешивает неожиданные жертвы как редкие специи.',
-    unlockAfterBotId: 'celeb-ray',
-    behavior: {
-      rating: 1650,
-      style: 'tactical',
-      randomMoveChance: 0,
-      blunderChance: 0.04,
-    },
-    speeches: {
-      start: 'Сегодня в меню: острая атака на королевский фланг!',
-      capture: [
-        'Ммм, великолепный ингредиент для победы!',
-        'Острый выпад — и блюдо подано!',
-      ],
-      check: [
-        'Осторожно, сковородка раскалена — шах!',
+        'Осторожно, горячий шах!',
         'Финальный штрих шефа — шах!',
       ],
       playerMistake: [
-        'Пересолил позицию! Я вижу тактический просчёт.',
-        'Слишком сырой ход, нужно было подумать ещё минуту.',
+        'Пересолил позицию! Я забираю!',
+        'Слишком сырой ход, коллега!',
       ],
-      win: 'Пять звёзд за эту партию! Бон аппети!',
-      loss: 'Браво! Ты переготовил самого шеф-повара!',
+      win: 'Пять звёзд за эту победу!',
+      loss: 'Браво! Ты переготовил самого шефа!',
       draw: 'Идеальный баланс вкусов — ничья!',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#3B2D26',
-      bgTo: '#241A16',
-      skinColor: '#EDC0A0',
-      hairStyle: 'pompadour',
-      hairColor: '#4B5563',
-      facialHair: 'mustache',
-      glasses: 'round',
-      outfit: 'sweater',
-      outfitColor: '#F3F4F6',
-      outfitAccent: '#DC2626',
-      emotion: 'smile',
-    },
+    avatar: { variant: 'celeb_chef', bgFrom: '#EF4444', bgTo: '#7F1D1D', accent: '#FFFFFF' },
   },
   {
-    id: 'celeb-aurora',
-    name: 'Леди Аврора',
+    id: 'celeb-astronaut',
+    name: 'Юра Орбита',
+    role: 'Космонавт',
     category: 'celebrities',
-    rating: 2050,
+    rating: 1350,
+    stockfishLevel: 8,
+    style: 'balanced',
+    stylePhrase: 'Играет спокойно и точно, будто в невесомости.',
+    description: 'Отважный покоритель звёзд в круглом шлеме со звёздным визором.',
+    behavior: { rating: 1350, style: 'balanced', randomMoveChance: 0.03, blunderChance: 0.09 },
+    speeches: {
+      start: 'Поехали! Выходим на шахматную орбиту.',
+      capture: [
+        'Стыковка прошла успешно — фигура на борту!',
+        'Чистый манёвр в открытом космосе!',
+      ],
+      check: [
+        'Внимание, сигнал с орбиты — шах!',
+        'Траектория ведёт прямо к королю!',
+      ],
+      playerMistake: [
+        'ЦУП фиксирует отклонение от курса!',
+        'Похоже, ты потерял гравитацию позиции.',
+      ],
+      win: 'Миссия завершена триумфом!',
+      loss: 'Космический уровень игры с твоей стороны!',
+      draw: 'Стабильная орбита — ничья!',
+    },
+    avatar: { variant: 'celeb_astronaut', bgFrom: '#2563EB', bgTo: '#0F172A', accent: '#38BDF8' },
+  },
+  {
+    id: 'celeb-scientist',
+    name: 'Доктор Вольт',
+    role: 'Учёный',
+    category: 'celebrities',
+    rating: 2100,
     stockfishLevel: 14,
-    style: 'aggressive',
-    description: 'Звезда подиумов и глянца. Любит эффектные, смелые комбинации без компромиссов.',
-    unlockAfterBotId: 'celeb-loran',
-    behavior: {
-      rating: 2050,
-      style: 'aggressive',
-      randomMoveChance: 0,
-      blunderChance: 0,
-    },
+    style: 'tactical',
+    stylePhrase: 'Просчитывает варианты как точную формулу.',
+    description: 'Эксцентричный исследователь с вихром волос, в очках и с колбой.',
+    behavior: { rating: 2100, style: 'tactical', randomMoveChance: 0, blunderChance: 0 },
     speeches: {
-      start: 'Стиль в каждом ходе. Готовься к стремительной атаке!',
+      start: 'Эксперимент начинается. Посмотрим на точность формул.',
       capture: [
-        'Безупречный жест — и фигура исчезает с доски.',
-        'В этом сезоне модно забирать материал!',
+        'Эврика! Расчёт полностью совпал!',
+        'Реакция дала идеальный результат.',
       ],
       check: [
-        'Ослепительный шах по главной диагонали!',
-        'Королю пора менять позицию — шах!',
+        'Вспышка в пробирке — шах!',
+        'Гипотеза подтверждена шахом.',
       ],
       playerMistake: [
-        'Совсем не элегантный ход… Я сразу это накажу.',
-        'Такая ошибка портит всю композицию!',
+        'Любопытная аномалия в вашей позиции…',
+        'Ошибка в вычислениях — я забираю инициативу.',
       ],
-      win: 'Великолепный триумф! Просто идеально.',
-      loss: 'У тебя безупречный вкус к победам. Снимаю шляпу!',
-      draw: 'Грациозная ничья достойных соперников.',
+      win: 'Теорема доказана блестящей победой.',
+      loss: 'Невероятно! Ваши вычисления превзошли мои!',
+      draw: 'Уравнение сошлось к абсолютному равенству.',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#3D2235',
-      bgTo: '#251420',
-      skinColor: '#8D583B',
-      hairStyle: 'braids',
-      hairColor: '#18181B',
-      glasses: 'none',
-      outfit: 'jacket',
-      outfitColor: '#DB2777',
-      outfitAccent: '#FDE047',
-      emotion: 'smirk',
-      earring: true,
-    },
+    avatar: { variant: 'celeb_scientist', bgFrom: '#10B981', bgTo: '#064E3B', accent: '#A3E635' },
   },
   {
-    id: 'celeb-kasim',
-    name: 'Визирь Касим',
+    id: 'celeb-artist',
+    name: 'Анри Палитра',
+    role: 'Художник',
     category: 'celebrities',
-    rating: 2500,
-    stockfishLevel: 18,
-    style: 'defensive',
-    description: 'Легендарный иллюзионист и телеведущий в тюрбане. Расставляет незаметные капканы.',
-    unlockAfterBotId: 'celeb-aurora',
-    behavior: {
-      rating: 2500,
-      style: 'defensive',
-      randomMoveChance: 0,
-      blunderChance: 0,
-    },
+    rating: 1150,
+    stockfishLevel: 6,
+    style: 'knight_lover',
+    stylePhrase: 'Рисует красивые узоры конями по всей доске.',
+    description: 'Творческий живописец в красном берете с яркой палитрой и кистью.',
+    behavior: { rating: 1150, style: 'knight_lover', randomMoveChance: 0.06, blunderChance: 0.14 },
     speeches: {
-      start: 'Следи за руками и за доской — иллюзия только начинается.',
+      start: 'Чистый холст! Напишем яркий шедевр!',
       capture: [
-        'Раз, два… и твоей фигуры больше нет на месте!',
-        'Магия позиционного расчёта.',
+        'Смелый мазок кистью — и фигура моя!',
+        'Какой насыщенный контраст на доске!',
       ],
       check: [
-        'Из глубины тёмных полей появляется шах.',
-        'Капкан захлопнулся — шах твоему королю!',
+        'Финальный штрих композиции — шах!',
+        'Эта диагональ достойна выставки!',
       ],
       playerMistake: [
-        'Ты попал ровно туда, куда я вёл тебя пять ходов.',
-        'Маленькая трещина в защите — остальное дело техники.',
+        'Хм, этот ход немного выбивается из палитры…',
+        'Я сразу вижу пустое пространство на холсте!',
       ],
-      win: 'Секрет фокуса прост: нужно видеть глубже соперника.',
-      loss: 'Истинное мастерство! Мои иллюзии перед тобой бессильны!',
-      draw: 'Два мастера разошлись миром.',
+      win: 'Картина окончена — чистая победа!',
+      loss: 'Шедевр! Ты нарисовал потрясающую партию!',
+      draw: 'Гармоничный этюд — ничья!',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#452822',
-      bgTo: '#291713',
-      skinColor: '#B57B56',
-      hairStyle: 'parted',
-      hairColor: '#1E1B18',
-      facialHair: 'mustache',
-      headwear: 'turban',
-      headwearColor: '#F8FAFC',
-      outfit: 'suit',
-      outfitColor: '#7F1D1D',
-      outfitAccent: '#FBBF24',
-      emotion: 'focused',
+    avatar: { variant: 'celeb_artist', bgFrom: '#EC4899', bgTo: '#7E22CE', accent: '#FDE047' },
+  },
+  {
+    id: 'celeb-designer',
+    name: 'Клара Стиль',
+    role: 'Модельер',
+    category: 'celebrities',
+    rating: 1600,
+    stockfishLevel: 10,
+    style: 'defensive',
+    stylePhrase: 'Строит аккуратную, гармоничную и прочную игру.',
+    description: 'Элегантный модельер в стильных очках с шарфом и ножницами.',
+    behavior: { rating: 1600, style: 'defensive', randomMoveChance: 0, blunderChance: 0.04 },
+    speeches: {
+      start: 'В этом сезоне в моде безупречная точность!',
+      capture: [
+        'Идеальный крой — лишнее убираем!',
+        'Как красиво эта фигура смотрится в моей коллекции!',
+      ],
+      check: [
+        'Ослепительный шах прямо с подиума!',
+        'Тонкий штрих — и король под шахом!',
+      ],
+      playerMistake: [
+        'Этот ход слегка портит силуэт позиции.',
+        'Маленькая небрежность — и всё расползлось!',
+      ],
+      win: 'Коллекция победы готова к показу!',
+      loss: 'Безупречный вкус и стиль с твоей стороны!',
+      draw: 'Элегантная ничья — идеальный баланс!',
     },
+    avatar: { variant: 'celeb_designer', bgFrom: '#F43F5E', bgTo: '#881337', accent: '#FDE68A' },
   },
 
   // =========================================================================
-  // 5. СПОРТСМЕНЫ (6)
+  // 5. СПОРТСМЕНЫ (6): футболист, баскетболистка, боксёр, теннисистка,
+  //    пловец, бегун
   // =========================================================================
   {
-    id: 'athlete-kevin',
-    name: 'Кевин Форвард',
+    id: 'athlete-footballer',
+    name: 'Матвей Гол',
+    role: 'Футболист',
     category: 'athletes',
     rating: 550,
     stockfishLevel: 3,
     style: 'aggressive',
-    description: 'Нападающий в салатовой форме. Всегда играет в высокий прессинг и идёт в атаку.',
-    behavior: {
-      rating: 550,
-      style: 'aggressive',
-      randomMoveChance: 0.28,
-      blunderChance: 0.26,
-    },
+    stylePhrase: 'Всегда прессингует и идёт вперёд, как нападающий.',
+    description: 'Шустрый форвард в зелёной форме с футбольным мячом.',
+    behavior: { rating: 550, style: 'aggressive', randomMoveChance: 0.28, blunderChance: 0.24 },
     speeches: {
-      start: 'Свисток дан — бежим вперёд забивать голы!',
+      start: 'Свисток дан — бежим вперёд за победой!',
       capture: [
-        'ГОЛ! Отличный перехват в центре поля!',
-        'Отобрал мяч и фигуру в придачу!',
+        'ГОЛ! Перехватил прямо в центре!',
+        'Отличный отбор и контратака!',
       ],
       check: [
         'Удар в створ ворот — шах!',
-        'Прямой выход к твоему королю — шах!',
+        'Прямой выход к королю — шах!',
       ],
       playerMistake: [
-        'Офсайд! Защита провалилась, я бегу вперёд!',
-        'Свободная зона на фланге — забираю!',
+        'Защита провалилась — я бью!',
+        'Пустая зона на фланге!',
       ],
-      win: 'Победа по счёту! Команда ликует!',
-      loss: 'Мощный камбэк с твоей стороны! Достойный матч!',
-      draw: 'Ничья 1:1 — ждём реванша!',
+      win: 'Победа по счёту! Стадион ликует!',
+      loss: 'Мощный камбэк! Достойный матч!',
+      draw: 'Ничья 1:1 — нужен реванш!',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#1D3E31',
-      bgTo: '#12261E',
-      skinColor: '#E5B492',
-      hairStyle: 'spiky',
-      hairColor: '#4B3621',
-      outfit: 'jersey',
-      outfitColor: '#10B981',
-      outfitAccent: '#ECFDF5',
-      emotion: 'focused',
-    },
+    avatar: { variant: 'athlete_footballer', bgFrom: '#16A34A', bgTo: '#064E3B', accent: '#FFFFFF' },
   },
   {
-    id: 'athlete-maya',
-    name: 'Майя Корт',
+    id: 'athlete-basketballer',
+    name: 'Ника Данк',
+    role: 'Баскетболистка',
     category: 'athletes',
-    rating: 900,
+    rating: 1000,
     stockfishLevel: 5,
-    style: 'balanced',
-    description: 'Чемпионка корта. Возвращает каждый выпад точным ответом по диагонали.',
-    behavior: {
-      rating: 900,
-      style: 'balanced',
-      randomMoveChance: 0.12,
-      blunderChance: 0.18,
-    },
-    speeches: {
-      start: 'Моя подача! Готовься к длинному розыгрышу.',
-      capture: [
-        'Точный удар навылет — фигура взята!',
-        'Эйс! Невозможно отбить такой ход!',
-      ],
-      check: [
-        'Мяч летит в угол — шах!',
-        'Брейк-пойнт прямо на твоего короля!',
-      ],
-      playerMistake: [
-        'Аут! Попала в линию, а ты ошибся с ответом!',
-        'Открытый корт — самое время атаковать!',
-      ],
-      win: 'Гейм, сет и матч за Майей!',
-      loss: 'Твоя подача оказалась неберущейся. Поздравляю!',
-      draw: 'Тай-брейк завершился равным счётом!',
-    },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#233A42',
-      bgTo: '#152429',
-      skinColor: '#8B593E',
-      hairStyle: 'braids',
-      hairColor: '#2B1F1A',
-      headwear: 'headband',
-      headwearColor: '#F8FAFC',
-      outfit: 'jersey',
-      outfitColor: '#0EA5E9',
-      outfitAccent: '#F8FAFC',
-      emotion: 'grin',
-    },
-  },
-  {
-    id: 'athlete-tyrone',
-    name: 'Тайрон Данк',
-    category: 'athletes',
-    rating: 1300,
-    stockfishLevel: 8,
     style: 'knight_lover',
-    description: 'Высоко прыгающий баскетболист. Знает, как перепрыгнуть любой заслон конём.',
-    behavior: {
-      rating: 1300,
-      style: 'knight_lover',
-      randomMoveChance: 0.04,
-      blunderChance: 0.10,
-    },
+    stylePhrase: 'Любит высокие прыжки конями через всю оборону.',
+    description: 'Энергичная баскетболистка в синей майке с оранжевым мячом.',
+    behavior: { rating: 1000, style: 'knight_lover', randomMoveChance: 0.09, blunderChance: 0.16 },
     speeches: {
-      start: 'Время выходить на паркет! Смотри, как высоко прыгают мои кони!',
+      start: 'Мяч в игре! Следи за моими прыжками конями!',
       capture: [
-        'Слэм-данк прямо сверху! Фигура моя!',
-        'Блок-шот и быстрый отрыв!',
+        'Слэм-данк! Чистый перехват!',
+        'Точно в кольцо — фигура моя!',
       ],
       check: [
         'Трёхочковый под сирену — шах!',
-        'Прыжок коня через защиту — шах!',
+        'Прыжок прямо к королю!',
       ],
       playerMistake: [
-        'Фол в нападении! Получаю свободное пространство!',
-        'Оставил кольцо пустым — я забиваю!',
+        'Оставил кольцо открытым — я забиваю!',
+        'Фол в защите — получаю преимущество!',
       ],
-      win: 'Сирена звучит — победа нашей команды!',
-      loss: 'Крутой дриблинг! Ты прошёл всю мою защиту!',
-      draw: 'Без овертайма — честная ничья!',
+      win: 'Финальная сирена — победа наша!',
+      loss: 'Отличный дриблинг! Ты прошёл мою защиту!',
+      draw: 'Без овертайма — равный счёт!',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#262C47',
-      bgTo: '#171B2C',
-      skinColor: '#693E27',
-      hairStyle: 'bald',
-      hairColor: '#111827',
-      facialHair: 'beard',
-      outfit: 'jersey',
-      outfitColor: '#1D4ED8',
-      outfitAccent: '#EF4444',
-      emotion: 'grin',
-    },
+    avatar: { variant: 'athlete_basketballer', bgFrom: '#EA580C', bgTo: '#7C2D12', accent: '#38BDF8' },
   },
   {
-    id: 'athlete-niko',
-    name: 'Нико Ринг',
+    id: 'athlete-boxer',
+    name: 'Игорь Хук',
+    role: 'Боксёр',
     category: 'athletes',
-    rating: 1700,
-    stockfishLevel: 11,
+    rating: 1500,
+    stockfishLevel: 9,
     style: 'aggressive',
-    description: 'Мастер ринга. Держит крепкий блок, но постоянно ищет нокаутирующий контрудар.',
-    unlockAfterBotId: 'athlete-tyrone',
-    behavior: {
-      rating: 1700,
-      style: 'aggressive',
-      randomMoveChance: 0,
-      blunderChance: 0.03,
-    },
+    stylePhrase: 'Ждёт момент и наносит резкий нокаутирующий удар.',
+    description: 'Крепкий боец со шлемом и яркой красной боксёрской перчаткой.',
+    behavior: { rating: 1500, style: 'aggressive', randomMoveChance: 0, blunderChance: 0.06 },
     speeches: {
-      start: 'Гонг прозвучал. Держи перчатки высоко — я атакующий боец.',
+      start: 'Гонг прозвучал! Держи защиту высоко!',
       capture: [
-        'Точный хук! Минус одна фигура в твоём углу!',
-        'Пробил блок! Идём дальше!',
+        'Точный хук — минус фигура!',
+        'Пробил блок с первого раза!',
       ],
       check: [
         'Прямой удар по центру — шах!',
-        'Твой король у канатов — шах!',
+        'Король прижат к канатам — шах!',
       ],
       playerMistake: [
-        'Опустил защиту на секунду — я тут как тут!',
-        'В ринге за такую ошибку сразу расплачиваются.',
+        'Опустил перчатки на секунду — я поймал!',
+        'В ринге такое не прощают!',
       ],
-      win: 'Судья останавливает бой — чистая победа!',
-      loss: 'Крепкий удар! Ты честно выиграл этот поединок!',
-      draw: 'Двенадцать раундов позади — боевая ничья!',
+      win: 'Чистая победа нокаутом!',
+      loss: 'Крепкий соперник! Ты честно выиграл бой.',
+      draw: 'Двенадцать раундов — боевая ничья!',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#452424',
-      bgTo: '#291515',
-      skinColor: '#DCAA86',
-      hairStyle: 'pompadour',
-      hairColor: '#27201C',
-      facialHair: 'goatee',
-      outfit: 'jersey',
-      outfitColor: '#DC2626',
-      outfitAccent: '#F8FAFC',
-      emotion: 'focused',
-    },
+    avatar: { variant: 'athlete_boxer', bgFrom: '#DC2626', bgTo: '#450A0A', accent: '#FBBF24' },
   },
   {
-    id: 'athlete-sven',
-    name: 'Свен Лёд',
+    id: 'athlete-tennis',
+    name: 'Кира Сет',
+    role: 'Теннисистка',
     category: 'athletes',
-    rating: 2100,
-    stockfishLevel: 14,
+    rating: 1750,
+    stockfishLevel: 11,
+    style: 'balanced',
+    stylePhrase: 'Точно отбивает атаки и бьёт по диагоналям.',
+    description: 'Чемпионка корта в козырьке с теннисной ракеткой и мячиком.',
+    behavior: { rating: 1750, style: 'balanced', randomMoveChance: 0, blunderChance: 0.02 },
+    speeches: {
+      start: 'Моя подача! Готовься к длинному розыгрышу.',
+      capture: [
+        'Эйс! Невозможно отбить такой удар!',
+        'Точный удар по линии!',
+      ],
+      check: [
+        'Брейк-пойнт прямо на короля — шах!',
+        'Мяч летит точно в угол!',
+      ],
+      playerMistake: [
+        'Аут! Поймала тебя на контратаке!',
+        'Корт открыт — самое время побеждать.',
+      ],
+      win: 'Гейм, сет и матч!',
+      loss: 'Неберущаяся подача с твоей стороны!',
+      draw: 'Тай-брейк завершился ничьей!',
+    },
+    avatar: { variant: 'athlete_tennis', bgFrom: '#0EA5E9', bgTo: '#0C4A6E', accent: '#BEF264' },
+  },
+  {
+    id: 'athlete-swimmer',
+    name: 'Глеб Волна',
+    role: 'Пловец',
+    category: 'athletes',
+    rating: 1250,
+    stockfishLevel: 7,
     style: 'defensive',
-    description: 'Капитан северной команды. Обороняет королевский фланг как ворота в финале.',
-    unlockAfterBotId: 'athlete-niko',
-    behavior: {
-      rating: 2100,
-      style: 'defensive',
-      randomMoveChance: 0,
-      blunderChance: 0,
-    },
+    stylePhrase: 'Спокойно обходит препятствия и держит ровный темп.',
+    description: 'Рекордсмен бассейна в плавательной шапочке и ярких очках.',
+    behavior: { rating: 1250, style: 'defensive', randomMoveChance: 0.04, blunderChance: 0.11 },
     speeches: {
-      start: 'Лёд залит, защита построена. Попробуй забросить!',
+      start: 'Прыжок с тумбы — держим гладкий темп!',
       capture: [
-        'Надёжный отбор у синей линии.',
-        'Чистая контратака — бросок в пустые ворота!',
+        'Мощный гребок — и фигура взята!',
+        'Отличный поворот у бортика!',
       ],
       check: [
-        'Щелчок с дальней дистанции — шах!',
-        'Мощный проход к воротам — шах!',
+        'Накрываю волной — шах!',
+        'Финишный рывок к королю!',
       ],
       playerMistake: [
-        'Удаление за нарушение — играю в большинстве.',
-        'Моя защита такую ошибку не пропустит.',
+        'Кажется, ты сбился с дыхания!',
+        'Свободная дорожка впереди!',
       ],
-      win: 'Матч на ноль! Кубок остаётся на льду!',
-      loss: 'Настоящий мастер! Прошёл самую плотную оборону.',
-      draw: 'Серия буллитов не выявила победителя — ничья.',
+      win: 'Касание бортика первым — победа!',
+      loss: 'Потрясающая скорость! Ты проплыл сильнее!',
+      draw: 'Финишировали одновременно!',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#22333D',
-      bgTo: '#141F26',
-      skinColor: '#F3CDB3',
-      hairStyle: 'parted',
-      hairColor: '#E2BA6A',
-      facialHair: 'beard',
-      outfit: 'jacket',
-      outfitColor: '#0369A1',
-      outfitAccent: '#E0F2FE',
-      emotion: 'smile',
-    },
+    avatar: { variant: 'athlete_swimmer', bgFrom: '#06B6D4', bgTo: '#155E75', accent: '#FDE047' },
   },
   {
-    id: 'athlete-eliot',
-    name: 'Элиот Спринт',
+    id: 'athlete-runner',
+    name: 'Лев Спринт',
+    role: 'Бегун',
     category: 'athletes',
-    rating: 2550,
-    stockfishLevel: 18,
+    rating: 2200,
+    stockfishLevel: 15,
     style: 'tactical',
-    description: 'Рекордсмен трека. Считает форсированные варианты быстрее фотофиниша.',
-    unlockAfterBotId: 'athlete-sven',
-    behavior: {
-      rating: 2550,
-      style: 'tactical',
-      randomMoveChance: 0,
-      blunderChance: 0,
-    },
+    stylePhrase: 'Моментально наказывает за малейшую потерю темпа.',
+    description: 'Золотой медалист с повязкой на лбу и секундомером.',
+    behavior: { rating: 2200, style: 'tactical', randomMoveChance: 0, blunderChance: 0 },
     speeches: {
-      start: 'На старт, внимание… Посмотрим, выдержишь ли ты этот темп.',
+      start: 'На старт, внимание… держи высокий темп!',
       capture: [
-        'Рывок на последнем вираже — материал взят.',
-        'Точность до тысячной доли секунды!',
+        'Ускорение на вираже — фигура взята.',
+        'Чистый отрыв от соперника!',
       ],
       check: [
-        'Финишная прямая уже близко — шах!',
-        'Рекордный рывок по открытой линии — шах.',
+        'Финишная прямая — шах!',
+        'Рекордный рывок по открытой линии.',
       ],
       playerMistake: [
-        'Фальстарт позиции! Отставание уже критическое.',
-        'Сбавил темп — теперь догнать будет непросто.',
+        'Фальстарт! Отставание уже критическое.',
+        'Потеря темпа — догнать будет непросто.',
       ],
-      win: 'Золотая медаль и новый рекорд доски!',
-      loss: 'Ты обогнал даже олимпийского спринтера! Невероятно!',
-      draw: 'Фотофиниш! Абсолютно равный результат.',
+      win: 'Золотая медаль и новый рекорд!',
+      loss: 'Невероятно — ты обогнал спринтера!',
+      draw: 'Фотофиниш! Абсолютная ничья.',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#263829',
-      bgTo: '#162218',
-      skinColor: '#7B4A31',
-      hairStyle: 'fluffy',
-      hairColor: '#111827',
-      glasses: 'visor',
-      outfit: 'jersey',
-      outfitColor: '#15803D',
-      outfitAccent: '#FACC15',
-      emotion: 'focused',
-    },
+    avatar: { variant: 'athlete_runner', bgFrom: '#EAB308', bgTo: '#854D0E', accent: '#1E293B' },
   },
 
   // =========================================================================
-  // 6. МУЗЫКАНТЫ (6)
+  // 6. МУЗЫКАНТЫ (6): рэпер, рок-гитарист, диджей, пианистка, барабанщик, певица
   // =========================================================================
   {
-    id: 'musician-teo',
-    name: 'Тео Акустик',
+    id: 'musician-rapper',
+    name: 'Дэн Бит',
+    role: 'Рэпер',
     category: 'musicians',
-    rating: 600,
+    rating: 700,
     stockfishLevel: 3,
-    style: 'balanced',
-    description: 'Душевный гитарист в тёплой шапке. Настраивает игру на спокойный, мелодичный лад.',
-    behavior: {
-      rating: 600,
-      style: 'balanced',
-      randomMoveChance: 0.25,
-      blunderChance: 0.25,
-    },
-    speeches: {
-      start: 'Струны настроены! Сыграем уютную партию под тихий аккорд.',
-      capture: [
-        'Красивая нота — фигура переходит в мой аккорд!',
-        'Мягко и по ритму — забираю!',
-      ],
-      check: [
-        'Звонкий аккорд по твоему королю — шах!',
-        'Небольшая пауза в песне: держи шах!',
-      ],
-      playerMistake: [
-        'Ой, струна немного фальшивит на этом ходу…',
-        'Кажется, выпал из такта! Я воспользуюсь этим.',
-      ],
-      win: 'Песня допета на мажорной ноте! Спасибо за дуэт!',
-      loss: 'Вот это соло! Твоя мелодия сегодня звучала сильнее!',
-      draw: 'Гармоничный дуэт — красивая ничья!',
-    },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#3A3124',
-      bgTo: '#231D15',
-      skinColor: '#EBC2A4',
-      hairStyle: 'long',
-      hairColor: '#6B4226',
-      facialHair: 'stubble',
-      headwear: 'beanie',
-      headwearColor: '#D97706',
-      outfit: 'sweater',
-      outfitColor: '#374151',
-      outfitAccent: '#F59E0B',
-      emotion: 'smile',
-    },
-  },
-  {
-    id: 'musician-nora',
-    name: 'Нора Винил',
-    category: 'musicians',
-    rating: 1000,
-    stockfishLevel: 6,
     style: 'early_queen',
-    description: 'Инди-исполнительница в круглых очках. Выводит ферзя рано и задаёт смелый мотив.',
-    behavior: {
-      rating: 1000,
-      style: 'early_queen',
-      randomMoveChance: 0.08,
-      blunderChance: 0.16,
-    },
+    stylePhrase: 'Импровизирует на ходу и смело бросается вперёд.',
+    description: 'Стильный рэпер в кепке, с золотой цепью и микрофоном.',
+    behavior: { rating: 700, style: 'early_queen', randomMoveChance: 0.22, blunderChance: 0.22 },
     speeches: {
-      start: 'Пластинка закрутилась! Мой ферзь открывает первый трек.',
+      start: 'Йо! Лови мой ритм — начинаем фристайл!',
       capture: [
-        'Прямо в припев! Забираю фигуру в такт!',
-        'Редкий сэмпл в коллекцию!',
+        'БАМ! Вот это панчлайн по твоей фигуре!',
+        'Прямо в бит забираю материал!',
       ],
       check: [
-        'Громкий бэк-вокал королю — шах!',
-        'Игла попала на острую дорожку — шах!',
+        'Держи острый куплет — шах!',
+        'Микрофон горит — шах королю!',
       ],
       playerMistake: [
-        'Хмм, этот ход звучит как опечатка на обложке!',
-        'Заметила сбой ритма! Посмотрим, как выйдешь.',
+        'Йо, кажется, ты сбился с рифмы!',
+        'Лёгкий ход — я забираю!',
       ],
-      win: 'Альбом стал платиновым! Победа!',
-      loss: 'Вау, настоящая импровизация! Браво тебе!',
-      draw: 'Сторона А и сторона Б равны — ничья!',
+      win: 'Трек в топе, победа за мной!',
+      loss: 'Крутой флоу! Ты переиграл меня по делу!',
+      draw: 'Идеальный фит — ничья!',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#2C2A3E',
-      bgTo: '#1B1926',
-      skinColor: '#F6D7C2',
-      hairStyle: 'long',
-      hairColor: '#1E1B24',
-      glasses: 'round',
-      outfit: 'turtleneck',
-      outfitColor: '#312E81',
-      outfitAccent: '#A5B4FC',
-      emotion: 'smirk',
-    },
+    avatar: { variant: 'musician_rapper', bgFrom: '#F59E0B', bgTo: '#78350F', accent: '#18181B' },
   },
   {
-    id: 'musician-beat',
-    name: 'Ди-джей Бит',
+    id: 'musician-guitarist',
+    name: 'Рокко Рифф',
+    role: 'Рок-гитарист',
     category: 'musicians',
-    rating: 1450,
-    stockfishLevel: 9,
-    style: 'knight_lover',
-    description: 'Электронный продюсер в кепке и наушниках. Делает неожиданные переходы конями.',
-    behavior: {
-      rating: 1450,
-      style: 'knight_lover',
-      randomMoveChance: 0,
-      blunderChance: 0.07,
-    },
+    rating: 1300,
+    stockfishLevel: 7,
+    style: 'aggressive',
+    stylePhrase: 'Играет громко, дерзко и без лишней осторожности.',
+    description: 'Харизматичный рокер с красной электрогитарой за плечом.',
+    behavior: { rating: 1300, style: 'aggressive', randomMoveChance: 0.03, blunderChance: 0.10 },
     speeches: {
-      start: 'Дроп уже близко! Настраиваю коней на нужную частоту!',
+      start: 'Громче звук! Врываемся в соло!',
       capture: [
-        'БУМ! Вот и бас ударил по твоей фигуре!',
-        'Смиксовал комбинацию — забираю!',
+        'Драйвовый аккорд — минус фигура!',
+        'Мощный рифф прямо по центру!',
+      ],
+      check: [
+        'Соло на всю арену — шах!',
+        'Держи громкий перегруз — шах!',
+      ],
+      playerMistake: [
+        'Ой, струна звякнула мимо ноты!',
+        'Сейчас будет громкая контратака!',
+      ],
+      win: 'Толпа ревёт — победный концерт!',
+      loss: 'Вот это драйв! Ты сыграл круче!',
+      draw: 'Легендарный джем закончился ничьей!',
+    },
+    avatar: { variant: 'musician_guitarist', bgFrom: '#DC2626', bgTo: '#3B0764', accent: '#FACC15' },
+  },
+  {
+    id: 'musician-dj',
+    name: 'Диджей Пульт',
+    role: 'Диджей',
+    category: 'musicians',
+    rating: 1650,
+    stockfishLevel: 10,
+    style: 'knight_lover',
+    stylePhrase: 'Миксует неожиданные ходы конями, меняя ритм игры.',
+    description: 'Электронный музыкант в наушниках с виниловой пластинкой.',
+    behavior: { rating: 1650, style: 'knight_lover', randomMoveChance: 0, blunderChance: 0.04 },
+    speeches: {
+      start: 'Вертушки крутятся — поехали на полной громкости!',
+      capture: [
+        'БУМ! Вот и бас накрыл твою фигуру!',
+        'Чистый переход без пауз!',
       ],
       check: [
         'Резкий скрэтч по диагонали — шах!',
-        'Бит попал прямо в короля!',
+        'Дроп прямо на твоего короля!',
       ],
       playerMistake: [
-        'Слишком ранний брейк — ты открыл защиту!',
+        'Сбой ритма! Включаю атаку на максимум.',
         'На пульте загорелся сигнал ошибки!',
       ],
-      win: 'Весь зал танцует — чистый сет и победа!',
-      loss: 'Крутой ремикс моей стратегии! Снимаю наушники!',
-      draw: 'Треки свелись идеально ровно — ничья!',
+      win: 'Весь танцпол празднует победу!',
+      loss: 'Крутой ремикс моей партии! Снимаю наушники.',
+      draw: 'Треки сведены идеально ровно!',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#242A36',
-      bgTo: '#151921',
-      skinColor: '#EBC2A4',
-      hairStyle: 'parted',
-      hairColor: '#27272A',
-      glasses: 'round',
-      headwear: 'headphones',
-      headwearColor: '#111827',
-      outfit: 'hoodie',
-      outfitColor: '#111827',
-      outfitAccent: '#81B64C',
-      emotion: 'focused',
-    },
+    avatar: { variant: 'musician_dj', bgFrom: '#8B5CF6', bgTo: '#1E1B4B', accent: '#22D3EE' },
   },
   {
-    id: 'musician-rocco',
-    name: 'Рокко Драм',
+    id: 'musician-pianist',
+    name: 'Елена Клавиша',
+    role: 'Пианистка',
     category: 'musicians',
-    rating: 1850,
-    stockfishLevel: 12,
-    style: 'aggressive',
-    description: 'Барабанщик рок-бэнда. Бьёт по центру так мощно, что доска дрожит от темпа.',
-    unlockAfterBotId: 'musician-beat',
-    behavior: {
-      rating: 1850,
-      style: 'aggressive',
-      randomMoveChance: 0,
-      blunderChance: 0,
-    },
+    rating: 2050,
+    stockfishLevel: 14,
+    style: 'defensive',
+    stylePhrase: 'Ведёт партию стройно, чисто и без единого срыва.',
+    description: 'Утончённая пианистка в вечернем образе на фоне клавиш рояля.',
+    behavior: { rating: 2050, style: 'defensive', randomMoveChance: 0, blunderChance: 0 },
     speeches: {
-      start: 'Раз, два, три, четыре — погнали в тяжёлую атаку!',
+      start: 'Чистое звучание и гармония в каждом ходе.',
       capture: [
-        'ТА-ДАМ! Тарелки гремят — фигура повержена!',
-        'Сбиваю ритм защиты и забираю материал!',
+        'Точный аккорд — материал взят.',
+        'Фигура уходит с безупречной паузой.',
+      ],
+      check: [
+        'Яркий пассаж прямо к королю — шах.',
+        'Кульминация сонаты: шах.',
+      ],
+      playerMistake: [
+        'Лёгкий диссонанс нарушил вашу гармонию.',
+        'Эта неточность будет звучать до конца.',
+      ],
+      win: 'Концерт завершён овациями.',
+      loss: 'Виртуозное исполнение с вашей стороны!',
+      draw: 'Прекрасный дуэт в равной тональности.',
+    },
+    avatar: { variant: 'musician_pianist', bgFrom: '#64748B', bgTo: '#0F172A', accent: '#F8FAFC' },
+  },
+  {
+    id: 'musician-drummer',
+    name: 'Тим Ритм',
+    role: 'Барабанщик',
+    category: 'musicians',
+    rating: 1400,
+    stockfishLevel: 8,
+    style: 'aggressive',
+    stylePhrase: 'Задаёт жёсткий темп и постоянно давит на центр.',
+    description: 'Энергичный барабанщик в бандане с палочками в руках.',
+    behavior: { rating: 1400, style: 'aggressive', randomMoveChance: 0.02, blunderChance: 0.08 },
+    speeches: {
+      start: 'Раз, два, три, четыре — держи мой ритм!',
+      capture: [
+        'ТА-ДАМ! Тарелки гремят — фигура моя!',
+        'Чёткий удар прямо в цель!',
       ],
       check: [
         'Дробь по королевскому флангу — шах!',
-        'Соло на ударных прямо у твоего короля!',
+        'Соло на ударных у твоего короля!',
       ],
       playerMistake: [
-        'Пропустил долю! Я ускоряю атаку!',
-        'В живом концерте такие промахи сразу слышны!',
+        'Выпал из такта — ускоряю атаку!',
+        'Слышу ошибку даже сквозь бас-бочку!',
       ],
-      win: 'Би-ис! Бурные овации и победа!',
-      loss: 'Мощный драйв! Переиграл даже мой ритм!',
-      draw: 'Финал на одном дыхании — ничья!',
+      win: 'Бурные аплодисменты! Битва за мной!',
+      loss: 'Отличное чувство ритма — ты победил!',
+      draw: 'Сыграли в один такт — ничья!',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#342525',
-      bgTo: '#201616',
-      skinColor: '#E1B18F',
-      hairStyle: 'long',
-      hairColor: '#2C1E18',
-      facialHair: 'goatee',
-      outfit: 'jacket',
-      outfitColor: '#1E3A8A',
-      outfitAccent: '#93C5FD',
-      emotion: 'smirk',
-    },
+    avatar: { variant: 'musician_drummer', bgFrom: '#F97316', bgTo: '#7C2D12', accent: '#FEF08A' },
   },
   {
-    id: 'musician-alice',
-    name: 'Сопрано Элис',
+    id: 'musician-singer',
+    name: 'Ария',
+    role: 'Певица',
     category: 'musicians',
-    rating: 2200,
-    stockfishLevel: 15,
-    style: 'defensive',
-    description: 'Оперная солистка. Ведёт партию как идеальную арию без слабых полей.',
-    unlockAfterBotId: 'musician-rocco',
-    behavior: {
-      rating: 2200,
-      style: 'defensive',
-      randomMoveChance: 0,
-      blunderChance: 0,
-    },
-    speeches: {
-      start: 'Гармония прежде всего. Посмотрим, прозвучит ли твоя атака.',
-      capture: [
-        'Безупречная нота — лишняя фигура уходит со сцены.',
-        'Чистая техника и ничего лишнего.',
-      ],
-      check: [
-        'Высокое до по открытой линии — шах!',
-        'Кульминация арии — шах королю.',
-      ],
-      playerMistake: [
-        'Лёгкая диссонансная нота в твоём плане.',
-        'Такое ослабление разрушит симметрию позиции.',
-      ],
-      win: 'Аплодисменты зала! Партия исполнена безукоризненно.',
-      loss: 'Восхитительно! Настоящий шедевр с твоей стороны!',
-      draw: 'Симметричный дуэт завершился ничьей.',
-    },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#32253E',
-      bgTo: '#1E1626',
-      skinColor: '#F3D1BD',
-      hairStyle: 'bun',
-      hairColor: '#7C2D12',
-      outfit: 'turtleneck',
-      outfitColor: '#581C87',
-      outfitAccent: '#FDE047',
-      emotion: 'smile',
-      earring: true,
-    },
-  },
-  {
-    id: 'musician-maestro',
-    name: 'Маэстро Квартет',
-    category: 'musicians',
-    rating: 2650,
-    stockfishLevel: 19,
+    rating: 2500,
+    stockfishLevel: 18,
     style: 'tactical',
-    description: 'Дирижёр большого оркестра. Каждая ладья, слон и конь звучат у него в унисон.',
-    unlockAfterBotId: 'musician-alice',
-    behavior: {
-      rating: 2650,
-      style: 'tactical',
-      randomMoveChance: 0,
-      blunderChance: 0,
-    },
+    stylePhrase: 'Покоряет сцену точнейшей тактикой и сильным финалом.',
+    description: 'Яркая звезда сцены с блестящим микрофоном и нотами вокруг.',
+    behavior: { rating: 2500, style: 'tactical', randomMoveChance: 0, blunderChance: 0 },
     speeches: {
-      start: 'Палочка поднята. Оркестр фигур готов к сложнейшей симфонии.',
+      start: 'Сцена освещена! Посмотрим, как зазвучит эта партия.',
       capture: [
-        'Скрипки и валторны сходятся в точке — фигура взята.',
-        'Оркестровая атака не оставляет выбора.',
+        'Безупречная нота — фигура взята.',
+        'Чистая техника и сильный припев!',
       ],
       check: [
-        'Фортиссимо! Шах по центральной вертикали.',
-        'Финальная часть концерта: шах.',
+        'Высокая нота по главной диагонали — шах!',
+        'Финальная кульминация — шах.',
       ],
       playerMistake: [
-        'Партитура нарушена — дальше музыка за мной.',
-        'Маэстро замечает фальшь даже за три хода до последствий.',
+        'Я сразу слышу, когда партия теряет темп.',
+        'Теперь главная мелодия за мной.',
       ],
-      win: 'Симфония завершена грандиозным финалом.',
-      loss: 'Потрясающая партитура! Ты дирижировал лучше меня!',
-      draw: 'Высшее искусство с обеих сторон — ничья!',
+      win: 'Зал стоя аплодирует победе!',
+      loss: 'Потрясающий талант! Ты спел эту партию идеально!',
+      draw: 'Великолепный дуэт равных голосов!',
     },
-    avatar: {
-      kind: 'character',
-      bgFrom: '#233329',
-      bgTo: '#141F18',
-      skinColor: '#EAD0B9',
-      hairStyle: 'fluffy',
-      hairColor: '#E2E8F0',
-      facialHair: 'mustache',
-      glasses: 'square',
-      outfit: 'suit',
-      outfitColor: '#18181B',
-      outfitAccent: '#F8FAFC',
-      emotion: 'focused',
-    },
+    avatar: { variant: 'musician_singer', bgFrom: '#D946EF', bgTo: '#701A75', accent: '#FDE047' },
   },
 ];
 
 export const DEFAULT_BOT_ID = 'holiday-snowman';
-
 const DEFEATED_BOTS_KEY = 'knightly_defeated_bots_v1';
 const SELECTED_BOT_KEY = 'knightly_selected_bot_v1';
 
@@ -1836,19 +1280,6 @@ export function getBotById(id: string | null | undefined): BotProfile {
 
 export function getBotsByCategory(category: BotCategoryId): BotProfile[] {
   return BOTS.filter((b) => b.category === category);
-}
-
-export function getRecommendedBotForRating(playerRating: number): BotProfile {
-  let best = BOTS[0];
-  let bestDiff = Infinity;
-  for (const bot of BOTS) {
-    const diff = Math.abs(bot.rating - (playerRating + 40));
-    if (diff < bestDiff) {
-      bestDiff = diff;
-      best = bot;
-    }
-  }
-  return best;
 }
 
 export function loadSelectedBotId(): string {
@@ -1881,9 +1312,9 @@ export function loadDefeatedBotIds(): string[] {
   }
 }
 
-export function isBotUnlocked(bot: BotProfile, defeatedBotIds: readonly string[]): boolean {
-  if (!bot.unlockAfterBotId) return true;
-  return defeatedBotIds.includes(bot.unlockAfterBotId);
+/** All bots are open immediately — kept as helper for compatibility. */
+export function isBotUnlocked(_bot: BotProfile, _defeatedBotIds: readonly string[]): boolean {
+  return true;
 }
 
 export function markBotDefeated(botId: string): {
@@ -1900,16 +1331,7 @@ export function markBotDefeated(botId: string): {
       // ignore storage errors
     }
   }
-  const newlyUnlockedBot = already
-    ? null
-    : BOTS.find((b) => b.unlockAfterBotId === botId) ?? null;
-  return { defeatedIds: next, newlyUnlockedBot };
-}
-
-export function getUnlockRequirementText(bot: BotProfile): string | null {
-  if (!bot.unlockAfterBotId) return null;
-  const req = BOTS.find((b) => b.id === bot.unlockAfterBotId);
-  return req ? `Победите бота «${req.name}», чтобы открыть` : 'Победите предыдущего бота';
+  return { defeatedIds: next, newlyUnlockedBot: null };
 }
 
 export function pickBotSpeechLine(

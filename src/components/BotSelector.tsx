@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Bot,
   Check,
@@ -7,7 +7,6 @@ import {
   Eye,
   EyeOff,
   LayoutGrid,
-  Lock,
   Play,
   Users,
   Zap,
@@ -15,11 +14,8 @@ import {
 import type { TimeControl } from '../types/chess';
 import {
   BOT_CATEGORIES,
-  BOT_STYLE_LABELS,
   BOTS,
   getBotsByCategory,
-  getUnlockRequirementText,
-  isBotUnlocked,
   type BotProfile,
 } from '../data/bots';
 import { BotAvatar } from './BotAvatar';
@@ -94,28 +90,10 @@ export const BotSelector: React.FC<BotSelectorProps> = ({
 }) => {
   const [timeMenuOpen, setTimeMenuOpen] = useState(false);
 
-  const selectedUnlocked = isBotUnlocked(selectedBot, defeatedBotIds);
   const selectedDefeated = defeatedBotIds.includes(selectedBot.id);
-  const unlockRequirement = getUnlockRequirementText(selectedBot);
-  const prerequisiteBot = useMemo(
-    () =>
-      selectedBot.unlockAfterBotId
-        ? BOTS.find((b) => b.id === selectedBot.unlockAfterBotId) ?? null
-        : null,
-    [selectedBot.unlockAfterBotId]
-  );
-
-  const unlockedCount = useMemo(
-    () => BOTS.filter((b) => isBotUnlocked(b, defeatedBotIds)).length,
-    [defeatedBotIds]
-  );
-
-  const heroSpeech = selectedUnlocked
-    ? selectedBot.speeches.start
-    : unlockRequirement || 'Этот соперник пока под замком.';
 
   return (
-    <div className="relative flex h-full w-full flex-col overflow-hidden rounded-[12px] bg-gradient-to-b from-[#16281C] via-[#1B3122] to-[#122017] border border-[#2C4733]">
+    <div className="relative flex h-full min-h-0 w-full flex-col overflow-hidden rounded-[12px] bg-gradient-to-b from-[#16281C] via-[#1B3122] to-[#122017] border border-[#2C4733]">
       {/* Subtle arched Knightly background motif */}
       <svg
         aria-hidden="true"
@@ -140,9 +118,9 @@ export const BotSelector: React.FC<BotSelectorProps> = ({
       </svg>
 
       {/* Top Knightly Header + Mode Switcher + Selected Bot Hero */}
-      <div className="relative z-10 shrink-0 px-2.5 sm:px-4 pt-2 sm:pt-3 pb-2 border-b border-white/10 bg-[#15251A]/75 backdrop-blur-sm space-y-2">
+      <div className="relative z-10 shrink-0 px-2.5 sm:px-4 pt-1.5 sm:pt-2.5 pb-2 border-b border-white/10 bg-[#15251A]/80 backdrop-blur-sm space-y-1.5 sm:space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <KnightlyLogo className="h-[22px] sm:h-[26px] w-auto shrink-0" />
+          <KnightlyLogo className="h-[20px] sm:h-[24px] w-auto shrink-0" />
           <div className="flex items-center gap-1.5">
             <button
               type="button"
@@ -152,7 +130,7 @@ export const BotSelector: React.FC<BotSelectorProps> = ({
               }}
               aria-pressed={blindfoldMode}
               title={blindfoldMode ? 'Слепая игра: включена' : 'Слепая игра: выключена'}
-              className={`flex h-[28px] items-center gap-1 rounded-[7px] px-2 text-[11px] font-bold transition-colors cursor-pointer ${
+              className={`flex h-[26px] items-center gap-1 rounded-[7px] px-2 text-[11px] font-bold transition-colors cursor-pointer ${
                 blindfoldMode
                   ? 'bg-[#81B64C] text-[#FFFFFF]'
                   : 'bg-[#223627] text-[#B7C7BA] border border-white/10 hover:text-[#FFFFFF]'
@@ -165,8 +143,8 @@ export const BotSelector: React.FC<BotSelectorProps> = ({
               )}
               <span className="hidden sm:inline">Слепая</span>
             </button>
-            <span className="rounded-[7px] bg-[#223627] border border-white/10 px-2 py-1 font-mono text-[11px] font-bold text-[#A5C989] tabular-nums shrink-0">
-              {unlockedCount}/{BOTS.length}
+            <span className="rounded-[7px] bg-[#223627] border border-white/10 px-2 py-0.5 font-mono text-[11px] font-bold text-[#A5C989] tabular-nums shrink-0">
+              {BOTS.length} ботов
             </span>
           </div>
         </div>
@@ -175,7 +153,7 @@ export const BotSelector: React.FC<BotSelectorProps> = ({
         <div
           role="tablist"
           aria-label="Режим игры"
-          className="grid grid-cols-4 gap-1 rounded-[8px] bg-[#101C14]/90 border border-white/10 p-1"
+          className="grid grid-cols-4 gap-1 rounded-[8px] bg-[#101C14]/90 border border-white/10 p-0.5 sm:p-1"
         >
           {([
             { id: 'bot', label: 'С ботом', icon: Bot },
@@ -195,7 +173,7 @@ export const BotSelector: React.FC<BotSelectorProps> = ({
                   chessSounds.uiClick();
                   onChangePlayOpponent(opt.id);
                 }}
-                className={`flex h-[32px] items-center justify-center gap-1 rounded-[6px] px-1 text-[11px] sm:text-[12px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                className={`flex h-[29px] sm:h-[32px] items-center justify-center gap-1 rounded-[6px] px-1 text-[11px] sm:text-[12px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
                   active
                     ? 'bg-[#81B64C] text-[#FFFFFF]'
                     : 'text-[#B5C4B7] hover:text-[#FFFFFF]'
@@ -209,78 +187,66 @@ export const BotSelector: React.FC<BotSelectorProps> = ({
           })}
         </div>
 
-        {/* Selected Bot Hero Stage */}
-        <div className="flex items-start gap-2.5 sm:gap-3.5 pt-0.5">
-          <div className="relative shrink-0">
-            <BotAvatar
-              bot={selectedBot}
-              dimmed={!selectedUnlocked}
-              className="w-[68px] h-[68px] sm:w-[84px] sm:h-[84px] rounded-[11px] border-2 border-[#81B64C]/55 shadow-md"
-            />
-            {!selectedUnlocked && (
-              <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 flex h-5 w-5 items-center justify-center rounded-full bg-[#132017] border border-white/25 text-[#FFFFFF]">
-                <Lock className="w-3 h-3" strokeWidth={2.2} />
-              </span>
-            )}
-          </div>
+        {/* Selected Bot Hero: Portrait + Name, Role, Rating, 1-line Style Phrase */}
+        <div className="flex items-center gap-2.5 sm:gap-3.5 pt-0.5">
+          <BotAvatar
+            bot={selectedBot}
+            className="w-[62px] h-[62px] sm:w-[78px] sm:h-[78px] rounded-[11px] border-2 border-[#81B64C]/75 shadow-md"
+          />
 
-          <div className="min-w-0 flex-1 space-y-1">
-            {/* Cartoon speech bubble */}
-            <div className="relative rounded-[9px] bg-[#F4F5E5] px-2.5 py-1.5 text-[11.5px] sm:text-[12.5px] font-medium leading-snug text-[#1B241D] shadow-sm">
-              <span
-                aria-hidden="true"
-                className="absolute -left-1.5 top-3 h-0 w-0 border-y-[5px] border-y-transparent border-r-[7px] border-r-[#F4F5E5]"
-              />
-              {heroSpeech}
-            </div>
-
-            {/* Name + Rating + Style */}
-            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 pt-0.5">
-              <h2 className="text-[16px] sm:text-[18px] font-extrabold tracking-tight text-[#FFFFFF] leading-tight">
+          <div className="min-w-0 flex-1 space-y-0.5">
+            {/* Name + Rating */}
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0">
+              <h2 className="text-[16px] sm:text-[19px] font-extrabold tracking-tight text-[#FFFFFF] leading-tight truncate">
                 {selectedBot.name}
               </h2>
-              <span className="font-mono text-[14px] sm:text-[15px] font-bold text-[#9AD15C] tabular-nums">
+              <span className="font-mono text-[14px] sm:text-[16px] font-bold text-[#9AD15C] tabular-nums shrink-0">
                 {selectedBot.rating}
               </span>
-              <span className="text-[11px] font-semibold text-[#A5B8A8]">
-                · {BOT_STYLE_LABELS[selectedBot.style]}
-              </span>
               {selectedDefeated && (
-                <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[#81B64C]">
+                <span className="inline-flex items-center gap-0.5 text-[10.5px] sm:text-[11px] font-bold text-[#81B64C] shrink-0">
                   <Check className="w-3 h-3" strokeWidth={2.6} />
                   Побеждён
                 </span>
               )}
             </div>
 
-            <p className="text-[11.5px] sm:text-[12px] text-[#C4D1C6] leading-snug line-clamp-2">
-              {selectedBot.description}
+            {/* Role ("кто он") */}
+            <div className="text-[12px] sm:text-[13px] font-bold text-[#E6EFE7] leading-tight truncate">
+              {selectedBot.role}
+            </div>
+
+            {/* One short phrase about playing style */}
+            <p className="text-[11.5px] sm:text-[12px] text-[#B8C7BA] leading-snug line-clamp-2">
+              {selectedBot.stylePhrase}
             </p>
           </div>
         </div>
       </div>
 
       {/* Scrollable 5-column Bot Grid by Categories */}
-      <div className="relative z-10 min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-2.5 sm:px-4 py-3 space-y-4">
+      <div
+        className="relative z-10 min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain touch-pan-y px-2.5 sm:px-4 pt-2.5 pb-4 space-y-3.5"
+        style={{ WebkitOverflowScrolling: 'touch' }}
+      >
         {BOT_CATEGORIES.map((category) => {
           const categoryBots = getBotsByCategory(category.id);
           return (
-            <section key={category.id} aria-labelledby={`cat-${category.id}`} className="space-y-2">
+            <section key={category.id} aria-labelledby={`cat-${category.id}`} className="space-y-1.5">
               <div className="flex items-baseline gap-2 px-0.5">
                 <h3
                   id={`cat-${category.id}`}
-                  className="text-[14px] sm:text-[15px] font-bold text-[#FFFFFF] tracking-tight"
+                  className="text-[13.5px] sm:text-[15px] font-bold text-[#FFFFFF] tracking-tight"
                 >
                   {category.label}
                 </h3>
-                <span className="font-mono text-[13px] font-bold text-[#9AB09E] tabular-nums">
+                <span className="font-mono text-[12.5px] font-bold text-[#9AB09E] tabular-nums">
                   {categoryBots.length}
                 </span>
               </div>
 
               <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
                 {categoryBots.map((bot) => {
-                  const unlocked = isBotUnlocked(bot, defeatedBotIds);
                   const defeated = defeatedBotIds.includes(bot.id);
                   const active = selectedBot.id === bot.id;
 
@@ -293,39 +259,25 @@ export const BotSelector: React.FC<BotSelectorProps> = ({
                         onSelectBot(bot);
                       }}
                       aria-pressed={active}
-                      title={`${bot.name} (${bot.rating}) — ${BOT_STYLE_LABELS[bot.style]}`}
+                      title={`${bot.name} — ${bot.role} (${bot.rating})`}
                       className={`group relative aspect-square w-full overflow-hidden rounded-[9px] transition-[transform,box-shadow,border-color] duration-150 active:scale-[0.95] cursor-pointer ${
                         active
                           ? 'ring-2 ring-[#81B64C] ring-offset-2 ring-offset-[#192D1F] shadow-lg'
-                          : 'border border-white/12 hover:border-[#81B64C]/70'
+                          : 'border border-white/15 hover:border-[#81B64C]/80'
                       }`}
                     >
-                      <BotAvatar
-                        bot={bot}
-                        dimmed={!unlocked}
-                        className="h-full w-full"
-                      />
+                      <BotAvatar bot={bot} className="h-full w-full" />
 
-                      {/* Subtle bottom rating pill only on hover/desktop or subtle corner? Keep clean like screenshots: tiny rating on bottom-left/top? Screenshots show clean portraits + bottom lock on locked ones. Let's show tiny rating badge at top-left so players immediately spot 300..2800 while keeping avatar uncluttered */}
-                      <span className="pointer-events-none absolute top-1 left-1 rounded-[4px] bg-[#0F1B12]/78 px-1 py-[1px] font-mono text-[9px] sm:text-[10px] font-bold leading-none text-[#E8F0E9] tabular-nums">
+                      <span className="pointer-events-none absolute top-0.5 left-0.5 rounded-[4px] bg-[#0F1B12]/82 px-1 py-[1px] font-mono text-[8.5px] sm:text-[10px] font-bold leading-none text-[#F1F5F2] tabular-nums">
                         {bot.rating}
                       </span>
 
                       {defeated && (
                         <span
                           aria-label="Побеждён"
-                          className="pointer-events-none absolute top-1 right-1 flex h-3.5 w-3.5 sm:h-4 sm:w-4 items-center justify-center rounded-full bg-[#81B64C] text-[#FFFFFF] shadow"
+                          className="pointer-events-none absolute top-0.5 right-0.5 flex h-3.5 w-3.5 sm:h-4 sm:w-4 items-center justify-center rounded-full bg-[#81B64C] text-[#FFFFFF] shadow"
                         >
                           <Check className="w-2.5 h-2.5" strokeWidth={3} />
-                        </span>
-                      )}
-
-                      {!unlocked && (
-                        <span
-                          aria-label="Закрыт"
-                          className="pointer-events-none absolute bottom-1 left-1/2 -translate-x-1/2 flex h-5 w-5 items-center justify-center rounded-[5px] bg-[#142016]/85 text-[#FFFFFF] shadow"
-                        >
-                          <Lock className="w-3 h-3" strokeWidth={2.3} />
                         </span>
                       )}
                     </button>
@@ -338,8 +290,8 @@ export const BotSelector: React.FC<BotSelectorProps> = ({
       </div>
 
       {/* Pinned Bottom Controls Bar: Time + White/Random/Black + Green Play */}
-      <div className="relative z-20 shrink-0 border-t border-white/10 bg-[#17281C]/95 backdrop-blur-md px-2.5 sm:px-4 pt-2 pb-2.5 space-y-2">
-        {/* Time Selector Popover */}
+      <div className="relative z-20 shrink-0 border-t border-white/10 bg-[#17281C] px-2.5 sm:px-4 pt-2 pb-2 sm:pb-2.5 space-y-1.5 sm:space-y-2 shadow-[0_-6px_18px_rgba(0,0,0,0.28)]">
+        {/* Time Selector Popover anchored directly above the bottom dock */}
         {timeMenuOpen && (
           <>
             <button
@@ -348,7 +300,7 @@ export const BotSelector: React.FC<BotSelectorProps> = ({
               onClick={() => setTimeMenuOpen(false)}
               className="fixed inset-0 z-20 cursor-default"
             />
-            <div className="absolute left-2.5 right-2.5 sm:left-4 sm:right-4 bottom-[114px] z-30 rounded-[10px] border border-[#3E5C45] bg-[#1D3123] p-1.5 shadow-2xl grid grid-cols-5 gap-1">
+            <div className="absolute left-2.5 right-2.5 sm:left-4 sm:right-4 bottom-full mb-2 z-30 rounded-[10px] border border-[#3E5C45] bg-[#1D3123] p-1.5 shadow-2xl grid grid-cols-5 gap-1">
               {timeControls.map((tc) => {
                 const active = timeControl.id === tc.id;
                 return (
@@ -383,7 +335,9 @@ export const BotSelector: React.FC<BotSelectorProps> = ({
               setTimeMenuOpen((prev) => !prev);
             }}
             aria-expanded={timeMenuOpen}
-            className="flex h-[44px] min-w-0 flex-1 items-center justify-between gap-2 rounded-[9px] bg-[#26382A] border border-white/10 px-3 text-[13.5px] sm:text-[14px] font-bold text-[#FFFFFF] hover:bg-[#2E4333] transition-colors cursor-pointer"
+            className={`flex min-w-0 flex-1 items-center justify-between gap-2 rounded-[9px] bg-[#26382A] border border-white/10 px-3 text-[13.5px] sm:text-[14px] font-bold text-[#FFFFFF] hover:bg-[#2E4333] transition-colors cursor-pointer ${
+              isMobile ? 'h-[40px]' : 'h-[44px]'
+            }`}
           >
             <span className="flex min-w-0 items-center gap-2">
               <Zap className="w-4 h-4 text-[#FACC15] fill-[#FACC15] shrink-0" strokeWidth={1.8} />
@@ -409,7 +363,9 @@ export const BotSelector: React.FC<BotSelectorProps> = ({
               }}
               aria-pressed={colorChoice === 'w'}
               title="Играть белыми"
-              className={`flex h-[44px] w-[44px] items-center justify-center rounded-[9px] transition-colors cursor-pointer ${
+              className={`flex items-center justify-center rounded-[9px] transition-colors cursor-pointer ${
+                isMobile ? 'h-[40px] w-[40px]' : 'h-[44px] w-[44px]'
+              } ${
                 colorChoice === 'w'
                   ? 'bg-[#314835] ring-2 ring-[#81B64C]'
                   : 'bg-[#26382A] border border-white/10 hover:bg-[#2E4333]'
@@ -426,7 +382,9 @@ export const BotSelector: React.FC<BotSelectorProps> = ({
               }}
               aria-pressed={colorChoice === 'random'}
               title="Случайный цвет"
-              className={`relative flex h-[44px] w-[44px] items-center justify-center overflow-hidden rounded-[9px] transition-colors cursor-pointer ${
+              className={`relative flex items-center justify-center overflow-hidden rounded-[9px] transition-colors cursor-pointer ${
+                isMobile ? 'h-[40px] w-[40px]' : 'h-[44px] w-[44px]'
+              } ${
                 colorChoice === 'random'
                   ? 'ring-2 ring-[#81B64C]'
                   : 'border border-white/10'
@@ -453,7 +411,9 @@ export const BotSelector: React.FC<BotSelectorProps> = ({
               }}
               aria-pressed={colorChoice === 'b'}
               title="Играть чёрными"
-              className={`flex h-[44px] w-[44px] items-center justify-center rounded-[9px] transition-colors cursor-pointer ${
+              className={`flex items-center justify-center rounded-[9px] transition-colors cursor-pointer ${
+                isMobile ? 'h-[40px] w-[40px]' : 'h-[44px] w-[44px]'
+              } ${
                 colorChoice === 'b'
                   ? 'bg-[#314835] ring-2 ring-[#81B64C]'
                   : 'bg-[#26382A] border border-white/10 hover:bg-[#2E4333]'
@@ -464,44 +424,24 @@ export const BotSelector: React.FC<BotSelectorProps> = ({
           </div>
         </div>
 
-        {/* Big green Play button (or quick switch to prerequisite bot if locked) */}
-        {selectedUnlocked ? (
-          <button
-            type="button"
-            onClick={onStartGame}
-            className={`btn-chess-primary flex w-full items-center justify-center gap-2 rounded-[10px] border-b-[4px] border-[#45753C] font-bold text-[#FFFFFF] transition-[transform,opacity] duration-150 active:scale-[0.98] cursor-pointer ${
-              isMobile ? 'h-[50px] text-[17px]' : 'h-[50px] text-[17px]'
-            }`}
-          >
-            {engineLoading ? (
-              <span
-                aria-label="Загрузка движка"
-                className="h-4 w-4 rounded-full border-2 border-white/40 border-t-white animate-spin"
-              />
-            ) : (
-              <Play className="w-5 h-5 fill-current" strokeWidth={1.75} />
-            )}
-            Играть
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              if (prerequisiteBot) {
-                chessSounds.uiClick();
-                onSelectBot(prerequisiteBot);
-              }
-            }}
-            className="flex h-[50px] w-full items-center justify-center gap-2 rounded-[10px] bg-[#2B3E2F] border border-[#81B64C]/50 px-3 text-[13.5px] sm:text-[14.5px] font-bold text-[#DCE6DD] hover:bg-[#344B39] active:scale-[0.98] transition-transform cursor-pointer"
-          >
-            <Lock className="w-4 h-4 text-[#FBBF24] shrink-0" strokeWidth={2.2} />
-            <span className="truncate">
-              {prerequisiteBot
-                ? `Победите «${prerequisiteBot.name}», чтобы открыть`
-                : 'Бот пока закрыт'}
-            </span>
-          </button>
-        )}
+        {/* Big green Play button */}
+        <button
+          type="button"
+          onClick={onStartGame}
+          className={`btn-chess-primary flex w-full items-center justify-center gap-2 rounded-[10px] border-b-[4px] border-[#45753C] font-bold text-[#FFFFFF] transition-[transform,opacity] duration-150 active:scale-[0.98] cursor-pointer ${
+            isMobile ? 'h-[46px] text-[16px]' : 'h-[50px] text-[17px]'
+          }`}
+        >
+          {engineLoading ? (
+            <span
+              aria-label="Загрузка движка"
+              className="h-4 w-4 rounded-full border-2 border-white/40 border-t-white animate-spin"
+            />
+          ) : (
+            <Play className="w-5 h-5 fill-current" strokeWidth={1.75} />
+          )}
+          Играть
+        </button>
       </div>
     </div>
   );
