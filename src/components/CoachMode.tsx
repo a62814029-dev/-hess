@@ -2,18 +2,24 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Chess } from 'chess.js';
 import type { Arrow } from 'react-chessboard';
 import {
+  AlertTriangle,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
   HelpCircle,
+  LayoutGrid,
+  Pencil,
   RefreshCw,
   RotateCcw,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import type { AnalyzedMove, EngineLine, EvalScore, HintTimeMode, PieceColor } from '../types/chess';
 import { InteractiveBoard } from './InteractiveBoard';
+import { PositionEditorBoard, PositionEditorControls, type PositionEditorTool } from './PositionEditor';
 import { EvalBar } from './EvalBar';
 import { MoveList } from './MoveList';
 import { MoveNavBar } from './MoveNavBar';
@@ -37,6 +43,15 @@ import { lookupOpeningByFen } from '../data/ecoBook';
 import { callGemini } from '../utils/aiExplain';
 import { chessSounds } from '../utils/sounds';
 import { loadHintTimeMode, saveHintTimeMode } from '../utils/storage';
+import {
+  type BoardMap,
+  type SideColor,
+  boardMapToFen,
+  getStandardStartBoard,
+  inferCastlingRights,
+  parseFenToBoard,
+  validatePositionForBot,
+} from '../utils/positionValidation';
 
 const BEST_ARROW_COLOR = 'rgba(38, 166, 91, 0.85)';
 const DEFAULT_START_FEN = new Chess().fen();
@@ -130,6 +145,19 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode: _onSwitchMod
   const [fenDraft, setFenDraft] = useState('');
   const [fenError, setFenError] = useState('');
 
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [editorBoard, setEditorBoard] = useState<BoardMap>(() => getStandardStartBoard());
+  const [editorTurn, setEditorTurn] = useState<SideColor>('w');
+  const [editorOrientation, setEditorOrientation] = useState<'white' | 'black'>('white');
+  const [editorTool, setEditorTool] = useState<PositionEditorTool>('wQ');
+  const [editorMeta, setEditorMeta] = useState<{
+    castling?: string;
+    enPassant?: string;
+    halfMove?: number;
+    fullMove?: number;
+  }>({ castling: 'KQkq', enPassant: '-', halfMove: 0, fullMove: 1 });
+  const [editorSubmitAttempted, setEditorSubmitAttempted] = useState(false);
+
   const reqIdRef = useRef(0);
   const lastModeSeqRef = useRef(0);
   const bestLineRef = useRef<EngineLine | null>(bestLine);
@@ -147,7 +175,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode: _onSwitchMod
   const { containerRef, boardSize } = useBoardSize({
     // No desktop top header: main py (20) + MoveNavBar (40) + gap/buffer (28)
     reservedVerticalPx: 88,
-    mobileReservedVerticalPx: 254,
+    mobileReservedVerticalPx: 300,
     // Thin EvalBar (24) + gap (10)
     reservedHorizontalPx: 34,
     mobileReservedHorizontalPx: 22,
@@ -183,8 +211,10 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode: _onSwitchMod
   }, [moves, currentPly]);
   openingNameRef.current = openingName;
 
-  // Run hint search ONLY when position or hintMode changes
+  // Run hint search ONLY when position or hintMode changes (paused while editing position)
   useEffect(() => {
+    if (editorOpen) return;
+
     const isExplicitModeSwitch = modeSwitchSeq !== lastModeSeqRef.current;
     lastModeSeqRef.current = modeSwitchSeq;
 
@@ -250,7 +280,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode: _onSwitchMod
     return () => {
       cancelled = true;
     };
-  }, [displayedFen, hintMode, modeSwitchSeq]);
+  }, [displayedFen, hintMode, modeSwitchSeq, editorOpen]);
 
   useEffect(() => {
     return () => {
@@ -440,7 +470,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode: _onSwitchMod
 
   const handleReset = () => {
     hintEngine.stopActive();
-    setStartFen(DEFAULT_START_FEN);
+    // Return to the current startFen (placed custom position if set, otherwise standard start)
     setMoves([]);
     setCurrentPly(0);
     setCoachText('');
@@ -464,6 +494,101 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode: _onSwitchMod
     }
   };
 
+  const handleOpenEditor = useCallback(() => {
+    hintEngine.stopActive();
+    const parsed = parseFenToBoard(displayedFen);
+    if (parsed.ok) {
+      setEditorBoard(parsed.board);
+      setEditorTurn(parsed.turn);
+      setEditorMeta({
+        castling: parsed.castling,
+        enPassant: parsed.enPassant,
+        halfMove: parsed.halfMove,
+        fullMove: parsed.fullMove,
+      });
+    } else {
+      setEditorBoard(getStandardStartBoard());
+      setEditorTurn('w');
+      setEditorMeta({ castling: 'KQkq', enPassant: '-', halfMove: 0, fullMove: 1 });
+    }
+    setEditorOrientation(orientation === 'w' ? 'white' : 'black');
+    setEditorSubmitAttempted(false);
+    setMobileSheetOpen(false);
+    setEditorOpen(true);
+  }, [displayedFen, orientation]);
+
+  const handleEditorBoardChange = useCallback(
+    (
+      next: BoardMap,
+      meta?: {
+        turn?: SideColor;
+        castling?: string;
+        enPassant?: string;
+        halfMove?: number;
+        fullMove?: number;
+      }
+    ) => {
+      setEditorBoard(next);
+      if (meta?.turn) {
+        setEditorTurn(meta.turn);
+      }
+      if (meta) {
+        setEditorMeta({
+          castling: meta.castling ?? inferCastlingRights(next),
+          enPassant: meta.enPassant ?? '-',
+          halfMove: meta.halfMove ?? 0,
+          fullMove: meta.fullMove ?? 1,
+        });
+      } else {
+        setEditorMeta((prev) => ({
+          castling: inferCastlingRights(next),
+          enPassant: '-',
+          halfMove: prev.halfMove ?? 0,
+          fullMove: prev.fullMove ?? 1,
+        }));
+      }
+    },
+    []
+  );
+
+  const handleEditorTurnChange = useCallback((turn: SideColor) => {
+    setEditorTurn(turn);
+  }, []);
+
+  const editorFen = useMemo(
+    () => boardMapToFen(editorBoard, editorTurn, editorMeta),
+    [editorBoard, editorTurn, editorMeta]
+  );
+
+  const editorValidation = useMemo(
+    () => validatePositionForBot(editorBoard, editorTurn, editorMeta),
+    [editorBoard, editorTurn, editorMeta]
+  );
+
+  const handleApplyEditorPosition = () => {
+    if (!editorValidation.ok) {
+      setEditorSubmitAttempted(true);
+      return;
+    }
+    hintEngine.stopActive();
+    setStartFen(editorValidation.fen);
+    setOrientation(editorOrientation === 'white' ? 'w' : 'b');
+    setMoves([]);
+    setCurrentPly(0);
+    setCoachText('');
+    setCoachError('');
+    setFenError('');
+    setEditorSubmitAttempted(false);
+    setEditorOpen(false);
+  };
+
+  const isCustomPosition = useMemo(
+    () =>
+      startFen.split(' ').slice(0, 4).join(' ') !==
+      DEFAULT_START_FEN.split(' ').slice(0, 4).join(' '),
+    [startFen]
+  );
+
   const modeCfg = HINT_MODE_CONFIGS[hintMode];
   const turnColor: PieceColor = displayedFen.split(' ')[1] === 'b' ? 'b' : 'w';
   const viewedMeta = viewedMove ? MOVE_CLASSIFICATIONS[viewedMove.classification] : null;
@@ -483,6 +608,93 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode: _onSwitchMod
   );
 
   if (isMobile) {
+    if (editorOpen) {
+      const editorBoardSize = Math.min(340, Math.max(256, boardSize + 18));
+      return (
+        <div
+          ref={containerRef}
+          className="flex h-full w-full flex-col items-center gap-2.5 overflow-y-auto overscroll-contain pb-4 px-1 pt-1"
+        >
+          <div className="flex w-full max-w-[380px] items-center justify-between gap-2 shrink-0 px-0.5">
+            <div className="min-w-0">
+              <h2 className="text-[16px] font-bold tracking-tight text-[#FFFFFF]">
+                Редактор позиции
+              </h2>
+              <p className="text-[12px] text-[#BABABA]">
+                {editorTurn === 'w' ? 'Ход белых' : 'Ход чёрных'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setEditorOpen(false)}
+              className="btn-chess-secondary inline-flex h-[36px] items-center gap-1 rounded-[7px] px-2.5 text-[13px] font-bold shrink-0 cursor-pointer"
+              aria-label="Закрыть редактор"
+            >
+              <X className="w-4 h-4" strokeWidth={2} />
+              Отмена
+            </button>
+          </div>
+
+          <div className="shrink-0">
+            <PositionEditorBoard
+              board={editorBoard}
+              orientation={editorOrientation}
+              selectedTool={editorTool}
+              onBoardChange={(next) => handleEditorBoardChange(next)}
+              size={editorBoardSize}
+            />
+          </div>
+
+          <div className="w-full max-w-[380px] shrink-0 kn-subcard p-2.5 space-y-2.5">
+            <PositionEditorControls
+              board={editorBoard}
+              turn={editorTurn}
+              orientation={editorOrientation}
+              selectedTool={editorTool}
+              fen={editorFen}
+              validationError={editorValidation.ok ? null : editorValidation.error}
+              onSelectTool={setEditorTool}
+              onBoardChange={handleEditorBoardChange}
+              onTurnChange={handleEditorTurnChange}
+              onOrientationChange={setEditorOrientation}
+              compact
+            />
+
+            {editorSubmitAttempted && !editorValidation.ok && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-lg border border-rose-500/45 bg-rose-500/15 px-2.5 py-2 text-[12px] leading-snug text-rose-100"
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-300" />
+                <span>{editorValidation.error}</span>
+              </div>
+            )}
+
+            <div className="flex flex-col gap-2 pt-0.5">
+              <button
+                type="button"
+                onClick={handleApplyEditorPosition}
+                aria-disabled={!editorValidation.ok}
+                className={`btn-chess-primary flex h-[48px] w-full items-center justify-center gap-2 rounded-[10px] border-b-[4px] border-[#45753C] text-[15px] font-bold cursor-pointer ${
+                  !editorValidation.ok ? 'opacity-60' : ''
+                }`}
+              >
+                <Check className="w-4 h-4" strokeWidth={2.25} />
+                Показать подсказки
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditorOpen(false)}
+                className="btn-chess-secondary flex h-[40px] w-full items-center justify-center rounded-[8px] text-[13px] font-bold cursor-pointer"
+              >
+                Отмена
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div
         ref={containerRef}
@@ -501,7 +713,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode: _onSwitchMod
           role="radiogroup"
           aria-label="Время думания подсказок"
           style={{ width: `${boardSize + 22}px` }}
-          className="grid grid-cols-3 h-[44px] shrink-0 bg-[#262421] border border-[#3C3A37] rounded-[6px] overflow-hidden"
+          className="grid grid-cols-3 h-[38px] shrink-0 bg-[#262421] border border-[#3C3A37] rounded-[6px] overflow-hidden"
         >
           {HINT_MODES_ORDER.map((mId) => {
             const cfg = HINT_MODE_CONFIGS[mId];
@@ -513,7 +725,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode: _onSwitchMod
                 role="radio"
                 aria-checked={active}
                 onClick={() => handleSelectHintMode(mId)}
-                className={`flex items-center justify-center gap-1.5 h-full text-[14px] font-bold transition-colors cursor-pointer ${
+                className={`flex items-center justify-center gap-1.5 h-full text-[13px] font-bold transition-colors cursor-pointer ${
                   active
                     ? 'bg-[#81B64C] text-[#FFFFFF] border-b-[3px] border-[#45753C]'
                     : 'bg-[#3C3A37] text-[#BABABA]'
@@ -551,7 +763,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode: _onSwitchMod
             onClick={() => handleJumpToPly(currentPly - 1)}
             disabled={currentPly <= 0}
             aria-label="Предыдущий ход"
-            className="btn-chess-secondary flex h-[44px] items-center justify-center gap-1 rounded-[6px] px-1.5 text-[14px] font-bold disabled:opacity-40 cursor-pointer"
+            className="btn-chess-secondary flex h-[38px] items-center justify-center gap-1 rounded-[6px] px-1.5 text-[13px] font-bold disabled:opacity-40 cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4 shrink-0" strokeWidth={2} />
             <span className="truncate">Назад</span>
@@ -561,7 +773,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode: _onSwitchMod
             onClick={() => handleJumpToPly(currentPly + 1)}
             disabled={currentPly >= moves.length}
             aria-label="Следующий ход"
-            className="btn-chess-secondary flex h-[44px] items-center justify-center gap-1 rounded-[6px] px-1.5 text-[14px] font-bold disabled:opacity-40 cursor-pointer"
+            className="btn-chess-secondary flex h-[38px] items-center justify-center gap-1 rounded-[6px] px-1.5 text-[13px] font-bold disabled:opacity-40 cursor-pointer"
           >
             <span className="truncate">Вперёд</span>
             <ChevronRight className="w-4 h-4 shrink-0" strokeWidth={2} />
@@ -570,7 +782,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode: _onSwitchMod
             type="button"
             onClick={() => setOrientation((o) => (o === 'w' ? 'b' : 'w'))}
             aria-label="Перевернуть доску"
-            className="btn-chess-secondary flex h-[44px] items-center justify-center gap-1 rounded-[6px] px-1.5 text-[14px] font-bold cursor-pointer"
+            className="btn-chess-secondary flex h-[38px] items-center justify-center gap-1 rounded-[6px] px-1.5 text-[13px] font-bold cursor-pointer"
           >
             <RefreshCw className="w-4 h-4 shrink-0" strokeWidth={1.75} />
             <span className="truncate">Доска</span>
@@ -578,13 +790,33 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode: _onSwitchMod
           <button
             type="button"
             onClick={handleReset}
-            aria-label="Сбросить доску"
-            className="btn-chess-secondary flex h-[44px] items-center justify-center gap-1 rounded-[6px] px-1.5 text-[14px] font-bold cursor-pointer"
+            aria-label={isCustomPosition ? 'Сбросить к расставленной позиции' : 'Сбросить доску'}
+            className="btn-chess-secondary flex h-[38px] items-center justify-center gap-1 rounded-[6px] px-1.5 text-[13px] font-bold cursor-pointer"
           >
             <Trash2 className="w-4 h-4 shrink-0" strokeWidth={1.75} />
             <span className="truncate">Сброс</span>
           </button>
         </div>
+
+        {/* 4b. Open Position Editor button */}
+        <button
+          type="button"
+          onClick={handleOpenEditor}
+          style={{ width: `${boardSize + 22}px` }}
+          className="btn-chess-secondary flex h-[36px] shrink-0 items-center justify-center gap-1.5 rounded-[6px] px-3 text-[13px] font-bold cursor-pointer"
+        >
+          {isCustomPosition ? (
+            <>
+              <Pencil className="w-3.5 h-3.5 shrink-0 text-[#81B64C]" strokeWidth={2} />
+              <span className="truncate">Изменить позицию</span>
+            </>
+          ) : (
+            <>
+              <LayoutGrid className="w-3.5 h-3.5 shrink-0 text-[#BABABA]" strokeWidth={1.85} />
+              <span className="truncate">С позиции</span>
+            </>
+          )}
+        </button>
 
         {/* 5. Bottom sheet peek + drawer */}
         <MobileBottomSheet
@@ -625,7 +857,9 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode: _onSwitchMod
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#3C3A37]">
             <div className="min-w-0">
               <div className="text-[14px] font-bold text-[#FFFFFF] truncate">
-                {openingName || bookOpeningLabel || (turnColor === 'w' ? 'Ход белых' : 'Ход чёрных')}
+                {openingName ||
+                  bookOpeningLabel ||
+                  `${isCustomPosition ? 'Своя позиция · ' : ''}${turnColor === 'w' ? 'Ход белых' : 'Ход чёрных'}`}
               </div>
               <div className="text-[14px] text-[#BABABA]">{modeCfg.subtitle}</div>
             </div>
@@ -766,46 +1000,137 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode: _onSwitchMod
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-3 lg:gap-4 lg:h-full lg:overflow-hidden items-start">
-      {/* Left column: EvalBar + Board + MoveNavBar */}
+      {/* Left column: keeps containerRef mounted across coach & editor views */}
       <div ref={containerRef} className="flex flex-col items-center justify-center w-full lg:h-full min-h-0 gap-2">
-        <div className="flex items-stretch gap-2">
-          <EvalBar score={evalScore} orientation={orientation} heightPx={boardSize} />
-          <InteractiveBoard
-            boardId="coach-board"
-            fen={displayedFen}
-            orientation={orientation}
-            size={boardSize}
-            lastMove={displayedLastMove}
-            lastMoveClassification={viewedMove?.classification ?? null}
-            classificationSquare={viewedMove?.to ?? null}
-            classificationPending={Boolean(viewedMove?.isEvaluating)}
-            arrows={bestMoveArrows}
-            canMoveColor="both"
-            onUserMove={handleUserMove}
-          />
-        </div>
+        {editorOpen ? (
+          <div className="flex flex-col items-center gap-2">
+            <div style={{ width: `${boardSize}px` }} className="flex items-center justify-between max-w-full px-1 text-[12px] font-semibold text-[#BABABA]">
+              <span>Редактор позиции</span>
+              <span className="font-mono text-[11px]">
+                {editorTurn === 'w' ? 'Ход белых' : 'Ход чёрных'}
+              </span>
+            </div>
+            <PositionEditorBoard
+              board={editorBoard}
+              orientation={editorOrientation}
+              selectedTool={editorTool}
+              onBoardChange={(next) => handleEditorBoardChange(next)}
+              size={boardSize}
+            />
+          </div>
+        ) : (
+          <>
+            <div className="flex items-stretch gap-2">
+              <EvalBar score={evalScore} orientation={orientation} heightPx={boardSize} />
+              <InteractiveBoard
+                boardId="coach-board"
+                fen={displayedFen}
+                orientation={orientation}
+                size={boardSize}
+                lastMove={displayedLastMove}
+                lastMoveClassification={viewedMove?.classification ?? null}
+                classificationSquare={viewedMove?.to ?? null}
+                classificationPending={Boolean(viewedMove?.isEvaluating)}
+                arrows={bestMoveArrows}
+                canMoveColor="both"
+                onUserMove={handleUserMove}
+              />
+            </div>
 
-        <div style={{ maxWidth: `${boardSize + 34}px` }} className="w-full px-0.5">
-          <MoveNavBar
-            currentPly={currentPly}
-            totalPlies={moves.length}
-            onJumpToPly={handleJumpToPly}
-            showReturnButton={true}
-            onReturnToLive={() => handleJumpToPly(moves.length)}
-            compact={true}
-          />
-        </div>
+            <div style={{ maxWidth: `${boardSize + 34}px` }} className="w-full px-0.5">
+              <MoveNavBar
+                currentPly={currentPly}
+                totalPlies={moves.length}
+                onJumpToPly={handleJumpToPly}
+                showReturnButton={true}
+                onReturnToLive={() => handleJumpToPly(moves.length)}
+                compact={true}
+              />
+            </div>
+          </>
+        )}
       </div>
 
       {/* Right panel: scrollable internally on desktop */}
       <aside className="kn-panel flex flex-col lg:h-full lg:max-h-full lg:overflow-hidden min-h-0">
+        {editorOpen ? (
+          <>
+            <div className="p-3.5 flex flex-col gap-3 flex-1 min-h-0 overflow-y-auto overscroll-contain">
+              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#3C3A37] shrink-0">
+                <div className="min-w-0">
+                  <h2 className="text-[16px] font-bold tracking-tight text-[#FFFFFF]">
+                    С позиции
+                  </h2>
+                  <p className="text-[12px] text-[#BABABA] truncate">
+                    Расставьте фигуры и выберите, чей ход
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditorOpen(false)}
+                  className="btn-chess-secondary p-1.5 rounded-[7px] cursor-pointer"
+                  title="Закрыть редактор"
+                  aria-label="Закрыть редактор"
+                >
+                  <X className="w-4 h-4" strokeWidth={1.75} />
+                </button>
+              </div>
+
+              <PositionEditorControls
+                board={editorBoard}
+                turn={editorTurn}
+                orientation={editorOrientation}
+                selectedTool={editorTool}
+                fen={editorFen}
+                validationError={editorValidation.ok ? null : editorValidation.error}
+                onSelectTool={setEditorTool}
+                onBoardChange={handleEditorBoardChange}
+                onTurnChange={handleEditorTurnChange}
+                onOrientationChange={setEditorOrientation}
+              />
+            </div>
+
+            <div className="shrink-0 border-t border-[#3C3A37] p-3 space-y-2 bg-[#262421]/60">
+              {editorSubmitAttempted && !editorValidation.ok && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-lg border border-rose-500/45 bg-rose-500/15 px-2.5 py-2 text-[11.5px] leading-snug text-rose-100"
+                >
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-300" />
+                  <span>{editorValidation.error}</span>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={handleApplyEditorPosition}
+                aria-disabled={!editorValidation.ok}
+                className={`btn-chess-primary flex items-center justify-center gap-2 w-full rounded-[8px] border-b-[3px] border-[#45753C] font-bold text-[13.5px] py-2.5 px-3 cursor-pointer ${
+                  !editorValidation.ok ? 'opacity-60' : ''
+                }`}
+              >
+                <Check className="w-4 h-4" strokeWidth={2.25} />
+                Показать подсказки
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditorOpen(false)}
+                className="btn-chess-secondary w-full rounded-[7px] py-2 text-[12.5px] font-bold cursor-pointer"
+              >
+                Отмена
+              </button>
+            </div>
+          </>
+        ) : (
         <div className="p-3.5 flex flex-col gap-3 flex-1 min-h-0 overflow-hidden">
           {/* Header */}
           <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-[#3C3A37] shrink-0">
             <div className="min-w-0">
               <h2 className="text-[16px] font-bold tracking-tight text-[#FFFFFF]">Подсказки</h2>
               <p className="text-[12px] text-[#BABABA] truncate">
-                {openingName || bookOpeningLabel || (turnColor === 'w' ? 'Ход белых' : 'Ход чёрных')}
+                {openingName ||
+                  bookOpeningLabel ||
+                  `${isCustomPosition ? 'Своя позиция · ' : ''}${turnColor === 'w' ? 'Ход белых' : 'Ход чёрных'}`}
               </p>
             </div>
             <div className="flex items-center gap-1 shrink-0">
@@ -830,12 +1155,31 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode: _onSwitchMod
                 type="button"
                 onClick={handleReset}
                 className="btn-chess-secondary p-1.5 rounded-[7px] cursor-pointer"
-                title="Сбросить доску"
+                title={isCustomPosition ? 'Сбросить к расставленной позиции' : 'Сбросить доску'}
               >
                 <Trash2 className="w-4 h-4" strokeWidth={1.75} />
               </button>
             </div>
           </div>
+
+          {/* Open Position Editor button */}
+          <button
+            type="button"
+            onClick={handleOpenEditor}
+            className="btn-chess-secondary flex items-center justify-center gap-2 w-full rounded-[7px] px-3 py-2 text-[12.5px] font-bold shrink-0 cursor-pointer"
+          >
+            {isCustomPosition ? (
+              <>
+                <Pencil className="w-3.5 h-3.5 text-[#81B64C]" strokeWidth={2} />
+                <span>Изменить позицию</span>
+              </>
+            ) : (
+              <>
+                <LayoutGrid className="w-3.5 h-3.5 text-[#BABABA]" strokeWidth={1.85} />
+                <span>С позиции</span>
+              </>
+            )}
+          </button>
 
           {/* Segmented thinking-time switcher: Пуля / Блиц / Рапид */}
           <div className="space-y-1 shrink-0">
@@ -1062,6 +1406,7 @@ export const CoachMode: React.FC<CoachModeProps> = ({ onSwitchMode: _onSwitchMod
             </div>
           </div>
         </div>
+        )}
       </aside>
     </div>
   );
